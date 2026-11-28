@@ -64,7 +64,7 @@ func TestComposeUnweightedRowChildHugsItsContent(t *testing.T) {
 // the same way. No browser does that: min-content is the width of the longest
 // unbreakable run, and a browser overflows at the word rather than through it.
 //
-// # The two halves, and why each fails silently alone
+// # The three parts, and why each fails silently alone
 //
 //	minIntrinsicWidth   asked of EVERY unweighted child, not only the
 //	                    containers the cap applies to. 8.2's button is a leaf;
@@ -72,18 +72,24 @@ func TestComposeUnweightedRowChildHugsItsContent(t *testing.T) {
 //	                    reported defect exactly as it was, and the lesson that
 //	                    still broke would look like a second unrelated bug.
 //
-//	report unclamped    a `coerceIn(constraints…)` on the way out compiles and
-//	                    looks better behaved, and it tells the Row a width that
-//	                    fits. The Row's running total then never exceeds its
-//	                    own maximum: nothing overflows, and the next sibling is
-//	                    laid out on top of a child that is drawn wider than the
-//	                    parent believes. pinMainAxis was once held to the same
-//	                    rule and now clamps (N-130): Compose coerces a reported
-//	                    width into the offer before the Row reads it and centres
-//	                    the surplus, so the Row believed every child fit either
-//	                    way. Whether this floor should follow is its own next-
-//	                    list item; until a device has looked, it stays as it
-//	                    was.
+//	report the slot     the measured width clamped into the offer. This used
+//	                    to be refused, on pinMainAxis's old theory that an
+//	                    unclamped report lets the Row's running total overflow.
+//	                    It never reached the Row: Compose coerces a reported
+//	                    width into the constraints it was measured with (ui's
+//	                    Placeable.kt) and centres the surplus, so all the
+//	                    unclamped spelling did was draw a floored child half its
+//	                    overflow off the leading edge of its slot. In lesson 8.2
+//	                    at 360dp, "Repair (set B = A)" was drawn ~83px left of
+//	                    its slot, over "Advance both counters", and mirrored
+//	                    under Arabic (N-154; pinMainAxis is N-130).
+//
+//	draw from the start placeRelative(0, 0): the overflow runs toward the end,
+//	                    right in LTR and left under RTL. place(0, 0) would run
+//	                    it right under RTL too, off the slot's START.
+//
+// The bare unclamped report is refused by name, because it compiles, reads as
+// the more faithful of the two, and is the one this test used to require.
 func TestComposeFloorsARowChildAtItsMinContentWidth(t *testing.T) {
 	body := codeOf(t, kotlinRenderer, "private fun Modifier.rowChildWidth(")
 	for _, c := range []struct{ expr, why string }{
@@ -91,22 +97,25 @@ func TestComposeFloorsARowChildAtItsMinContentWidth(t *testing.T) {
 			"min-content is asked of the subtree, not derived from a measurement (a scroll container's is zero)"},
 		{"val minW = maxOf(constraints.minWidth, declared, minContent)",
 			"the floor is the widest of the incoming minimum, a declared MinWidth and min-content"},
-		{"val reported = maxOf(placeable.width, constraints.minWidth)",
-			"the parent learns the child's real extent, so an overflowing Row overflows"},
+		{"val reported = placeable.width.coerceIn(constraints.minWidth, constraints.maxWidth)",
+			"the report is the slot, so Compose has no surplus to centre on it"},
+		{"layout(reported, placeable.height) { placeable.placeRelative(0, 0) }",
+			"the floored child is drawn from its slot's leading edge, overflowing toward the end"},
 	} {
 		if !strings.Contains(body, c.expr) {
 			t.Errorf("%s: rowChildWidth has no %q — %s.\n\nWithout it a Row whose "+
-				"children together exceed it breaks a word in half where every "+
-				"browser overflows at the word.", kotlinRenderer, c.expr, c.why)
+				"children together exceed it either breaks a word in half where "+
+				"every browser overflows at the word, or draws the word centred on "+
+				"its slot, over the sibling before it.", kotlinRenderer, c.expr, c.why)
 		}
 	}
-	if strings.Contains(body, "placeable.width.coerceIn(") {
-		t.Errorf("%s: rowChildWidth coerces the width it reports back into the "+
-			"incoming constraints. The Row then believes every child fits, so a "+
-			"child held at its min-content floor is drawn over the sibling after "+
-			"it instead of pushing the row past its own maximum. (pinMainAxis clamps "+
-			"since N-130, because Compose coerces the report anyway; this floor has "+
-			"not been looked at on a device under that light yet.)", kotlinRenderer)
+	if strings.Contains(body, "maxOf(placeable.width, constraints.minWidth)") {
+		t.Errorf("%s: rowChildWidth reports the width it measured, unclamped. "+
+			"Compose coerces that into the offer before the Row reads it and "+
+			"centres the surplus, so the Row's arithmetic is unchanged and a child "+
+			"held at its min-content floor is drawn half its overflow off the "+
+			"leading edge of its slot, over the sibling before it (N-154).",
+			kotlinRenderer)
 	}
 	// The gate, which is what makes the floor reach a Button at all.
 	gate := codeOf(t, kotlinRenderer, "private fun sizedByRow(")

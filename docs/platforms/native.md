@@ -1664,11 +1664,14 @@ button the same way. A browser never does that:
 min-content is the longest unbreakable run, so a Text with spaces still wraps
 at them and the floor binds only where a browser would overflow too. It is
 asked of *every* unweighted child rather than only the containers the content
-cap applies to, because 8.2's button is a leaf. Where it binds, the child
-reports its real width and the Row overflows, which is `pinMainAxis`'s rule
-and is there for `pinMainAxis`'s reason: a width coerced back inside the
+cap applies to, because 8.2's button is a leaf. (Lesson 1.1's stats row has
+wrapped since, so a stat there moves to the next line long before its floor is
+reached; 8.2's button row is where it still binds.) Where it binds, the child
+was first made to report its real width so the Row would overflow — the rule
+`pinMainAxis` had then, for its reason: a width coerced back inside the
 incoming maximum tells the Row that everything fits, and the next sibling is
-then laid out on top of a child drawn wider than the parent believes.
+then laid out on top of a child drawn wider than the parent believes. The next
+paragraph is why that reason did not hold, for either modifier.
 
 One correction to that picture, found on a device (N-121): Compose coerces a
 reported width into the child's own constraints before the Row reads it
@@ -1680,7 +1683,13 @@ what lets a gliding tape place its second copy after the first's real width.
 `pinMainAxis` now reports the clamp itself and draws from the slot's leading
 edge (N-130), so a lone pinned child among unpinned siblings starts where CSS
 starts it; the sibling after it still follows the slot. The min-content floor
-above still reports unclamped and is still centred where it binds.
+does the same since N-154. Unclamped, lesson 8.2's "Repair (set B = A)" was
+drawn centred on a 51px slot at 360dp, half its overflow back over "Advance
+both counters" (mirrored under Arabic); it now starts at its slot and runs past
+the Row's end, as a browser draws it. On Android it is then cut at the demo
+panel's rounded edge, which a browser does not do: a Compose box with a corner
+radius clips its content to its shape, where CSS's `border-radius` clips
+nothing without an `overflow` (N-155).
 
 Two children the hug used to skip are in now.
 

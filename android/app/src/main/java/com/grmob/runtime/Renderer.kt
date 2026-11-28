@@ -2722,7 +2722,8 @@ private fun isPlainStrip(child: GrMobNode): Boolean =
  *   maxW    = offer                     a leaf: it measures its own content
  *           | min(offer, max-content)   a container that would otherwise fill
  *           | min(offer, content ÷ N%)  ...and carries a percentage MaxWidth
- *   measure within minW..maxW; report at the measured width
+ *   measure within minW..maxW; report that width clamped into the offer,
+ *   and draw the measured width from the slot's leading edge
  * ```
  *
  * The percentage MinWidth floor is resolved here because nothing further in
@@ -2760,14 +2761,41 @@ private fun isPlainStrip(child: GrMobNode): Boolean =
  * A child whose content is wider than the offer is measured at the offer, as
  * before: that is CSS's shrink to fit, and a long Text inside still wraps.
  *
- * # Reporting
+ * # Reporting: the slot, clamped into the offer (N-154)
  *
- * At the measured width, and NOT coerced back into the incoming maximum. That
- * is pinMainAxis's rule and it is here for pinMainAxis's reason: when the
- * floor pushes the child past the offer the parent has to learn the child's
- * real extent, or its running total stays inside a row that is visibly
- * overflowing and the next sibling is drawn on top of this one. The incoming
- * MINIMUM is still honoured, which a layout must do.
+ * Where the floor does not bind the measured width is already inside the
+ * offer and the clamp changes nothing. Where it binds, the child is measured
+ * wider than the offer and the question is which width to report.
+ *
+ * This used to report the measured width unclamped, on pinMainAxis's old
+ * theory: the Row would learn the child's real extent and overflow, rather
+ * than lay the next sibling over a child drawn wider than it believed. The
+ * report never reached the Row. Compose coerces what a node reports into the
+ * constraints it was measured with before the parent reads it, and centres
+ * the surplus on the coerced box — the same Placeable coercion N-130 found
+ * under pinMainAxis (see "Why the report is clamped to the offer" there). So
+ * the Row always summed the clamp, and the unclamped report only decided that
+ * a floored child was drawn half its overflow off the leading edge of its
+ * slot, over the sibling before it:
+ *
+ * ```
+ *   lesson 8.2 at 360dp: "Repair (set B = A)" offered ~51px, min-content ~217
+ *
+ *   reported 217 (unclamped)  coerced to 51, drawn -83 … 134   over "Advance"
+ *   reported  51 (this)       no coercion,   drawn   0 … 217   past the Row's
+ *                                                              end, as CSS
+ * ```
+ *
+ * Reporting the clamp ourselves is what stops the centring, and the existing
+ * placeRelative(0, 0) then decides the overflow's direction: toward the end,
+ * right in LTR and left from the slot's right edge under RTL. The content is
+ * still the measured width and is not clipped, which is the DOM's
+ * `overflow: visible`. The incoming MINIMUM is honoured by the same coerceIn.
+ *
+ * What remains different from CSS is pinMainAxis's remainder too: a flex line
+ * places the next sibling after the real extent, and a bounded Row places it
+ * after the slot and offers it what is left, which is nothing once the floor
+ * has filled the Row.
  *
  * # Cost
  *
@@ -2839,7 +2867,12 @@ private fun Modifier.rowChildWidth(
         }
         maxW = maxOf(maxW, minW)
         val placeable = measurable.measure(constraints.copy(minWidth = minW, maxWidth = maxW))
-        val reported = maxOf(placeable.width, constraints.minWidth)
+        // The slot: the measured width clamped into the offer, which is what
+        // Compose would coerce it to anyway (see "Reporting" above). Reporting
+        // it ourselves keeps Compose from centring a floored child's overflow
+        // on its slot; placeRelative then draws it from the slot's leading
+        // edge, so the overflow runs toward the end in either direction.
+        val reported = placeable.width.coerceIn(constraints.minWidth, constraints.maxWidth)
         layout(reported, placeable.height) { placeable.placeRelative(0, 0) }
     }
 }
