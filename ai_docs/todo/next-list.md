@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-154
+**Next ID:** N-156
 
 ## Open
 
@@ -124,19 +124,6 @@ with each item's `raised` traced back through all session docs.
   composable, so TalkBack re-read a focused quote's new price at a tick
   without losing it (2026-10-31, emulator). Low until a consumer needs a
   reorder to keep focus or a scroll offset.
-- **N-154** · raised N-130's session (2026-11-15) · value low
-  **`rowChildWidth`'s min-content floor is centred where it binds.** The
-  same coercion N-130 fixed for `pinMainAxis`: when a Row child's
-  min-content passes its offer, `rowChildWidth` reports
-  `maxOf(placeable.width, constraints.minWidth)` unclamped. Compose clamps
-  that into the offer and centres the surplus, so the word is drawn half
-  its overflow off the leading edge of its slot, not from it as a browser
-  draws it. Lessons 1.1 ("Following") and 8.2 ("Repair (set B = A)") are
-  where it binds. Fix: the main axis clamped into the offer and
-  `placeRelative(0, 0)`, as `pinMainAxis` now does.
-  `TestComposeFloorsARowChildAtItsMinContentWidth` refuses
-  `placeable.width.coerceIn(` and has to flip with it. Look at both lessons
-  on the emulator, LTR and Arabic, before and after.
 - **N-134** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value medium
   **Android builds a new runtime, store and bridge in every
   `MainActivity.onCreate` (plan R5, R6, P5, R9m).** Rotation, a dark-mode
@@ -275,6 +262,22 @@ with each item's `raised` traced back through all session docs.
   2" holding a TextView "Food"). The move to row 2 also scrolls the grid
   sideways (N-072), so the scroll may be what drops it. Find whether it is
   the scroll, and whether a Tab walk skips it too.
+- **N-155** · raised `2026-1127-1938-n154-row-child-floor-draws-from-its-slot` · value low (API decision)
+  **A rounded Compose box clips its content; CSS's `border-radius` does
+  not.** `GrMobStyle.kt`'s box modifier clips to the shape whenever there is
+  a corner radius (`if (shape != null) m = m.clip(shape)`), and clips a
+  square box only for `Overflow("hidden")`. CSS clips nothing for
+  `border-radius` alone, and `htmlout` writes `overflow` only when it is
+  declared (or for `MaxLines`). Seen after N-154 in lesson 8.2 at 360dp:
+  "Repair (set B = A)" now overflows its Row from its slot as a browser
+  draws it, and is cut at the demo panel's 12dp-rounded border on Android,
+  in LTR and Arabic, where the browser draws it past the border. Before
+  N-154 it was centred and barely reached the edge, so this was hidden.
+  Not a one-line fix: the clip is probably what keeps an image or a fill
+  inside a rounded Card's corners on Android, and the web would show the
+  same corners poking out. So decide which target moves: drop the implicit
+  clip and let `Overflow("hidden")` ask for it everywhere, or keep it and
+  record the divergence. iOS not checked.
 
 ## Validate
 
@@ -1020,6 +1023,24 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-154** · raised N-130's session (2026-11-15) · value low
+  · closed 2026-11-27, `2026-1127-1938-n154-row-child-floor-draws-from-its-slot` — `rowChildWidth` reports
+  `placeable.width.coerceIn(constraints.minWidth, constraints.maxWidth)` and
+  keeps its `placeRelative(0, 0)`, as `pinMainAxis` does since N-130. Seen
+  on GrMob_Foldable with `wm size 945x2208` (360dp); at 411dp the floor
+  does not bind. Lesson 8.2 before: "Repair (set B = A)" (min-content
+  ~217px in a ~51px slot) drawn centred, from x≈643 over "Advance both
+  counters" (ends 705) in LTR, and mirrored at 86…302 over it under Arabic.
+  After: from its slot, 727 onward in LTR and leftward from 218 under
+  Arabic, with no overlap. It is then cut at the demo panel's rounded edge
+  where a browser draws past it: N-155. Lesson 1.1's premise was stale: its
+  stats row has had `FlexWrap(true)` since `1f37d2f` (2026-09-18), so a stat
+  wraps to a new line long before its floor binds; its bounds were
+  identical before and after in both directions.
+  `TestComposeFloorsARowChildAtItsMinContentWidth` flipped: it requires the
+  clamp and `placeRelative`, and refuses the bare
+  `maxOf(placeable.width, constraints.minWidth)` (break-tested). Renderer.kt's
+  "Reporting" section and native.md's floor paragraphs corrected.
 - **N-130** · raised `2026-1031-2336-n121-stock-ticker-natives` · value low
   · closed 2026-11-15 (session doc not yet saved) — `pinMainAxis` reports
   its main axis clamped into the offer and draws with `placeRelative(0, 0)`.
