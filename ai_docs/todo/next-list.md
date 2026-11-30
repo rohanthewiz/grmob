@@ -254,7 +254,7 @@ with each item's `raised` traced back through all session docs.
   same corners poking out. So decide which target moves: drop the implicit
   clip and let `Overflow("hidden")` ask for it everywhere, or keep it and
   record the divergence. iOS not checked.
-- **N-156** · raised N-047's closure (2026-11-30) · value medium
+- **N-156** · raised `2026-1130-1157-n047-compose-bom-1-10-secure-field-wrapper-gone` · value medium
   **Under TalkBack, Tab never reaches lesson 4.16's RadioGroup.** Tab on
   the emulator cycles ‹ Contents → Copy → Copy → Next → Copy → "Advance the
   order" → ‹ Prev → Next › and back, skipping the RadioGroup (and nothing
@@ -1040,7 +1040,7 @@ defect, which then becomes its own Open item.
 ## Closed
 
 - **N-047** · raised `2026-0918-2203-android-device-pass-fold6-secure-field-weight` · value low
-  · closed 2026-11-30 — the precondition was built rather than waited for:
+  · closed 2026-11-30, `2026-1130-1157-n047-compose-bom-1-10-secure-field-wrapper-gone` — the precondition was built rather than waited for:
   the Compose BOM is `2025.12.01` (foundation, ui 1.10.0; material3 1.4.0),
   which needs `compileSdk = 35` (targetSdk stays 34; CI installs
   `platforms;android-35`). Later BOMs want compileSdk 37.1. The
