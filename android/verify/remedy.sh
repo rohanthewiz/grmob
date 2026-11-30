@@ -32,6 +32,20 @@
 # remedies, in the order a reader on a cold machine actually meets them, with
 # the second only reachable because the first one worked.
 #
+# # And then lint's
+#
+# lint.sh has a third gradle-cache sentence (N-157). Lint had never run in CI:
+# it skipped with a sentence that named no remedy, and the job stayed green.
+# That sentence now names `:app:lintDebug`, run once with a network, and it is
+# drilled last, on the same cold cache. It is independent of the two above:
+# their remedies fetch a compile classpath and a compiler, and neither of them
+# is what lint lacks.
+#
+# It needs app/libs/grmob.aar, because lint.sh asks for that before it asks
+# gradle anything, so on a checkout with no aar the sentence cannot be reached.
+# This half is skipped there and says so; the other two need no aar and still
+# run. CI runs this drill after the bind for that reason.
+#
 # # What this does not drill
 #
 # The JVM harness gate's compiler skip, which names the same
@@ -124,5 +138,43 @@ remedy_ran "the remedied pass"
 remedy_gone "the missing-compiler skip" "$compiler_skip"
 remedy_fixed "the Kotlin source compile" "$sources_ok"
 
-remedy_verdict "android/verify's remedy drill" \
-  "both of android/verify's gradle-cache skips name a command that clears them, run on a cache that has never been filled"
+# Lint's sentence. Everything above leaves the cache with a compile classpath and
+# a compiler and nothing else lintDebug asks for (the lint tool, aapt2, the
+# runtime classpath, the Kotlin build tools), so lint is still faulted here
+# without anything being stripped for it.
+lint_skip="the gradle cache lacks something lintDebug needs"
+lint_ok="OK: Android lint found no errors"
+verdict_ok="both of android/verify's gradle-cache skips name a command that clears them, run on a cache that has never been filled (lint's was not drilled: no app/libs/grmob.aar)"
+if [ -f ../app/libs/grmob.aar ]; then
+    echo "Android lint, against the same cache:"
+    remedy_run sh ./lint.sh
+    remedy_ran "the faulted lint pass"
+    remedy_faulted "the lint cache skip" "$lint_skip"
+
+    echo "running what that sentence says — :app:lintDebug, with a network:"
+    # Not under set -e. Lint's own errors end the remedy with a non-zero exit
+    # too, and they are the pass's verdict, not this drill's subject: the cache
+    # is filled either way. Gradle's tail is printed on failure, so a remedy
+    # that could not fetch is visible above the remedy_gone report it leads to.
+    if ! ../gradlew --no-daemon -q -p .. :app:lintDebug > "$cold/lint-remedy.log" 2>&1; then
+        echo "  (the remedy exited non-zero; the end of what gradle said:)"
+        tail -8 "$cold/lint-remedy.log" | sed 's/^/    /'
+    fi
+
+    echo "and lint once more:"
+    remedy_run sh ./lint.sh
+    remedy_ran "the remedied lint pass"
+    remedy_gone "the lint cache skip" "$lint_skip"
+    # Either of lint's verdicts is lint having run, which is all this asks.
+    # A tree with lint errors is reported by run.sh's own lint pass, and
+    # failing the drill on it would blame the sentence for the code.
+    case "$remedy_output" in
+        *"FAIL: Android lint reported errors"*) ;;
+        *) remedy_fixed "the lint run" "$lint_ok" ;;
+    esac
+    verdict_ok="all three of android/verify's gradle-cache skips name a command that clears them, run on a cache that has never been filled"
+else
+    echo "SKIP: the lint half of this drill (no app/libs/grmob.aar, and lint.sh asks for one before it asks gradle anything; android/build.sh makes it)"
+fi
+
+remedy_verdict "android/verify's remedy drill" "$verdict_ok"

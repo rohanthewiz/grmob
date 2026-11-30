@@ -8,10 +8,11 @@
 #   go       ubuntu   Go toolchain + Node        formatting, vet, tests, WASM
 #   ios      macOS    Go + Swift (arm64 host)    ios/verify/run.sh, and the
 #                                                remedy drill over its gate
-#   android  ubuntu   Go + JDK 17 + SDK/NDK      android/verify, the remedy
-#                                                drill over its gradle-cache
-#                                                gates, gomobile bind, Gradle,
-#                                                android/verify again
+#   android  ubuntu   Go + JDK 17 + SDK/NDK      android/verify, gomobile
+#                                                bind, Gradle, android/verify
+#                                                again (strict), and the
+#                                                remedy drill over its
+#                                                gradle-cache gates
 #   docs     ubuntu   Python + mkdocs-material   mkdocs build --strict
 #
 # The four are independent and run in parallel; a red iOS job does not hide a
@@ -227,8 +228,8 @@ jobs:
   android:
     name: Android AAR and Compose renderer
     runs-on: ubuntu-latest
-    # Thirty for the build, plus the drill below, which fills a gradle cache of
-    # its own from cold before the job fills the real one.
+    # Thirty for the build, plus the drill at the end, which fills a gradle
+    # cache of its own from cold, lint's included.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -255,22 +256,6 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platforms;android-35" "build-tools;34.0.0" > /dev/null
 
-      - name: Drill the gradle-cache gates' remedy sentences
-        # Before the cache is populated, and with a GRADLE_USER_HOME of its own
-        # so it stays that way for the step below.
-        #
-        # The fault this drills IS a cache that has never been filled, which is
-        # the state the next step exists to leave. Run afterwards it would have
-        # to unfill one; run here it only has to not disturb the real one, and
-        # a scratch home is the whole of that. The two sentences it drills are
-        # the two the step below runs commands for, which is not a coincidence:
-        # those commands are what the sentences tell a reader to run, and this
-        # is what says they work.
-        #
-        # It needs the SDK installed above and a network, and it takes both
-        # from the runner. See android/verify/remedy.sh.
-        run: ./android/verify/remedy.sh
-
       # Everything android/verify needs, and the two network calls it will not
       # make itself.
       #
@@ -281,8 +266,8 @@ jobs:
       # nobody reads. So the fetching is a step of its own, named as such, and
       # the scripts keep their offline promise.
       #
-      # Three commands, and between them the whole of it. Measured from an empty
-      # GRADLE_USER_HOME on a developer machine:
+      # Four commands, and with the online assembleDebug below, the whole of it.
+      # Measured from an empty GRADLE_USER_HOME on a developer machine:
       #
       #   printVerifyClasspath      the app's compile classpath + AGP's
       #                             platform jars, which sources.sh type-checks
@@ -296,6 +281,13 @@ jobs:
       #                             arithmetic out of. Without it that check
       #                             skips, and it is the one most likely to
       #                             catch an androidx release changing under us.
+      #   fetchLintTool             AGP's lint-gradle, which lint.sh runs
+      #                             offline. Without it lint skipped on every
+      #                             run and the job stayed green (N-157). Lint
+      #                             also needs the runtime classpath, aapt2 and
+      #                             the Kotlin build tools, and the online
+      #                             assembleDebug below fetches those; this is
+      #                             the one part no build task resolves.
       #
       # None of it needs the NDK, gomobile or libs/grmob.aar, which is the whole
       # reason the step can sit here rather than after the bind below.
@@ -305,6 +297,7 @@ jobs:
           ./gradlew --no-daemon -q :app:printVerifyClasspath > /dev/null
           ./gradlew --no-daemon -q :app:fetchKotlinCompiler
           ./gradlew --no-daemon -q :app:fetchComposeLayoutSources
+          ./gradlew --no-daemon -q :app:fetchLintTool
 
       # Does the Kotlin that imports Compose and the Android SDK compile?
       #
@@ -365,5 +358,40 @@ jobs:
       # It re-runs sources.sh as its first act, and this time both stages: the
       # .aar exists now, so com.grmob.app is type-checked as well. That is the
       # one part of the Kotlin compile the early step above could not do.
+      #
+      # # Strict, because nothing here should skip
+      #
+      # Every check in this pass skips rather than fails on a machine that
+      # cannot run it, and a skip exits 0. This job has the SDK, the JDK, the
+      # .aar and the caches the steps above filled, so a skip here means one
+      # of those steps no longer supplies something, and the job should go red
+      # saying which. Without this, lint skipped on every run from the day it
+      # was added and the job stayed green (N-157). GRMOB_VERIFY_STRICT turns
+      # the SKIP into exit 3 after printing it, so the remedy sentence is still
+      # in the log. See internal/gateharness/skip.sh.
       - name: Run android/verify against the built AAR
+        env:
+          GRMOB_VERIFY_STRICT: '1'
         run: ./android/verify/run.sh
+
+      - name: Drill the gradle-cache gates' remedy sentences
+        # With a GRADLE_USER_HOME of its own, which is the fault it drills: a
+        # cache that has never been filled. A scratch home is also all it takes
+        # to leave the real one alone, so the step can run anywhere in the job.
+        #
+        # It runs last, for two reasons. Lint's sentence is reachable only with
+        # libs/grmob.aar, because lint.sh asks for the .aar before it asks
+        # gradle anything, so the drill has to come after the bind. And at the
+        # end, a tree that does not compile or lint clean is reported by the
+        # passes above as itself, not as a drill whose last answer was not OK.
+        #
+        # The first two sentences it drills are the ones the populate step runs
+        # commands for. Lint's names `:app:lintDebug`, run once online, which
+        # resolves everything the offline run will ask for; that step instead
+        # fetches only the lint tool, because assembleDebug has fetched the rest
+        # by the time lint runs. The strict run above is what holds that
+        # shortcut to being enough.
+        #
+        # It needs the SDK installed above and a network, and it takes both
+        # from the runner. See android/verify/remedy.sh.
+        run: ./android/verify/remedy.sh

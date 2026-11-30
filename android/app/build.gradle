@@ -400,3 +400,63 @@ tasks.register('fetchKotlinCompiler') {
         compiler.files.each { println it }
     }
 }
+
+// The lint tool, pulled into the gradle cache so that android/verify/lint.sh
+// can run lintDebug `--offline` in CI.
+//
+// # The gap this closes
+//
+// CI's Android job printed `SKIP: Android lint (gradle could not run it
+// offline; see above)` on every run and stayed green, because lint.sh skips
+// rather than fails when gradle cannot run (N-157). Lint had never run there.
+// The offline run failed on one configuration:
+//
+//	androidLintTool    com.android.tools.lint:lint-gradle, at the version AGP
+//	                   pairs with itself (32.4.0 for AGP 9.4.0). AGP resolves it
+//	                   into a configuration of its own the first time a lint
+//	                   task runs. It is a toolchain, like kotlinCliCompiler
+//	                   above, so no compile, assemble or fetch task resolves it.
+//
+// Measured on an empty GRADLE_USER_HOME in CI's own order (the three fetches,
+// then an online assembleDebug): lintDebug --offline missed lint-gradle and
+// nothing else. After this task resolved it, lint ran offline and reported 0
+// errors. Everything else lint asks for (the runtime classpath, aapt2, the
+// Kotlin build tools) the online assembleDebug had already fetched.
+//
+// # Why only this, and not everything lint needs
+//
+// On a cache that has run no assembleDebug, lintDebug also misses
+// debugRuntimeClasspath, kotlinBuildToolsApiClasspath and aapt2. aapt2 comes
+// through a detached configuration keyed to AGP's build number and the host OS,
+// so no configuration name here could fetch it, and naming the rest would
+// restate AGP's internals in a list that every AGP bump could make stale. So
+// this fetches only the part nothing else in CI does. The sentence a reader on
+// a cold cache meets in lint.sh names `:app:lintDebug` run once online
+// instead, which resolves everything by construction.
+//
+// Whether this stays enough is checked rather than assumed: CI runs
+// android/verify with GRMOB_VERIFY_STRICT, so if lint ever needs something
+// more, its skip fails the job.
+//
+// # Why afterEvaluate
+//
+// androidLintTool is created by AGP after this file is evaluated, as
+// debugCompileClasspath is; see verifyCompileClasspath above for the failure a
+// direct getByName gives. A file collection filled in afterEvaluate keeps the
+// task holding a resolvable collection rather than the project, which is what
+// lets it run under the configuration cache.
+def lintTool = objects.fileCollection()
+afterEvaluate {
+    lintTool.from(configurations.getByName('androidLintTool'))
+}
+
+tasks.register('fetchLintTool') {
+    group = 'verification'
+    description = 'Downloads the Android lint tool that android/verify/lint.sh ' +
+        'runs lintDebug offline with, once an online build has fetched the rest.'
+    doLast {
+        // A count rather than every path: the tool is 67 jars, and what a
+        // reader needs to see is that something arrived.
+        println 'androidLintTool: ' + lintTool.files.size() + ' files'
+    }
+}
