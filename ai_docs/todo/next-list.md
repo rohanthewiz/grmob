@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-157
+**Next ID:** N-158
 
 ## Open
 
@@ -265,6 +265,20 @@ with each item's `raised` traced back through all session docs.
   TalkBack off does reach it. 5.9's swatches, also radios, are reached by
   Tab under TalkBack. Start with where Compose's focus goes on each Tab
   with TalkBack off (uiautomator's `focused="true"`), then with it on.
+- **N-157** · raised `2026-1130-1223-ci-check-ios-runner-not-acquired-lint-never-runs-in-ci` · value medium
+  **CI's Android lint never runs.** `android/verify/lint.sh` runs
+  `gradlew --offline :app:lintDebug`. In CI it fails on `:app:lintAnalyzeDebug`
+  ("Could not resolve all files for configuration ':app:androidLintTool'")
+  and the pass prints `SKIP: Android lint (gradle could not run it offline;
+  see above)`. The job stays green. Seen on runs 46465301668 (`242ea75`) and
+  46479183030 (`52fe17e`), so it predates the Compose bump. CI's "Populate
+  the gradle cache android/verify reads" step runs printVerifyClasspath,
+  fetchKotlinCompiler and fetchComposeLayoutSources, and none of them
+  resolves the lint tool. Locally, lint also needed debugRuntimeClasspath's
+  jars (lifecycle 2.9.4 after N-047) before it would run offline. Fix: fetch
+  both in that step, for example with a task that resolves `androidLintTool`
+  and the runtime classpath. Unlike the other gate skips, this one names no
+  remedy command, and `remedy.sh` does not drill it.
 
 ## Validate
 
