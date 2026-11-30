@@ -179,48 +179,6 @@ with each item's `raised` traced back through all session docs.
   pause, pull-to-refresh, `UsePersisted`, and the `core.Style` size
   experiment (1,024 bytes a node; keep only for a 30% gain). Which of these
   are wanted is the user's call.
-- **N-143** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value low (user's decision)
-  **Housekeeping (plan Part D).** ~~`chat` (a 3.9 MB Mach-O at the repo root,
-  21% of every module download) and `cmd/docs/docs` (9.6 MB) are tracked:
-  untrack, ignore, and add a census check.~~ Publish tag notes as GitHub
-  Releases and run apidiff in CI. Dead fields in `core/context.go`. Docs and
-  ROADMAP drift (README's 84 lessons, `hooks/doc.go:22`, deep links and
-  Packaging listed as planned). Whether `ai_docs/` (19% of the zip) stays in
-  the module is the user's decision.
-  - D1 landed 2026-11-11 (`2026-1111-1142-n137-d-e-lazy-keys-and-web-teardown`).
-    Both binaries are untracked with `git rm --cached` (still on disk) and
-    listed in `.gitignore`. Nothing consumed them: the docs image builds its
-    server from source. The new `internal/trackedfiles` test fails on any
-    tracked compiled program, by content (ELF, Mach-O in both byte orders,
-    PE; not the fat header, which a Java class file shares). It named
-    exactly these two before the untrack. History still carries their bytes
-    unless rewritten, which is not proposed.
-  - One drift line fixed 2026-11-11 (`2026-1111-1851-n140-n144-n138-grmobtest-useasync-shuffle-fake-clocks-p0`):
-    `hooks/doc.go`'s dependency table said a dep-less `UseEffect` runs every
-    pass (it runs once), and `ai_docs/SKILL.md`'s hooks list said the same;
-    both corrected with N-140's UseAsync docs. The rest of D6 (README's 84
-    lessons, `docs/index.md`'s five hooks, `build.sh`'s 40%,
-    `wasm/index.html`'s 51) and D3, D5, D7 remain.
-  - D3, D5, D6 and D7 landed 2026-11-14.
-    - D3: `.github/workflows/release.yml` runs on a pushed `v*` tag. It runs
-      apidiff (pinned) against the previous tag into the job summary, and
-      fails a patch release with incompatible changes. Then it publishes the
-      tag's annotation as a GitHub Release (`--notes-from-tag
-      --verify-tag`). The apidiff commands were run locally from v0.8.1 to
-      HEAD (compatible additions only). The workflow itself first runs on the
-      next tag. No release was backfilled for past tags.
-    - D5: `Context.idGen`, `children` and `childrenCursor` are gone. Nothing
-      wrote them, so the two loops over `children` ran over nil. The
-      runtime's unused `const DEBUG` is gone too. `AppConfig.Locale` is
-      exported, so it stays, documented as unread.
-    - D6: README says 87 lessons, and `wasm/index.html`'s description says
-      87. `docs/index.md` names the twenty hooks and links the reference.
-      `build.sh`'s saving was re-measured at 3.6% (13.78 MB to 13.28 MB).
-    - D7: ROADMAP marks deep links and the `grmob` CLI done, and points
-      release outputs at N-142.
-    What remains is the user's decision on whether `ai_docs/` stays in the
-    module (D2). README's "Upgrading to v0.3.0?" callout was left in place:
-    it still helps someone upgrading from before 0.3.
 
 - **N-149** · raised `2026-1114-0017-n009-ringing-alarms-alarmkit-full-screen-intent` · value low
   **A snooze pressed on the OS's alarm is invisible to UseAlarms.** Android's
@@ -1052,6 +1010,58 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-143** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value low (user's decision)
+  · closed 2026-11-30, `2026-1130-1313-n143-d2-session-docs-out-of-the-module-zip` — D2, the user's decision: the session
+  record leaves the module zip and everything else in `ai_docs/` stays.
+  `ai_docs/claude_sessions/go.mod` makes that directory a module of its
+  own, which x/mod/zip leaves out, as it already did for `cmd/docs/`. At
+  add25c5 the zip went from 8.78 MB (1450 files) to 6.87 MB (1111). The
+  sessions were 21.3% of it; what is left of `ai_docs/` is 4.0%.
+  `export-ignore` was never an option: cmd/go sets
+  `* -export-subst -export-ignore` before `git archive`.
+  `internal/trackedfiles` checks that every tracked session file is out
+  and that both skills are in. The saving starts with the next tag.
+  **Housekeeping (plan Part D).** ~~`chat` (a 3.9 MB Mach-O at the repo root,
+  21% of every module download) and `cmd/docs/docs` (9.6 MB) are tracked:
+  untrack, ignore, and add a census check.~~ Publish tag notes as GitHub
+  Releases and run apidiff in CI. Dead fields in `core/context.go`. Docs and
+  ROADMAP drift (README's 84 lessons, `hooks/doc.go:22`, deep links and
+  Packaging listed as planned). Whether `ai_docs/` (19% of the zip) stays in
+  the module is the user's decision.
+  - D1 landed 2026-11-11 (`2026-1111-1142-n137-d-e-lazy-keys-and-web-teardown`).
+    Both binaries are untracked with `git rm --cached` (still on disk) and
+    listed in `.gitignore`. Nothing consumed them: the docs image builds its
+    server from source. The new `internal/trackedfiles` test fails on any
+    tracked compiled program, by content (ELF, Mach-O in both byte orders,
+    PE; not the fat header, which a Java class file shares). It named
+    exactly these two before the untrack. History still carries their bytes
+    unless rewritten, which is not proposed.
+  - One drift line fixed 2026-11-11 (`2026-1111-1851-n140-n144-n138-grmobtest-useasync-shuffle-fake-clocks-p0`):
+    `hooks/doc.go`'s dependency table said a dep-less `UseEffect` runs every
+    pass (it runs once), and `ai_docs/SKILL.md`'s hooks list said the same;
+    both corrected with N-140's UseAsync docs. The rest of D6 (README's 84
+    lessons, `docs/index.md`'s five hooks, `build.sh`'s 40%,
+    `wasm/index.html`'s 51) and D3, D5, D7 remain.
+  - D3, D5, D6 and D7 landed 2026-11-14.
+    - D3: `.github/workflows/release.yml` runs on a pushed `v*` tag. It runs
+      apidiff (pinned) against the previous tag into the job summary, and
+      fails a patch release with incompatible changes. Then it publishes the
+      tag's annotation as a GitHub Release (`--notes-from-tag
+      --verify-tag`). The apidiff commands were run locally from v0.8.1 to
+      HEAD (compatible additions only). The workflow itself first runs on the
+      next tag. No release was backfilled for past tags.
+    - D5: `Context.idGen`, `children` and `childrenCursor` are gone. Nothing
+      wrote them, so the two loops over `children` ran over nil. The
+      runtime's unused `const DEBUG` is gone too. `AppConfig.Locale` is
+      exported, so it stays, documented as unread.
+    - D6: README says 87 lessons, and `wasm/index.html`'s description says
+      87. `docs/index.md` names the twenty hooks and links the reference.
+      `build.sh`'s saving was re-measured at 3.6% (13.78 MB to 13.28 MB).
+    - D7: ROADMAP marks deep links and the `grmob` CLI done, and points
+      release outputs at N-142.
+    What remains is the user's decision on whether `ai_docs/` stays in the
+    module (D2). README's "Upgrading to v0.3.0?" callout was left in place:
+    it still helps someone upgrading from before 0.3.
 - **N-047** · raised `2026-0918-2203-android-device-pass-fold6-secure-field-weight` · value low
   · closed 2026-11-30, `2026-1130-1157-n047-compose-bom-1-10-secure-field-wrapper-gone` — the precondition was built rather than waited for:
   the Compose BOM is `2025.12.01` (foundation, ui 1.10.0; material3 1.4.0),
