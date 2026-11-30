@@ -43,9 +43,6 @@ with each item's `raised` traced back through all session docs.
 - **N-024** · raised `2026-0916-1557-small-fixes-stroke-gradients-bar-values-alarm-groups` · value low
   **`barValueRoom` is still an estimate.** Exact needs host measurement of the
   plot. (was #30)
-- **N-045** · raised `2026-0918-2002-next-list-thread-widget-caret-fixes-boot-frame-proof` · value low (by design)
-  The web's thread place-keeping applies only when the List is its own scroll
-  box. (was #56)
 - **N-047** · raised `2026-0918-2203-android-device-pass-fold6-secure-field-weight` · value low (contingent)
   **The secure-field wrapper in `Renderer.kt` can go once the Compose BOM
   reaches foundation 1.10.** Check then:
@@ -1001,6 +998,21 @@ defect, which then becomes its own Open item.
 - **N-042** · declined
   `2026-0918-1046-next-list-textfieldstate-editor-stamps-button-floor-compact-copy`
   — A smaller minimum for Buttons in general on Android. (was #52)
+- **N-045** · raised `2026-0918-2002-next-list-thread-widget-caret-fixes-boot-frame-proof`
+  · declined 2026-11-30 by the user — The web keeps a thread's place only
+  when the List is its own scroll box, and that stays. Re-checked: every
+  `scrollTop` in `captureListAnchors`, `restoreListAnchors` and
+  `openListsAtEnd` (`wasm/grmob-runtime.js`) is a no-op on a box that does not
+  scroll, so a List scrolled by an outer Scroll or the page opens at its top,
+  and each prepend leaves the new first row in view, so `OnStartReached`
+  loads every older page in turn. Compose gives the same List neither edge
+  (N-001), and `comps.MessageThread`, the one consumer, always sets `Height`
+  and `Overflow("auto")`. Finding the nearest scrolling ancestor would scroll
+  the page itself to the List's end and support a layout only on the web.
+  The requirement is now stated in `OnStartReached`'s and `StartAtEnd`'s doc
+  and in `core/list_start.go`'s table. The sharper trap stays: a List with a
+  `Height` but no `Overflow` scrolls on the natives and not on the web. (was
+  #56)
 - **N-046** · declined
   `2026-0918-2002-next-list-thread-widget-caret-fixes-boot-frame-proof` — A
   reported scroll offset from the hosts. (was #64)

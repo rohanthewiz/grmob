@@ -368,7 +368,9 @@ OnStartReached fires when the reader scrolls to within a few rows of the top of 
 
 Both edges share OnEndReached's ledger. It is keyed by callback ID, and a List carrying both registers two IDs, so the two guards never meet.
 
-<small>[core/list_start.go:60](https://github.com/rohanthewiz/grmob/blob/master/core/list_start.go#L60)</small>
+The List must scroll by itself: give it a Height, and Overflow("auto") for the web, whose List is otherwise a plain column (comps.MessageThread sets both). In a List that an outer Scroll or the page scrolls instead, Compose never reports this edge, and the web reports it without keeping the reader's place, so the landed page's first row is in view at once and every older page loads in turn.
+
+<small>[core/list_start.go:93](https://github.com/rohanthewiz/grmob/blob/master/core/list_start.go#L93)</small>
 
 ### func PlacingContainers
 
@@ -468,7 +470,9 @@ StartAtEnd opens a List scrolled to its last row, and keeps it there while rows 
 
 A prop rather than a ScrollIntoView of the last row, because the natives' List is windowed and its off-screen rows do not exist to be scrolled to (see ScrollTarget), and because a command issued after the first render is a frame too late: the list would draw its top first.
 
-<small>[core/list_start.go:87](https://github.com/rohanthewiz/grmob/blob/master/core/list_start.go#L87)</small>
+Like OnStartReached, it needs a List that scrolls by itself (a Height, and Overflow("auto") for the web). A List that an outer Scroll or the page scrolls opens at its top on every host.
+
+<small>[core/list_start.go:124](https://github.com/rohanthewiz/grmob/blob/master/core/list_start.go#L124)</small>
 
 ### func StickyHeader
 

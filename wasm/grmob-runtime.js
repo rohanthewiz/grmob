@@ -3807,8 +3807,12 @@ const GrMob = (() => {
     // are.
     //
     // Only for lists carrying one of the two props (threadLists). A list that
-    // is its own scroll box is the case handled; a List inside some other
-    // scrolling ancestor keeps the browser's behaviour.
+    // is its own scroll box (Height plus Overflow("auto"), as
+    // comps.MessageThread sets) is the case handled. A List scrolled by some
+    // other ancestor is declined (N-045; see core/list_start.go): every
+    // scrollTop written here is a no-op on a box that does not scroll, so such
+    // a list opens at its top, and a prepend is not held below the reader, so
+    // the start edge fires again for each landed page.
     const START_OBSERVER = "__grmobStartObserver";
     const START_TARGET = "__grmobStartTarget";
     const threadLists = new Set();
