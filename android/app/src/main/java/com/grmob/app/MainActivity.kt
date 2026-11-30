@@ -136,9 +136,12 @@ class MainActivity : ComponentActivity() {
      *
      * # How the window ends up with no focus
      *
-     * Compose 1.7 clears the *View's* focus when the focused node leaves the
-     * composition: FocusOwnerImpl.invalidateOwnerFocusState calls
+     * Compose clears the *View's* focus when the focused node leaves the
+     * composition. In 1.7.6 FocusOwnerImpl.invalidateOwnerFocusState calls
      * AndroidComposeView.onClearFocusForOwner, which calls View.clearFocus.
+     * 1.10.0 moved the step, not the outcome: FocusInvalidationManager's
+     * invalidateOwnerFocusState calls clearOwnerFocus when no focus target is
+     * active, and AndroidComposeView.clearOwnerFocus calls View.clearFocus.
      * Every GrMob navigation does that to whatever had focus, because Push,
      * Replace and Pop swap the screen's subtree: press "Next ›" from the
      * keyboard, or follow a deep link, and the focused button is gone. After

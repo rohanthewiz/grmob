@@ -224,7 +224,8 @@ internal fun ShellSurface(root: GrMobNode, claims: List<SystemBarClaim>) {
  * material3's LocalColorScheme is internal, so the scheme can only be set
  * through MaterialTheme(). MaterialTheme provides more than the scheme,
  * though, and none of the rest was provided before (checked against the
- * material3 1.3.1 bytecode the BOM resolves):
+ * material3 1.3.1 bytecode the BOM then resolved, and again against 1.4.0's
+ * source when the BOM moved to 2025.12.01):
  *
  *   LocalIndication          the ripple, where clickables drew the foundation
  *                            default
@@ -232,8 +233,14 @@ internal fun ShellSurface(root: GrMobNode, claims: List<SystemBarClaim>) {
  *                            foundation default
  *   LocalTextStyle           typography.bodyLarge (16sp, 24sp line height,
  *                            0.5sp tracking), where Text drew the default style
- *   LocalRippleTheme         read only by the deprecated fallback ripple, which
- *                            nothing here enables; left as MaterialTheme sets it
+ *   LocalShapes, Local-      MaterialTheme.shapes / .typography /
+ *   Typography, the motion   .motionScheme: the values already in scope, which
+ *   scheme                   outside any MaterialTheme are the defaults, so
+ *                            providing them again changes nothing
+ *
+ * 1.3.1 also set LocalRippleTheme, read only by the deprecated fallback
+ * ripple, which nothing here enabled. 1.4.0 removed both, and added the
+ * motion scheme (internal, provided at its ambient value as above).
  *
  * The first three would have changed every app's press feedback and every
  * text's metrics, light ones included. So their values are read from outside

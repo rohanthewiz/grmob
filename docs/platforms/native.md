@@ -1561,7 +1561,7 @@ three show.
 whichever one a gradle cache happened to hold — 1.10.0 on the machine where the
 paragraph was written, while `android/app/build.gradle` pinned the Compose BOM at
 `2024.06.00`, which resolved `foundation-layout` to 1.6.8 (the BOM is
-`2024.12.01` now, and `foundation-layout` 1.7.6). A reading of the
+`2025.12.01` now, and `foundation-layout` 1.10.0). A reading of the
 wrong version is the mistake `gobindVersion` exists to prevent one file over,
 and it is worse here: the claim is prose about a third party's arithmetic, and a
 reader cannot tell a paragraph that was checked from one that was true two
@@ -1586,7 +1586,8 @@ Two pieces close that, and neither costs a network call at test time:
   gives. Six readings, not two: that `Modifier.width` is
   `SizeElement(minWidth = width, maxWidth = width, enforceIncoming = true)`;
   that the zero-weight measure branch offers a child
-  `(mainAxisMax - fixedSpace).coerceAtLeast(0)` against a cleared minimum; that
+  `mainAxisMax - fixedSpace` floored at zero (`coerceAtLeast(0)` through 1.7,
+  `fastCoerceAtLeast(0)` since 1.10) against a cleared minimum; that
   the spacing after a child is clamped to what is left; that the trailing
   spacing comes back off after the loop; that `mainAxisLayoutSize` is raised to
   the Row's minimum and *never* lowered to its maximum; and that `SizeNode`

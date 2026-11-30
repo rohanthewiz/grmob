@@ -9,7 +9,16 @@ android {
     // Properties are assigned with '=' throughout. The Groovy space-assignment
     // form ('namespace "x"') is deprecated and removed in Gradle 10.
     namespace = 'com.grmob.app'
-    compileSdk = 34
+    // 35 because the Compose BOM below asks for it: every Compose 1.10
+    // artifact and material3 1.4.0 declare minCompileSdk 35 in their AAR
+    // metadata, and checkDebugAarMetadata fails the build on 34 by name.
+    //
+    // compileSdk only decides which APIs the source may call. targetSdk stays
+    // at 34 on purpose: raising it opts the app into API 35's runtime
+    // behaviour (edge-to-edge enforced by default, among others), which is a
+    // change of what users see and wants its own device pass, not a ride on a
+    // library bump.
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.grmob.app"
@@ -62,7 +71,20 @@ configurations {
 // Compose dependencies below, and it is written into the fetch's receipt so
 // that a receipt from an older BOM can be told apart from a derivation that is
 // wrong. See fetchComposeLayoutSources.
-def composeBomCoord = 'androidx.compose:compose-bom:2024.12.01'
+//
+// 2025.12.01 resolves foundation, foundation-layout and ui to 1.10.0 and
+// material3 to 1.4.0 (`./gradlew :app:dependencies --configuration
+// debugRuntimeClasspath`). It is the first BOM on the 1.10 line rather than
+// the newest: BOMs past it pull Compose 1.11+ and core 1.19, whose AAR
+// metadata asks for compileSdk 37.1, a platform this build does not install.
+//
+// What moved between 1.7.6 (the previous BOM, 2024.12.01) and 1.10.0, as far
+// as this module's comments make claims about it, was re-read in the 1.10.0
+// sources when this line changed (N-047). One claim changed and its
+// workaround went with it: BasicSecureTextField no longer wraps the field in
+// a Box of its own (Renderer.kt, GrMobTextField). Every other Compose defect
+// a comment here names is still in 1.10.0, and the comment says so.
+def composeBomCoord = 'androidx.compose:compose-bom:2025.12.01'
 
 tasks.register('fetchComposeLayoutSources') {
     group = 'verification'
@@ -192,14 +214,22 @@ dependencies {
     // ProcessLifecycleOwner, the app-wide foreground/background signal
     // behind core's lifecycle host event (AppLifecycle.kt). The activity
     // artifact above already brings lifecycle-runtime; this adds only the
-    // process-level owner. 2.6.x matches the lifecycle line activity 1.9
-    // resolves to and compiles against compileSdk 34.
-    implementation 'androidx.lifecycle:lifecycle-process:2.6.2'
+    // process-level owner.
+    //
+    // Declared at what resolves. It was 2.6.2, the lifecycle line activity
+    // 1.9 resolved to, until the Compose 1.10 BOM: Compose 1.10 depends on
+    // lifecycle 2.9.4, and gradle takes the highest version anyone asks for,
+    // so 2.6.2 was lifted to 2.9.4 whatever this line said. A declaration
+    // below the resolution only misleads the reader about what ships.
+    implementation 'androidx.lifecycle:lifecycle-process:2.9.4'
 
     // Jetpack WindowManager: window metrics and FoldingFeature (hinge
     // posture and bounds), behind core's window host event (AppWindow.kt).
-    // 1.4.0's AAR metadata declares minCompileSdk 34, which is this app's.
-    implementation 'androidx.window:window:1.4.0'
+    // Declared at what resolves, as lifecycle-process above is: the Compose
+    // 1.10 BOM's graph asks for window 1.5.0, which lifted the 1.4.0 this
+    // line used to name. Its AAR metadata is within this app's compileSdk 35
+    // (checkDebugAarMetadata passes).
+    implementation 'androidx.window:window:1.5.0'
 
     // Image node rendering (remote/local sources).
     implementation 'io.coil-kt:coil-compose:2.6.0'
@@ -220,7 +250,10 @@ dependencies {
     // wraps it in a MediaSession + MediaSessionService (GrMobAudioService)
     // for the lock screen and background playback, and hands the app a
     // MediaController to drive it with (AudioPlayer). 1.4.x is the last
-    // line that compiles against compileSdk 34; 1.5+ wants 35.
+    // line that compiles against compileSdk 34; 1.5+ wants 35. The app has
+    // compiled against 35 since the Compose 1.10 BOM, so 1.5 is now
+    // reachable, but it is a playback change with its own device pass and is
+    // not taken here.
     implementation 'androidx.media3:media3-exoplayer:1.4.1'
     implementation 'androidx.media3:media3-session:1.4.1'
 }
@@ -239,8 +272,9 @@ dependencies {
 // The obvious alternative — glob the gradle cache for each artifact and take
 // the newest — was tried and is wrong here in a way that is worth recording.
 // This machine's cache held TWO of every Compose artifact: 1.6.8, which the
-// BOM then pinned, and 1.10.0, which something else once resolved (it holds
-// 1.7.6 as well now, the BOM's since 2024.12.01). Newest-wins picked 1.10.0,
+// BOM then pinned, and 1.10.0, which something else once resolved (it held
+// 1.7.6 as well later, the BOM's from 2024.12.01; the BOM has resolved 1.10.0
+// itself since 2025.12.01). Newest-wins picked 1.10.0,
 // and the pass then failed on `Modifier.animateItemPlacement` — an API that
 // 1.6.8 had and 1.10.0 removed. A classpath assembled by guesswork fails
 // on the library rather than on the source, which is the one thing a compile

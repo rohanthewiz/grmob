@@ -385,8 +385,9 @@ internal fun GrMobCodeEditor(node: GrMobNode, extra: Modifier) {
             // left beside the gutter, which is infinite when the editor sits in a
             // sideways Scroll. A bare horizontalScroll throws there.
             //
-            // A read-only buffer reads as text, not as a field. Compose 1.7
-            // reports every BasicTextField as editable to accessibility:
+            // A read-only buffer reads as text, not as a field. Compose (1.7.6,
+            // and still 1.10.0) reports every BasicTextField as editable to
+            // accessibility:
             // AndroidComposeViewAccessibilityDelegateCompat sets
             // `info.isEditable` from whether IsEditable is *present* in the
             // semantics, not from its value, and readOnly writes it as false.

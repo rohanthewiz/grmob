@@ -213,8 +213,9 @@ val LocalGrMobInert = compositionLocalOf { false }
  * boxModifier merges a labelled node's descendants into it, meaning the name
  * to *replace* them, as aria-label does on the web and a label after
  * `.combine` does in SwiftUI. Compose does not read it that way. A merging
- * node with children gets no contentDescription of its own: Compose 1.7
- * emits the label as a fake child node
+ * node with children gets no contentDescription of its own: Compose (1.7.6,
+ * and still 1.10.0, whose SemanticsNode.emitFakeNodes differs only in
+ * formatting) emits the label as a fake child node
  * (AndroidComposeViewAccessibilityDelegateCompat, populateAccessibility-
  * NodeInfoProperties) and leaves each Text child in the tree beside it, and
  * TalkBack speaks all of them. On a Galaxy Z Fold6 a comps.Rating star read
@@ -362,11 +363,12 @@ internal fun spokenByLabel(node: GrMobNode): Set<String> {
  *
  * The group states `collectionInfo` (n rows, one column) and each radio its
  * `collectionItemInfo`, both computed here from the Go tree, and the group no
- * longer writes selectableGroup(). Both halves are needed: Compose 1.10 sets
+ * longer writes selectableGroup(). Both halves are needed: Compose sets
  * an item's stated info and then, when the parent is a selectableGroup,
  * derives one anyway and overwrites it (grMobRole's radiogroup arm has the
- * detail). With no selectableGroup the stated info is final, and the layout
- * that holds the radios stops mattering. Document order is the reading order on
+ * detail). The overwrite was heard on 1.7.6 and is unchanged in 1.10.0's
+ * setCollectionItemInfo. With no selectableGroup the stated info is final,
+ * and the layout that holds the radios stops mattering. Document order is the reading order on
  * every target: the web's aria-posinset is derived from the DOM the same way,
  * and under RTL a Row mirrors its drawing, not its order.
  *
@@ -2190,40 +2192,36 @@ private fun GrMobTextField(
         // Hidden obfuscation rather than the platform's reveal-the-last-key,
         // which is what PasswordVisualTransformation drew before it.
         //
-        // Foundation 1.7.x composes BasicSecureTextField inside a Box of its
-        // own (DisableCutCopy, which hangs the cut/copy key filter on it), so
-        // the field is NOT the parent's direct child:
+        // The field takes the same modifier as the plain branch below, parent
+        // data included, because since foundation 1.10 it is the parent's
+        // direct child:
         //
-        //   Row ─ Box(onPreviewKeyEvent)   ← what the Row measures
-        //          └ BasicTextField(modifier = ours)
+        //   1.7.x   Row ─ Box(onPreviewKeyEvent)   ← what the Row measured
+        //                  └ BasicTextField(modifier = ours)
+        //   1.10    Row ─ BasicTextField(modifier = ours.onPreviewKeyEvent)
         //
-        // Parent data on our modifier — a Row's weight, a FlowRow's align —
-        // lands one layout too deep and is ignored, and that Box hands its
-        // child a zero minimum. comps.PasswordField's FlexGrow(1) input hugged
+        // 1.7.x's DisableCutCopy hung the cut/copy key filter on a Box of its
+        // own. Parent data on our modifier (a Row's weight, a FlowRow's align)
+        // landed one layout too deep and was ignored, and that Box handed its
+        // child a zero minimum: comps.PasswordField's FlexGrow(1) input hugged
         // its content beside "Show" (378px of a 1423px slot on a Fold6,
-        // lesson 4.27) while the revealed core.Input filled it.
-        //
-        // So the parent's modifiers go on this wrapper, which IS the direct
-        // child, and a width the wrapper is given tight — a weight's share,
-        // or a stretch's fill — is passed on by filling it. Anything looser
-        // leaves the field at its own size, as before. The fill is appended
-        // after the box modifier so a declared Width still wins. Foundation
-        // 1.10 moved the filter into the modifier chain; with a BOM past it
-        // this wrapper can go.
-        BoxWithConstraints(extra, propagateMinConstraints = true) {
-            val fill = if (constraints.hasFixedWidth) Modifier.fillMaxWidth() else Modifier
-            BasicSecureTextField(
-                state = field,
-                modifier = s.boxModifier().focusRequester(focusRequester).then(fill),
-                enabled = !node.isDisabled(),
-                textStyle = textStyle(s),
-                keyboardOptions = keyboard,
-                onKeyboardAction = action,
-                interactionSource = interactions,
-                decorator = decorator,
-                textObfuscationMode = TextObfuscationMode.Hidden,
-            )
-        }
+        // lesson 4.27) while the revealed core.Input filled it. A
+        // BoxWithConstraints here stood in for the parent until the BOM
+        // reached 1.10 (N-047). In 1.10.0 the filter is on the field's own
+        // modifier chain (secureTextFieldModifier) and DisableCutCopy is only
+        // a CompositionLocalProvider for the toolbar, which adds no layout
+        // node, so there is nothing between the parent and the field.
+        BasicSecureTextField(
+            state = field,
+            modifier = modifier,
+            enabled = !node.isDisabled(),
+            textStyle = textStyle(s),
+            keyboardOptions = keyboard,
+            onKeyboardAction = action,
+            interactionSource = interactions,
+            decorator = decorator,
+            textObfuscationMode = TextObfuscationMode.Hidden,
+        )
     } else {
         BasicTextField(
             state = field,
@@ -2270,10 +2268,13 @@ private fun GrMobRow(node: GrMobNode, extra: Modifier) {
     // container.
     //
     // Cross-axis alignment within a line goes on each child instead of on the
-    // container: FlowRow at this foundation version has no verticalAlignment
-    // slot, but its scope is a RowScope, so Modifier.align places a child
+    // container: FlowRow had no verticalAlignment slot through foundation
+    // 1.7.x, but its scope is a RowScope, so Modifier.align places a child
     // within its own line, as CSS align-items does on a wrapping flex
-    // container. It used to be skipped on the grounds that wrapped chip rows
+    // container. 1.10.0 has FlowRow(itemVerticalAlignment), which does the
+    // same for every item from the container. Moving to it would change no
+    // placement, since a child's own align wins over it (FlowLayout.kt reads
+    // the child's crossAxisAlignment first), so the per-child form stays. It used to be skipped on the grounds that wrapped chip rows
     // are single-height. comps.Breadcrumb is not: its ancestors are ghost
     // Buttons at the 48dp touch minimum and its current page is a bare Text,
     // so under the old Top placement "#40121" and the chevrons sat 14dp
@@ -2935,8 +2936,8 @@ private fun Modifier.rowChildWidth(
  * constraints it was measured with before the parent reads it —
  * Placeable.width is `measuredSize.width.coerceIn(measurementConstraints)` —
  * and applies the surplus as an offset of half of it, which CENTRES the real
- * content on the coerced box (ui 1.7.6's Placeable.kt,
- * recalculateWidthAndHeight and apparentToRealOffset). So the Row's arithmetic
+ * content on the coerced box (ui's Placeable.kt, the same in 1.7.6 and
+ * 1.10.0: recalculateWidthAndHeight and apparentToRealOffset). So the Row's arithmetic
  * was always the clamped one, and all the unclamped report changed was where
  * the content was drawn: half the overflow off the leading edge of its slot.
  * Seen on the API 36 emulator with comps.StockTicker's gliding copies (N-121),

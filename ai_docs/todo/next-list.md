@@ -36,28 +36,13 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-156
+**Next ID:** N-157
 
 ## Open
 
 - **N-024** · raised `2026-0916-1557-small-fixes-stroke-gradients-bar-values-alarm-groups` · value low
   **`barValueRoom` is still an estimate.** Exact needs host measurement of the
   plot. (was #30)
-- **N-047** · raised `2026-0918-2203-android-device-pass-fold6-secure-field-weight` · value low (contingent)
-  **The secure-field wrapper in `Renderer.kt` can go once the Compose BOM
-  reaches foundation 1.10.** Check then:
-  - whether Compose still reports read-only fields as editable;
-  - whether it still clears the View's focus when the focused node leaves
-    (2026-0919-1254 §2);
-  - whether it still splits a merged node's label into a fake child
-    (2026-0919-1254 §4). (was #59)
-  - whether `setCollectionItemInfo` still overwrites a stated
-    `collectionItemInfo` under a `selectableGroup` (N-077's second defect).
-  - Re-checked 2026-09-25: BOM `2024.12.01` resolves foundation and ui to
-    **1.7.6** (`gradlew :app:dependencies`, debugRuntimeClasspath), so the
-    premise holds. N-077's closure and the comment at `Renderer.kt:349`
-    call the overwrite a "Compose 1.10" defect, but it was heard on the app's
-    1.7.6. The 1.10.0 jars in the Gradle cache are not on the classpath.
 - **N-051** · raised `2026-0918-2310-mi-max-3-android-10-force-dark-theme-sweep` · value low
   **Why the decor-view force-dark flag stopped holding after an AndroidView
   attached is undiagnosed.** Moot for this app. (was #68)
@@ -179,7 +164,8 @@ with each item's `raised` traced back through all session docs.
     `go get -tool` line for an app made before. `grmob version` names the
     release, a replace directory, or a checkout's VCS revision. The scaffold
     test runs `go tool grmob version` in the new app. Remaining:
-    - C3: `grmob dev`, and doctor checks (`platforms/android-34`, licences,
+    - C3: `grmob dev`, and doctor checks (`platforms/android-35`, the
+      compileSdk since N-047; licences,
       a connected device, shell and host-page drift, `go.work`);
     - C4: `-fast` and skipping an unchanged bind;
     - C5: the runtime-source sync, pristine copy and content hash.
@@ -268,6 +254,17 @@ with each item's `raised` traced back through all session docs.
   same corners poking out. So decide which target moves: drop the implicit
   clip and let `Overflow("hidden")` ask for it everywhere, or keep it and
   record the divergence. iOS not checked.
+- **N-156** · raised N-047's closure (2026-11-30) · value medium
+  **Under TalkBack, Tab never reaches lesson 4.16's RadioGroup.** Tab on
+  the emulator cycles ‹ Contents → Copy → Copy → Next → Copy → "Advance the
+  order" → ‹ Prev → Next › and back, skipping the RadioGroup (and nothing
+  on the StepIndicator or Timeline is a stop either). Heard the same with
+  Compose 1.7.6 and 1.10.0, 14 Tabs each, so the BOM bump did not cause
+  it. N-077 reached the group only by stepping Compose's focus with
+  TalkBack off and then pressing Shift+Tab, which suggests Tab with
+  TalkBack off does reach it. 5.9's swatches, also radios, are reached by
+  Tab under TalkBack. Start with where Compose's focus goes on each Tab
+  with TalkBack off (uiautomator's `focused="true"`), then with it on.
 
 ## Validate
 
@@ -1041,6 +1038,45 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-047** · raised `2026-0918-2203-android-device-pass-fold6-secure-field-weight` · value low
+  · closed 2026-11-30 — the precondition was built rather than waited for:
+  the Compose BOM is `2025.12.01` (foundation, ui 1.10.0; material3 1.4.0),
+  which needs `compileSdk = 35` (targetSdk stays 34; CI installs
+  `platforms;android-35`). Later BOMs want compileSdk 37.1. The
+  secure-field wrapper is gone: in 1.10.0, `DisableCutCopy` is only a
+  `CompositionLocalProvider`, and the cut/copy filter is on the field's own
+  modifier, so `BasicSecureTextField` takes `modifier` like the plain field.
+  4.27's password field fills its slot beside "Show" pixel for pixel as it
+  did with the wrapper. All four checks still fail on 1.10.0 when read in
+  its source, so their workarounds stay, and each comment now says so:
+  - a field's `isEditable` comes from whether `IsEditable` is present, not
+    its value;
+  - removing the focused node clears the View's focus (now through
+    `FocusInvalidationManager` → `clearOwnerFocus`);
+  - `emitFakeNodes` still splits a merged label into a fake child;
+  - `setCollectionItemInfo` still overwrites a stated item info under a
+    `selectableGroup`. 1.7.6 did the same, so "Compose 1.10" in N-077 was
+    the wrong version.
+  GrMobFocusAnnouncer's gap and the `Placeable` centring are unchanged too.
+  Heard on GrMob_Foldable, the same TalkBack Tab walks on both builds
+  (4.18, 4.27, 4.13, 4.15, 4.9, 4.16, 5.9, 1.1) speak the same words. Stars
+  read "1 of 5, Button", days "Not selected, Monday, March 2, 2026, Button",
+  swatches "blue, Radio button, 1 of 8", Tab works after every cold deep
+  link, and 4.18's ☰ and ‹ Prev are announced. uiautomator shows the
+  read-only snippet as a scroll view, not an EditText, on both. Screens:
+  all 87 lessons, the top and two drags down on each build. Every first
+  frame matched except live content (a clock, a counter, a typing dot). The
+  same `input swipe` flings further on 1.10, so scrolled frames were lined
+  up by their best vertical shift before diffing, and all match except live
+  content and 6.8's slider: material3 1.4 puts the thumb on its tick, where
+  1.3.1 drew it ~6px short. The census quotes (`composelayout_test.go`,
+  pinfixture, native.md) follow 1.10's spelling, with the same arithmetic.
+  The BOM lifts lifecycle-process to 2.9.4 and window to 1.5.0, now declared
+  at those versions. Lint gives 0 errors but 36 more warnings, all from
+  Compose's own Modifier-convention checks. The debug APK grew from 38 to
+  57 MB. Raised N-156 (4.16's RadioGroup is not a Tab stop under TalkBack,
+  on either build).
 
 - **N-154** · raised N-130's session (2026-11-15) · value low
   · closed 2026-11-27, `2026-1127-1938-n154-row-child-floor-draws-from-its-slot` — `rowChildWidth` reports

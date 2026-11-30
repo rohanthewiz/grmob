@@ -25,9 +25,11 @@ import kotlin.math.abs
 import kotlin.math.sign
 
 /**
- * Keeps TalkBack on the control keyboard focus is on, where Compose 1.7.6
- * loses it: a Tab, arrow or focus command that lands on a control off
- * screen.
+ * Keeps TalkBack on the control keyboard focus is on, where Compose loses
+ * it: a Tab, arrow or focus command that lands on a control off screen.
+ * Seen on 1.7.6. The steps below are unchanged in 1.10.0's source:
+ * sendSemanticsPropertyChangeEvents still returns on a node with no previous
+ * copy, and the maps are still built by getAllUncoveredSemanticsNodes.
  *
  * # The gap (N-058)
  *
@@ -263,9 +265,9 @@ private class FocusAnnouncer(
      * Scrolls the nearest scrolling ancestor until [node] is in view, through
      * the ancestor's ScrollBy semantics action.
      *
-     * This is Compose 1.7.6's ACTION_SHOW_ON_SCREEN (performActionHelper),
-     * which cannot be asked for here because Compose answers actions only for
-     * a node in its current map, and an off-screen node is not in it. The
+     * This is Compose's ACTION_SHOW_ON_SCREEN (performActionHelper, 1.7.6
+     * and 1.10.0 alike), which cannot be asked for here because Compose
+     * answers actions only for a node in its current map, and an off-screen node is not in it. The
      * same steps: the viewport is the ancestor's bounds and the child its
      * position and size, both in root coordinates. Each axis moves by the
      * nearer edge's distance when the child is out on one side

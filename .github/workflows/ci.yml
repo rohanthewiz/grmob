@@ -246,12 +246,14 @@ jobs:
           cache: gradle
 
       - name: Install the compile SDK
-        # compileSdk/targetSdk are 34. The hosted image ships several
-        # platforms, but which ones is not contractual, and AGP does not
-        # auto-download missing components. This is a no-op when present.
+        # compileSdk is 35 (the Compose 1.10 BOM's floor) and targetSdk 34;
+        # only the compile platform has to be installed. The hosted image
+        # ships several platforms, but which ones is not contractual, and AGP
+        # does not auto-download missing components. This is a no-op when
+        # present.
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-34" "build-tools;34.0.0" > /dev/null
+            "platforms;android-35" "build-tools;34.0.0" > /dev/null
 
       - name: Drill the gradle-cache gates' remedy sentences
         # Before the cache is populated, and with a GRADLE_USER_HOME of its own

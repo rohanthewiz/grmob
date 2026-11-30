@@ -248,8 +248,10 @@ type Measured struct {
 // foundation-layout's RowColumnMeasurePolicy.kt, `measure`, the branch
 // commented "First measure children with zero weight". Every child here is
 // unweighted, so the weighted half of that function is not reached and is not
-// transcribed. Quoted from 1.7.6, the version the BOM resolves; 1.6.x had the
-// same loop in RowColumnMeasurementHelper.kt, spelled in Longs and Floats.
+// transcribed. Quoted from 1.10.0, the version the BOM resolves; 1.7.6 had the
+// same arithmetic with coerceAtLeast where 1.10 has fastCoerceAtLeast, and
+// 1.6.x had the same loop in RowColumnMeasurementHelper.kt, spelled in Longs
+// and Floats.
 // The cross-axis lines, which a Row whose children carry no flow-layout data
 // does not use, are elided.
 //
@@ -259,19 +261,18 @@ type Measured struct {
 //	    createConstraints(
 //	        mainAxisMin = 0,
 //	        …
-//	        mainAxisMax = if (mainAxisMax == Constraints.Infinity) {
-//	            Constraints.Infinity
-//	        } else {
-//	            remaining.coerceAtLeast(0)
-//	        },
+//	        mainAxisMax =
+//	            if (mainAxisMax == Constraints.Infinity) {
+//	                Constraints.Infinity
+//	            } else {
+//	                remaining.fastCoerceAtLeast(0)
+//	            },
 //	        …
 //	    )
 //	)
 //	val placeableMainAxisSize = placeable.mainAxisSize()
-//	spaceAfterLastNoWeight = min(
-//	    arrangementSpacingInt,
-//	    (remaining - placeableMainAxisSize).coerceAtLeast(0)
-//	)
+//	spaceAfterLastNoWeight =
+//	    min(arrangementSpacingInt, (remaining - placeableMainAxisSize).fastCoerceAtLeast(0))
 //	fixedSpace += placeableMainAxisSize + spaceAfterLastNoWeight
 //
 // The Infinity arm is a Row that was itself offered no definite width. Every
@@ -285,10 +286,7 @@ type Measured struct {
 //	// fixedSpace contains an extra spacing after the last non-weight child.
 //	fixedSpace -= spaceAfterLastNoWeight
 //	...
-//	val mainAxisLayoutSize = max(
-//	    (fixedSpace + weightedSpace).coerceAtLeast(0),
-//	    mainAxisMin
-//	)
+//	val mainAxisLayoutSize = max((fixedSpace + weightedSpace).fastCoerceAtLeast(0), mainAxisMin)
 //
 // # The three consequences that are easy to get wrong by reading it
 //

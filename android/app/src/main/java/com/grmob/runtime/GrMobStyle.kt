@@ -1304,7 +1304,8 @@ fun SemanticsPropertyReceiver.grMobRole(kind: String) {
         // `collectionInfo` on the group and a `collectionItemInfo` on each
         // radio, counted from the Go tree (LocalGrMobRadioPositions). It used
         // to be selectableGroup(), and that had to go, not merely be
-        // supplemented. SelectableGroup has one consumer in Compose (1.10),
+        // supplemented. SelectableGroup has one consumer in Compose (1.7.6
+        // and 1.10.0 alike),
         // the accessibility delegate's collection info, which derives an
         // item's index from `placeOrder` — per layout parent, so wrong for a
         // grid of Rows (N-077) — and which *overwrites* a stated

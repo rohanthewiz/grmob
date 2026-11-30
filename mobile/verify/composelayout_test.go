@@ -31,8 +31,9 @@ import (
 //
 // The Compose reading was made against foundation-layout 1.10.0, because that
 // is what happened to be in a gradle cache. This module's Compose BOM resolved
-// foundation-layout to 1.6.8 then (1.7.6 since the 2024.12.01 bump). A pin
-// against the wrong version is the mistake
+// foundation-layout to 1.6.8 then (1.7.6 from the 2024.12.01 bump, and
+// 1.10.0 itself since 2025.12.01). A pin against the wrong version is the
+// mistake
 // gobindVersion exists to prevent one file over, and it is worse here than
 // there: the census is prose about a third party's arithmetic, and the reader
 // has no way to tell a paragraph that was checked from one that was true two
@@ -142,9 +143,10 @@ var bomEntry = regexp.MustCompile(
 // as the strictest in the table while being the emptiest.
 //
 // One row states an absence today, and it states one. Its window is 220 bytes,
-// its positive claims end 132 in, and the spelling it refuses is 39 — so it has
-// 88 where it needs 39, which is a floor that fires on a window that has
-// stopped being a window rather than on ordinary drift.
+// its positive claims end 91 in (132 in 1.7.6's spelling, before 1.10 put the
+// expression on one line), and the spelling it refuses is 39 — so it has 129
+// where it needs 39, which is a floor that fires on a window that has stopped
+// being a window rather than on ordinary drift.
 
 var appGradle = nativeFile("android", "app", "build.gradle")
 
@@ -400,7 +402,10 @@ func TestTheComposeCensusClaimsAreWhatTheSourceSays(t *testing.T) {
 		{
 			// RowColumnMeasurementHelper.kt through foundation-layout 1.6.x;
 			// 1.7 moved the loop here and rewrote it in plain Ints, with the
-			// same arithmetic. The claims are 1.7.6's spelling.
+			// same arithmetic. The claims are 1.10.0's spelling: 1.10 changed
+			// no arithmetic in this loop, but it swapped coerceAtLeast for
+			// fastCoerceAtLeast and broke spaceAfterLastNoWeight's assignment
+			// over two lines, which is all the quotes below had to follow.
 			file:   "RowColumnMeasurePolicy.kt",
 			anchor: "// First measure children with zero weight.",
 			want: []string{
@@ -409,7 +414,7 @@ func TestTheComposeCensusClaimsAreWhatTheSourceSays(t *testing.T) {
 				"val remaining = mainAxisMax - fixedSpace",
 				// Floored, which is what makes a child after an overflow get an
 				// offer of 0 instead of a negative one. MeasureCompose's max(…, 0).
-				"remaining.coerceAtLeast(0)",
+				"remaining.fastCoerceAtLeast(0)",
 				// The offer's MINIMUM is cleared. Without this a child would be
 				// forced to fill what it was offered, and SizeNode's
 				// constrain(base) would come back as the offer rather than as
@@ -423,17 +428,20 @@ func TestTheComposeCensusClaimsAreWhatTheSourceSays(t *testing.T) {
 				"if (mainAxisMax == Constraints.Infinity)",
 				// The spacing after a child is itself clamped to what is left,
 				// so an overflowing Row inserts none. MeasureCompose's
-				// spaceAfterLastNoWeight.
-				"spaceAfterLastNoWeight = min(",
-				"(remaining - placeableMainAxisSize).coerceAtLeast(0)",
+				// spaceAfterLastNoWeight. One string now that 1.10 wraps the
+				// assignment after its `=`: the min's own arguments say both
+				// halves, the spacing and what is left, and the name it is
+				// assigned to is the `fixedSpace +=` line's below.
+				"min(arrangementSpacingInt, (remaining - placeableMainAxisSize).fastCoerceAtLeast(0))",
 				// And what the next child's offer is subtracted from.
 				"fixedSpace += placeableMainAxisSize + spaceAfterLastNoWeight",
 			},
 			// 1.7 put a flow-layout cross-axis branch inside the loop, so its
-			// last claimed line ends 1726 bytes past the comment rather than
-			// about 1350. The window is that plus some margin, and it still
-			// ends inside the zero-weight loop.
-			window: 1900,
+			// last claimed line ended 1726 bytes past the comment rather than
+			// about 1350; 1.10's formatting puts it at 1929. The window is that
+			// plus some margin, and it still ends inside the zero-weight loop
+			// (whose last statement ends at 2040).
+			window: 2000,
 			why: "the census says a Row measures each unweighted child against the " +
 				"main-axis space the ones before it did not take — no factor, no " +
 				"proportion, just what is left. That is why core.FlexShrink's " +
@@ -457,16 +465,17 @@ func TestTheComposeCensusClaimsAreWhatTheSourceSays(t *testing.T) {
 			file:   "RowColumnMeasurePolicy.kt",
 			anchor: "val mainAxisLayoutSize = max(",
 			want: []string{
-				"(fixedSpace + weightedSpace).coerceAtLeast(0),",
+				"(fixedSpace + weightedSpace).fastCoerceAtLeast(0),",
 				// 1.6.x read it off the constraints; 1.7 has it in a local.
 				"mainAxisMin",
 			},
 			// The absence that makes a pin an overflow.
 			//
 			// The window is the expression plus the room a clamp appended to it
-			// would take. The expression itself ends 142 bytes past the anchor,
+			// would take. The expression itself ends 92 bytes past the anchor
+			// (142 in 1.7.6, which spread it over three lines),
 			// and `).coerceAtMost(constraints.mainAxisMax)` — the shortest
-			// plausible way to write the thing this refuses — is 38 more; 220
+			// plausible way to write the thing this refuses — is 39 more; 220
 			// leaves margin for a longer spelling without reaching anything that
 			// mentions a main-axis maximum for another reason. A window sized to
 			// the expression alone was the first attempt and it was useless: the
@@ -475,8 +484,8 @@ func TestTheComposeCensusClaimsAreWhatTheSourceSays(t *testing.T) {
 			notWant: []string{"mainAxisMax", "coerceAtMost"},
 			window:  220,
 			// And what this row's window has to be able to hold: the shortest
-			// way the absence above could be written back in. 38 bytes, against
-			// a window whose positive claims end 142 in — so a clamp appended
+			// way the absence above could be written back in. 39 bytes, against
+			// a window whose positive claims end 91 in — so a clamp appended
 			// to the expression is inside the region rather than one byte past
 			// its end, which is exactly how the first version of this row
 			// passed a break-test.
@@ -489,8 +498,11 @@ func TestTheComposeCensusClaimsAreWhatTheSourceSays(t *testing.T) {
 				"and a release that added a clamp would make the quote wrong",
 		},
 		{
-			file:   "Size.kt",
-			anchor: "val wrappedConstraints = targetConstraints.let { targetConstraints ->",
+			file: "Size.kt",
+			// The lambda's opening rather than the `val wrappedConstraints =`
+			// that 1.7.6 kept on the same line: 1.10 breaks the assignment
+			// after its `=`, and this half is still unique in the file.
+			anchor: "targetConstraints.let { targetConstraints ->",
 			want: []string{
 				// enforceIncoming, which every fixed-size Box in both harnesses
 				// gets: the declared size clamped into the incoming range, so an
@@ -501,7 +513,9 @@ func TestTheComposeCensusClaimsAreWhatTheSourceSays(t *testing.T) {
 				// measured rather than what it was offered.
 				"return layout(placeable.width, placeable.height)",
 			},
-			window: 1600,
+			// The report ends 1770 bytes past the anchor in 1.10.0, which
+			// grew the node's measure with a non-enforcing branch per bound.
+			window: 1850,
 			why: "both harnesses mount a fixed-size Box, so this node is what every " +
 				"child in internal/pinfixture is. Its unpinned branch is " +
 				"min(base, offered) because of the constrain above, and the pinned " +
