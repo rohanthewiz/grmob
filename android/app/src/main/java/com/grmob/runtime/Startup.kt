@@ -7,6 +7,11 @@ import android.util.Log
 /**
  * Where a cold launch's time goes, on the stages that scale with the tree.
  *
+ * (The diagram and stage list below describe the launch as it was measured,
+ * with parse and build on the main thread. Since plan P5 they are one stage,
+ * `decode`, on the runtime's decode thread; see "Since P5" at the end of the
+ * history.)
+ *
  * # Why this exists
  *
  * `android/device/launch.sh` established that the tutorial's contents screen
@@ -67,6 +72,40 @@ import android.util.Log
  * (LiveMapUITests records it): the gap between the hosts is org.json, not the
  * hardware, which is why iOS never had this problem to find.
  *
+ * # Since P5
+ *
+ * Parse and build are now one streaming pass (GrMobJsonReader straight into
+ * GrMobNode and GrMobStyle; no org.json DOM, and no copy out of it), and it
+ * runs on the runtime's decode thread rather than the main one. So the line
+ * prints `decode` where it printed `parse` and `build`, and the main thread's
+ * share of the tree is now only the mount itself (one root assignment) and
+ * Compose. The `since process start` figure is read when the mount lands on
+ * the main thread, so it still covers the whole wait for the tree.
+ *
+ * What it bought, measured on the GrMob_Foldable emulator (2026-11-30, the
+ * tutorial's contents screen, now 16,677 chars; debug builds, per-thread CPU
+ * time beside wall time, five cold launches and a dozen lesson navigations
+ * each way):
+ *
+ *     main-thread time per payload    before: launch ~46ms CPU, navigation
+ *                                     13-50ms   after: one root assignment
+ *     decode CPU, warm navigation     before 13-25ms (org.json + build)
+ *                                     after  21-28ms (most runs)
+ *     decode at launch                before ~46ms CPU, on main, alone
+ *                                     after  68-225ms CPU, ~24 of it the
+ *                                     tokenizer, the rest building nodes
+ *                                     while Compose starts up beside it
+ *     time to first frame (am -W)     ~3.15s both ways, within noise
+ *
+ * So the win is the main thread, not the CPU: the reader tokenizes at
+ * org.json's speed, building nodes and styles costs what the old build did,
+ * and at launch the decode now overlaps Compose's own first composition,
+ * which makes both slower than either alone without moving the first frame.
+ * AOT-compiling the app (`cmd package compile -m speed`) did not change the
+ * picture. The next lever, if a profile ever says it matters, is the style:
+ * it is read into a map and then decoded field by field (GrMobStyle.read),
+ * where a streamed read would skip a LinkedHashMap per styled node.
+ *
  * # Why it is off unless asked for
  *
  * The measurement itself is four `System.nanoTime()` reads on a path that runs
@@ -97,8 +136,8 @@ internal object Startup {
      * @param bridgeNanos time inside `bridge.renderInitial()` — Go's render
      *   and marshal plus the gomobile string crossing, which cannot be split
      *   from this side.
-     * @param stats the mount's two stages, or null if the payload was not a
-     *   tree (TreeStore.mount has already logged that case in full).
+     * @param stats the decode's cost, or null if the payload was not a tree
+     *   (TreeStore.decodeTree has already logged that case in full).
      */
     fun report(bridgeNanos: Long, stats: MountStats?) {
         if (!Log.isLoggable(TAG, Log.DEBUG)) return
@@ -118,14 +157,14 @@ internal object Startup {
             return
         }
 
-        // One line, not four: logcat interleaves, and an A/B is read by
+        // One line, not three: logcat interleaves, and an A/B is read by
         // eye off two runs. The trailing total is the sum of the stages, so
         // the reader can see at a glance how much of `since process start`
         // the tree accounts for and how much is the platform's own launch.
-        val treeNanos = bridgeNanos + stats.parseNanos + stats.buildNanos
+        val treeNanos = bridgeNanos + stats.decodeNanos
         Log.d(TAG, "initial tree: ${stats.chars} chars  " +
-            "bridge ${ms(bridgeNanos)}  parse ${ms(stats.parseNanos)}  " +
-            "build ${ms(stats.buildNanos)}  = ${ms(treeNanos)} ms of " +
+            "bridge ${ms(bridgeNanos)}  decode ${ms(stats.decodeNanos)}  " +
+            "= ${ms(treeNanos)} ms of " +
             "${sinceProcessStart}ms since process start")
     }
 

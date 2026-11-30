@@ -68,24 +68,47 @@ interface GrMobBridge {
  * State.Set off-thread). The Go side guarantees each render's diff is
  * delivered on exactly one path, in order; our side of the contract is to
  * apply payloads in arrival order on one thread. Both paths therefore funnel
- * into `main.post { store.applyPatches(...) }` — a Handler executes posts in
- * FIFO order, which *is* the ordering guarantee.
+ * into one serial decode stage, and from it into `main.post { applyBatch }`.
+ * Each stage runs its work in FIFO order, so the order payloads entered the
+ * decode stage is the order they are applied, which *is* the ordering
+ * guarantee.
  *
  * Once the listener is attached (end of [start]), Go hands a Trigger* call's
- * patches to the listener inside the call and returns "[]", which
- * applyPatches takes as a no-op. A returned payload could be posted after Go
- * had released its render lock, behind a pass the pump pushed in that gap
+ * patches to the listener inside the call and returns "[]", which is
+ * dropped before the decode stage. A returned payload could be posted after
+ * Go had released its render lock, behind a pass the pump pushed in that gap
  * (render.Manager's deliverLocked, N-132). The listener is called on the
- * events thread then, under Go's lock, which is why it must stay a post and
- * never wait on the main thread.
+ * events thread then, under Go's lock, which is why it must stay a hand-off
+ * (an executor submit) and never wait on another thread.
  *
  *   UI event ─▶ events executor ─▶ Mobile.trigger*() ─┐  (sync return)
- *                                                     ├─▶ main.post ─▶ TreeStore ─▶ recompose
- *   Go goroutine (timer/State.Set) ── push listener ──┘  (async push)
+ *                                                     ├─▶ decode executor ─▶ main.post ─▶ TreeStore ─▶ recompose
+ *   Go goroutine (timer/State.Set) ── push listener ──┘  (async push)    (JSON → nodes)  (apply by path)
  *
  * Trigger* calls run on a dedicated single-thread executor, not the main
  * thread: a bridge call spans a full Go render pass and may briefly block on
  * the render mutex, and the single thread keeps events themselves ordered.
+ *
+ * # Why decoding has a thread of its own
+ *
+ * Turning a payload into nodes used to happen inside the main-thread post,
+ * twice over (org.json, then a copy into nodes; plan P5), and a navigation's
+ * "replace" carries a whole screen: the main thread stalled for the decode
+ * before it could draw anything. Decoding needs nothing from the live tree,
+ * so it moved off the main thread. It is not done on the events thread
+ * because a push arrives on a Go goroutine, and the two paths must meet in
+ * one FIFO before anything is decoded; the decode stage is that meeting point.
+ * Applying stays on the main thread, because it resolves paths against the
+ * tree Compose is reading.
+ *
+ * # One per process
+ *
+ * A runtime is built once per process (com.grmob.app.GrMobProcess) and
+ * outlives every Activity: a rotation, a dark-mode switch or a fold recreates
+ * the Activity, which then only composes this runtime's tree again. Building
+ * one per Activity (plan R5) lost pushes in the remount window, restarted
+ * [lastEditSeq] under Go's ledger, and paid a full render and decode per
+ * rotation, along with one leaked events thread.
  */
 class GrMobRuntime(private val bridge: GrMobBridge) {
     val store = TreeStore()
@@ -102,6 +125,24 @@ class GrMobRuntime(private val bridge: GrMobBridge) {
     private val events = Executors.newSingleThreadExecutor { r ->
         Thread(r, "grmob-events").apply { isDaemon = true }
     }
+
+    /**
+     * The decode stage: one thread, so payloads leave it in the order they
+     * entered. See the class doc's diagram.
+     */
+    private val decoder = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "grmob-decode").apply { isDaemon = true }
+    }
+
+    /**
+     * Whether the initial tree's mount has run, successfully or not. Read and
+     * written on the main thread only. MainActivity holds its first frame
+     * until this is true, so a cold launch shows the starting window and then
+     * the tree, never an empty frame between them; a failed mount sets it too,
+     * so a Go-side error is not hidden behind the starting window forever.
+     */
+    var mounted = false
+        private set
 
     /**
      * What the initial mount cost, plus the bridge call that fed it, or null
@@ -129,24 +170,61 @@ class GrMobRuntime(private val bridge: GrMobBridge) {
     var startupBridgeNanos: Long = 0
         private set
 
-    /** Mounts the initial tree and opens the push channel. Call once, on the main thread. */
+    /**
+     * Renders and mounts the initial tree and opens the push channel. Call
+     * once per process, on the main thread; it returns at once; the mount
+     * lands on the main thread later, and [mounted] says when.
+     *
+     *   main:    start() ─┐                                   ┌▶ mount, [mounted] = true
+     *   events:           └▶ renderInitial ─┬▶ setListener    │
+     *   decode:                             └▶ decode tree ───┘
+     *
+     * The render runs on the events executor like every other bridge call, so
+     * the main thread never waits on Go's render lock, and every event queued
+     * after start() (a lifecycle report, the window's size, a deep link) runs
+     * after the initial render, in the order it was sent.
+     */
     fun start() {
-        // Three clock reads around the two calls that scale with the screen's
-        // node count. They cost nothing here — this path runs once per process
-        // — and they are the only place the split between "Go produced and
-        // handed over the payload" and "we turned it into a tree" is visible.
-        // See Startup for what the split is for.
-        val t0 = System.nanoTime()
-        val json = bridge.renderInitial()
-        val t1 = System.nanoTime()
-        val stats = store.mount(json)
-        startupBridgeNanos = t1 - t0
-        startupStats = stats
-        Startup.report(bridgeNanos = t1 - t0, stats = stats)
-        // Listener attaches after the initial mount so a pre-mount push can
-        // never race tree construction; Go re-flushes pending changes on
-        // attach, so nothing that happened in between is lost.
-        bridge.setListener { patches -> main.post { store.applyPatches(patches) } }
+        events.execute {
+            // Clock reads around the two stages that scale with the screen's
+            // node count. They cost nothing here (this path runs once per
+            // process) and they are the only place the split between "Go
+            // produced and handed over the payload" and "we turned it into a
+            // tree" is visible. See Startup for what the split is for.
+            val t0 = System.nanoTime()
+            val json = bridge.renderInitial()
+            val bridgeNanos = System.nanoTime() - t0
+            // The tree enters the decode stage before the listener exists, so
+            // every push decodes and applies after it: a pre-mount push can
+            // never race tree construction. Go re-flushes pending changes on
+            // attach, so nothing that happened in between is lost.
+            decoder.execute {
+                val t1 = System.nanoTime()
+                val tree = store.decodeTree(json)
+                val decodeNanos = System.nanoTime() - t1
+                main.post {
+                    if (tree != null) store.mount(tree)
+                    val stats = tree?.let { MountStats(chars = json.length, decodeNanos = decodeNanos) }
+                    startupBridgeNanos = bridgeNanos
+                    startupStats = stats
+                    mounted = true
+                    Startup.report(bridgeNanos = bridgeNanos, stats = stats)
+                }
+            }
+            bridge.setListener { patches -> deliver(patches) }
+        }
+    }
+
+    /**
+     * Runs [block] on the main thread after every payload already handed to
+     * the decode stage has been applied. For Go's other output, the system
+     * events, so that the main thread sees everything Go sent in the order
+     * Go sent it: a toast emitted after a navigation's patches still shows
+     * after the navigation, as it did when both were plain main-thread posts.
+     * Safe from any thread.
+     */
+    fun inOrder(block: () -> Unit) {
+        decoder.execute { main.post(block) }
     }
 
     fun click(callbackId: String) =
@@ -277,7 +355,11 @@ class GrMobRuntime(private val bridge: GrMobBridge) {
      * main thread, where every edit starts, so it needs no lock; the events
      * executor then carries the edits to Go in the order they were numbered.
      * One counter for every field: Go keeps its ledger per field, and all it
-     * asks of the numbers is that each field's rise.
+     * asks of the numbers is that each field's rise. Which is why the runtime
+     * is one per process: a runtime per Activity restarted this at 0 on every
+     * rotation, under the high-water mark Go's ledger kept
+     * (core/text_edit.go), so a rewrite could rebase from an edit Go had not
+     * applied.
      */
     private var lastEditSeq = 0
 
@@ -307,9 +389,25 @@ class GrMobRuntime(private val bridge: GrMobBridge) {
         dispatch { bridge.reportHostEvent(name, payload) }
 
     private fun dispatch(call: () -> String) {
-        events.execute {
-            val patches = call()
-            main.post { store.applyPatches(patches) }
+        events.execute { deliver(call()) }
+    }
+
+    /**
+     * Hands one payload to the decode stage, and its batch from there to the
+     * main thread. Called on the events thread (a returned payload, and the
+     * listener while a Trigger* call is inside Go) and on Go goroutines (a
+     * push), never on the main thread; it only submits, so it never waits.
+     *
+     * "[]" is dropped here rather than decoded: it is what every Trigger* call
+     * returns once the listener is attached, so it is most of the traffic,
+     * and an empty batch applies as nothing wherever it goes, so skipping it
+     * cannot reorder anything.
+     */
+    private fun deliver(patches: String) {
+        if (patches == "[]") return
+        decoder.execute {
+            val batch = store.decodeBatch(patches)
+            main.post { store.applyBatch(batch) }
         }
     }
 }

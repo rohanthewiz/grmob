@@ -19,6 +19,12 @@
 #   GrMobLazyKeys.kt        a core.List's lazy item keys, unique across its
 #                           For groups (cases in Harness.kt: Go has no
 #                           counterpart, since only the host flattens groups)
+#   GrMobJson.kt            the JSON reader every payload is decoded with,
+#                           against Go's encoding/json (replay.go)
+#   GrMobPatches.kt         the patch applier TreeStore is the Compose leaf
+#                           of, replaying internal/transcriptfixture, the
+#                           transcript ios/verify replays, and its resync
+#                           (Replay.kt; plan R9m)
 #
 # This is the Android analog of ios/verify's selectmenu pass, and it closes the
 # gap that file's own doc used to record: GrMobSelectMenu.kt imports nothing
@@ -164,7 +170,7 @@ esac
 # because this is the line that needs a Go.
 go run . > "$out/Cases.kt"
 
-SRC="../app/src/main/java/com/grmob/runtime/GrMobSelectMenu.kt ../app/src/main/java/com/grmob/runtime/GrMobProgress.kt ../app/src/main/java/com/grmob/runtime/GrMobCanvasGeometry.kt ../app/src/main/java/com/grmob/runtime/GrMobTextEdits.kt ../app/src/main/java/com/grmob/runtime/GrMobDataUri.kt ../app/src/main/java/com/grmob/runtime/GrMobLazyKeys.kt Harness.kt $out/Cases.kt"
+SRC="../app/src/main/java/com/grmob/runtime/GrMobSelectMenu.kt ../app/src/main/java/com/grmob/runtime/GrMobProgress.kt ../app/src/main/java/com/grmob/runtime/GrMobCanvasGeometry.kt ../app/src/main/java/com/grmob/runtime/GrMobTextEdits.kt ../app/src/main/java/com/grmob/runtime/GrMobDataUri.kt ../app/src/main/java/com/grmob/runtime/GrMobLazyKeys.kt ../app/src/main/java/com/grmob/runtime/GrMobJson.kt ../app/src/main/java/com/grmob/runtime/GrMobPatches.kt Harness.kt Replay.kt $out/Cases.kt"
 
 if [ "${verdict%%:*}" = kotlinc ]; then
   # shellcheck disable=SC2086

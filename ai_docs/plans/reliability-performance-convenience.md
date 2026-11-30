@@ -182,6 +182,13 @@ Three facts frame most of the performance section:
   what genuinely needs an Activity (permissions, window metrics).
 - **Also:** `Permissions.kt:154,195` keeps a static strong reference to the
   Activity; clear it in `onDestroy`.
+- **Landed 2026-11-30 (N-134).** `GrMobProcess` (an object, not the
+  Application, so an app with its own Application class keeps working) builds
+  the bridge, runtime and store once per process; the Activity attaches
+  Permissions and AppWindow and calls `setContent`. `Permissions.detach` runs
+  in `onDestroy`. Seen on the foldable emulator: one render and two `grmob-`
+  threads across rotations and a dark-mode switch, where the old shell
+  rendered per recreation and leaked an events thread each time.
 
 ### R6. A deep link is replayed on every recreation — **read** ✔
 
@@ -193,6 +200,11 @@ Three facts frame most of the performance section:
   `OnDeepLink` handler runs again and navigates back.
 - **Fix:** a process-level "already reported this intent" record. It falls
   out of R5 for free.
+- **Landed 2026-11-30 (N-134)** as `recreated = savedInstanceState != null &&
+  GrMobProcess.started`, rather than Intent identity: an Activity rebuilt
+  after being destroyed in the background gets the original launch intent
+  back from the system, not the one `setIntent` set. Reproduced on the old
+  shell (link, back, rotate: back on the link) and gone on the new.
 
 ### R7. A panic in a hook's goroutine ends the process — **read** ✔
 
@@ -238,7 +250,7 @@ Three facts frame most of the performance section:
 | j | The watcher ignores locally replaced modules | `serve/dev.go:384` | Watch every dir outside `GOMODCACHE`. Every `grmob new -replace` app has this layout | read |
 | k | `grmob new` cannot be resumed after a failure | `cmd/grmob/new.go:106-147,181-195` | Remove the dir this run created, or add `-force` | read |
 | l | The app name is injected unescaped into the host page | `index.html.tmpl:6,138` | Escape for HTML and for a JS string | read |
-| m | Android's patch applier is never executed by a test | `android/verify/run.sh` | Split the apply logic from the Compose state holders so the JVM harness can replay the Go transcript, as `ios/verify` does | read |
+| m | Android's patch applier is never executed by a test | `android/verify/run.sh` | Split the apply logic from the Compose state holders so the JVM harness can replay the Go transcript, as `ios/verify` does. **Landed 2026-11-30 (N-134)**: `GrMobPatches.kt`, replayed with resync by `android/verify/Replay.kt`; the bridge transcript only updates, so `transcriptfixture.Structural` adds reconciler diffs that add, remove and replace | read |
 | n | Tests depend on execution order | `hooks/location_test.go:48`, `examples/todoapp/app_test.go:128` | Fix both; expose one reset (see C1); add `-shuffle=on` to CI. Seeds 2 and 3 fail today | repro |
 | o | CI flake in the Android remedy drill | `android/verify/remedy.sh:67` | `rm -rf "$cold" || true` in the trap, or `gradlew --stop` first. Run 40020908087 failed after printing its own `OK:` | repro |
 
@@ -351,6 +363,14 @@ encode durations, patch count and payload bytes per pass, readable through
   arrival order, streaming with `android.util.JsonReader` straight into
   `GrMobNode` and `GrMobStyle`.
 - **Caveat:** every figure is one emulator's, as `need_hardware.md` records.
+- **Landed 2026-11-30 (N-134)**, with a reader of its own (`GrMobJson.kt`)
+  rather than `android.util.JsonReader`, which a plain JVM cannot run, so R9m
+  could not have replayed it. Payloads decode on a serial `grmob-decode`
+  thread; the main thread only applies. Measured: main-thread time per
+  payload goes to a root assignment, but decode CPU is not lower (the
+  tokenizer matches org.json, node building matches the old build) and the
+  launch decode overlaps Compose's startup. First frame unchanged within
+  noise. Figures in `Startup.kt`'s "Since P5".
 
 ### P6. Web runtime hot spots — **measured** (CDP profiles of the tutorial)
 

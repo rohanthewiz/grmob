@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,9 +15,10 @@ import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     /**
-     * Kept so [onNewIntent] can report a link, and so [onCreate] can report the
-     * one it was launched with. Null until the runtime exists, which is why the
-     * launch intent is reported at the end of onCreate rather than at the top.
+     * The process's runtime (GrMobProcess), kept so [onNewIntent] can report a
+     * link and [dispatchKeyEvent] can offer it keys. Null until onCreate has
+     * fetched it, which is why the launch intent is reported at the end of
+     * onCreate rather than at the top.
      */
     private var runtime: GrMobRuntime? = null
 
@@ -51,43 +53,45 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             window.decorView.isForceDarkAllowed = false
         }
-        // The runtime mounts the initial Go-rendered tree and opens the push
-        // channel; after that the composition tracks the TreeStore on its own.
-        // Recreation (rotation, process restore) simply remounts from Go's
-        // current state — the Go side is a process-wide singleton.
-        val bridge = GomobileBridge(filesDir.absolutePath)
-        val runtime = GrMobRuntime(bridge)
-        // System events (toasts, external URLs, audio) are wired before
-        // start() so an event emitted during the very first render pass has
-        // a sink; without a listener Go drops them silently. The runtime is
-        // constructed first because the audio player reports back through
-        // it, but nothing renders until start(). See SystemEvents.kt.
-        SystemEvents.attach(this, bridge, runtime)
-        // Runtime permissions, which need the Activity SystemEvents does not
+        // A recreation in a process that has already run an Activity: a
+        // rotation, a dark-mode switch, a fold, or this Activity destroyed in
+        // the background and rebuilt. Its intent has been reported already,
+        // by the create it came from or by onNewIntent. Read before the
+        // runtime is fetched, because fetching it is what makes `started`
+        // true. A process restored after it died has a saved state too, but
+        // no runtime yet: Go starts there from nothing, and is told.
+        val recreated = savedInstanceState != null && GrMobProcess.started
+        // The process's runtime, built, wired to system events and the
+        // process lifecycle, and started on the first Activity's create; a
+        // recreation gets the same one back, tree and all, and only composes
+        // it again (plan R5; see GrMobProcess for what one per Activity
+        // cost). start() only queues the initial render, so on a cold launch
+        // the tree lands a little later; see holdFirstFrame.
+        val runtime = GrMobProcess.runtime(this)
+        // Runtime permissions, which need the Activity GrMobProcess does not
         // retain — and need it *here*, because registerForActivityResult
         // throws once the Activity is STARTED. See Permissions.kt.
         Permissions.attach(this, runtime::hostEvent)
-        // Foreground/background transitions, reported through the same
-        // host-event channel the audio player uses. Attached after start()
-        // on purpose: the process observer fires ON_RESUME shortly after
-        // this Activity resumes, and that report is only meaningful once
-        // the tree exists to render whatever the app does with it. See
-        // AppLifecycle.kt for why the process lifecycle and not this
-        // Activity's.
-        AppLifecycle.attach(runtime)
         // Window size and fold posture, as the "window" host event. Per
         // Activity rather than once per process like the lifecycle: a fold
         // or unfold recreates this Activity, and the new instance's window
         // is the one to measure. See AppWindow.kt.
         AppWindow.attach(this, runtime)
-        runtime.start()
         this.runtime = runtime
         setContent { GrMobRoot(runtime) }
-        // The URL this launch came from, if it came from one. After start(),
-        // because the app cannot be navigated before its tree exists — the
-        // subscriber lives in a hook slot and the hook has not run yet.
-        // See core/deeplink.go.
-        reportDeepLink(intent)
+        holdFirstFrame(runtime)
+        // The URL this launch came from, if it came from one. The app cannot
+        // be navigated before its tree exists (the subscriber lives in a hook
+        // slot), and this report queues on the runtime's events executor
+        // behind the initial render. See core/deeplink.go.
+        //
+        // Not on a recreation (plan R6). The rotated Activity is handed the
+        // same intent again, and reporting it re-ran the app's OnDeepLink
+        // handler: open a link, navigate on, rotate, and the app went back to
+        // the link. The notification tap below has always been guarded for
+        // the same reason; this one was not, and its comment in onNewIntent
+        // said it was.
+        if (!recreated) reportDeepLink(intent)
         // A tap on one of core's notifications that launched this process.
         // Only on a fresh create: a recreation (rotation) is handed the same
         // launch intent again, and re-reporting it would re-route the reader
@@ -108,7 +112,40 @@ class MainActivity : ComponentActivity() {
         // the alarm's claim on the lock screen for the Activity that replaces
         // this one (see onCreate).
         Notifications.activityGone(isChangingConfigurations)
+        // Permissions holds this Activity, to launch its dialogs from; let it
+        // go, so a destroyed Activity is neither leaked for the process's life
+        // nor asked to launch anything (plan R5).
+        Permissions.detach(this)
         super.onDestroy()
+    }
+
+    /**
+     * Keeps the starting window on screen until the runtime's first tree has
+     * landed, on a cold launch.
+     *
+     * GrMobRuntime.start renders and decodes off the main thread, so the
+     * Activity's first frame can come before the tree exists. Drawn, that
+     * frame is an empty window between the starting window and the app: a
+     * flash the synchronous mount never had, since onCreate used to block
+     * until the tree was built. Returning false from onPreDraw cancels a draw
+     * (and schedules the next attempt), which is the platform's documented way
+     * to keep the starting window up; the main thread stays free meanwhile,
+     * where the old mount held it.
+     *
+     * [GrMobRuntime.mounted] is set by a failed mount too, so a payload Go
+     * could not render is not hidden behind the starting window for good.
+     * A recreation finds the tree already mounted and holds nothing.
+     */
+    private fun holdFirstFrame(runtime: GrMobRuntime) {
+        if (runtime.mounted) return
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!runtime.mounted) return false
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
     }
 
     // core.AccessibilityKeyShortcuts from a hardware keyboard. Offered to the
@@ -192,9 +229,10 @@ class MainActivity : ComponentActivity() {
      *
      * Reached because the manifest sets launchMode="singleTop": without it the
      * system would start a second MainActivity instead and this would never
-     * fire. The Activity's own `intent` is also replaced, so a later
-     * recreation (a rotation) does not re-report the intent this launched with
-     * — which would navigate the reader away from wherever they had got to.
+     * fire. The Activity's own `intent` is also replaced, so `intent` names
+     * what the reader last opened. That alone never kept a recreation from
+     * re-reporting a link (a rotation re-reported this newer one); onCreate's
+     * `recreated` guard is what does.
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

@@ -406,7 +406,28 @@ data class GrMobStyle(
             else -> opacity.coerceIn(0f, 1f)
         }
 
-        fun parse(obj: JSONObject?): GrMobStyle? {
+        /**
+         * Reads one core.Style value where [r] stands, an object or null, on
+         * whichever thread is decoding (GrMobPatches; the runtime's decode
+         * thread). The style is read into a map and then decoded field by
+         * field through [GrMobJsonFields], which keeps org.json's defaults and
+         * coercions, so the decoder below is the one it has always been.
+         */
+        fun read(r: GrMobJsonReader): GrMobStyle? {
+            @Suppress("UNCHECKED_CAST")
+            val fields = r.readValue() as? Map<String, Any?> ?: return null
+            return parseFields(GrMobJsonFields(fields))
+        }
+
+        /**
+         * Decodes a core.Style JSONObject. The runtime reads styles with
+         * [read] now; this stays for a caller holding org.json, and goes
+         * through the same decoder.
+         */
+        fun parse(obj: JSONObject?): GrMobStyle? =
+            obj?.let { parseFields(GrMobJsonFields(GrMobNode.parseProps(it))) }
+
+        private fun parseFields(obj: GrMobJsonFields?): GrMobStyle? {
             if (obj == null) return null
             return GrMobStyle(
                 fontSize = obj.optDouble("FontSize", 0.0).toFloat(),
@@ -468,7 +489,7 @@ data class GrMobStyle(
         /** core.Corners, or null for a node that named no corner: all four
          *  zero is Go's "not stated" (Corners.Set), and the fields are
          *  omitzero, so an absent key is a zero. */
-        private fun parseCorners(obj: JSONObject?): Corners? {
+        private fun parseCorners(obj: GrMobJsonFields?): Corners? {
             if (obj == null) return null
             val c = Corners(
                 obj.optDouble("TopLeft", 0.0).toFloat(), obj.optDouble("TopRight", 0.0).toFloat(),
@@ -532,7 +553,7 @@ data class GrMobStyle(
          * which no range property can hold — and so that the rule is one an
          * off-device harness can run.
          */
-        private fun parseValueRange(obj: JSONObject?): ValueRange {
+        private fun parseValueRange(obj: GrMobJsonFields?): ValueRange {
             if (obj == null) return ValueRange(null, null, null, "")
             fun num(name: String): Float? = grMobProgressNumber(obj.optString(name))
             return ValueRange(
@@ -557,7 +578,7 @@ data class GrMobStyle(
          * — do not replace them with a has()/optInt pair thinking it recovers
          * a distinction, because Go no longer sends one.
          */
-        private fun parseEdges(obj: JSONObject?): Edges {
+        private fun parseEdges(obj: GrMobJsonFields?): Edges {
             if (obj == null) return Edges(0, 0, 0, 0)
             val h = obj.optInt("Horizontal", 0)
             val v = obj.optInt("Vertical", 0)

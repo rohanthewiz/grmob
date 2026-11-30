@@ -39,11 +39,12 @@ import org.json.JSONObject
  * means during onCreate and nowhere else. So MainActivity attaches this
  * directly and the launcher is built there and then.
  *
- * The Activity is held as a plain reference for the process's life, which is
- * safe here for the reason it usually is not: this is a single-Activity app
- * whose Activity is recreated on rotation, and [attach] replaces the reference
- * each time onCreate runs. A multi-Activity shell would want a weak reference
- * and a null check on every use.
+ * The Activity is held as a plain reference, which is safe here for the reason
+ * it usually is not: this is a single-Activity app whose Activity is recreated
+ * on rotation, [attach] replaces the reference each time onCreate runs, and
+ * [detach] drops it in onDestroy, so a destroyed Activity is neither kept for
+ * the process's life nor asked to launch a dialog. A multi-Activity shell would
+ * want a weak reference and a null check on every use.
  *
  * # The state Android does not have
  *
@@ -215,6 +216,24 @@ object Permissions {
                 "denied"
             })
         }
+    }
+
+    /**
+     * Lets go of [host], from its onDestroy. Only if it is still the attached
+     * one: on a configuration change the old Activity is destroyed before the
+     * new one's onCreate attaches, but an order that ever ran the other way
+     * must not cost the new Activity its launcher.
+     *
+     * [pending] is kept. A request in flight across a rotation is answered to
+     * the next Activity's registration (see [attach]), and that answer needs
+     * to know which kind it is for. Between the two, a request has no
+     * Activity, and [request] answers it "unavailable" rather than launching
+     * on a destroyed one.
+     */
+    fun detach(host: ComponentActivity) {
+        if (activity !== host) return
+        activity = null
+        launcher = null
     }
 
     /**

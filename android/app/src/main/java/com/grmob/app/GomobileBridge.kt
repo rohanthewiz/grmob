@@ -23,13 +23,17 @@ import mobile.SystemEventListener
  * holds no Context. Registered with Go before anything renders: Go-side
  * persistence (mobile.SetDataDir / DataDir; see examples/todoapp's bytdb
  * store) hydrates on the first render pass, so this must beat
- * GrMobRuntime.start().
+ * GrMobRuntime.start(). Built once per process, by GrMobProcess.
  */
 class GomobileBridge(dataDir: String) : GrMobBridge {
     init {
         Mobile.setDataDir(dataDir)
         // Go cannot find the device's zone on Android (no $TZ, no
         // /etc/localtime) and would run in UTC; see mobile/timezone.go.
+        // Once per process: GrMobProcess builds one bridge, so a rotation no
+        // longer rewrites the zone under a running app, which timezone.go
+        // calls a data race and N-013's decision (set once at startup)
+        // assumes never happens.
         val zone = java.util.TimeZone.getDefault()
         Mobile.setTimeZone(zone.id, (zone.getOffset(System.currentTimeMillis()) / 1000).toLong())
     }

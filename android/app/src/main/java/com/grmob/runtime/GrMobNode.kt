@@ -45,8 +45,34 @@ class GrMobNode(
     fun intProp(name: String): Int = (props[name] as? Number)?.toInt() ?: 0
     fun doubleProp(name: String): Double = (props[name] as? Number)?.toDouble() ?: 0.0
 
-    companion object {
-        /** Decodes a Go core.Node JSON object (keys are the Go field names). */
+    /**
+     * The app's [GrMobNodeCodec]: what GrMobPatches builds when it decodes a
+     * payload, on the runtime's decode thread (see GrMobRuntime).
+     *
+     * Building snapshot state off the main thread is supported: a state object
+     * created outside any snapshot belongs to the global one, and nothing reads
+     * these nodes until the main thread links one into [TreeStore.root], after
+     * the decode thread's Handler post has published it. Every composition
+     * that reads it takes its snapshot after that.
+     */
+    companion object : GrMobNodeCodec<GrMobNode, GrMobStyle> {
+        override fun node(
+            type: String,
+            key: String,
+            props: Map<String, Any?>,
+            style: GrMobStyle?,
+            children: List<GrMobNode>,
+        ): GrMobNode = GrMobNode(type, key, props, style, children)
+
+        override fun readStyle(r: GrMobJsonReader): GrMobStyle? = GrMobStyle.read(r)
+
+        /**
+         * Decodes a Go core.Node JSON object (keys are the Go field names).
+         *
+         * The runtime no longer decodes through org.json (GrMobPatches reads
+         * the payload once, streaming); this stays for a caller that already
+         * holds a JSONObject, and decodes exactly as before.
+         */
         fun parse(obj: JSONObject): GrMobNode {
             val childArray = obj.optJSONArray("Children")
             val children = ArrayList<GrMobNode>(childArray?.length() ?: 0)
@@ -67,7 +93,11 @@ class GrMobNode(
             )
         }
 
-        /** Converts a JSON props object into plain Kotlin maps/lists/scalars. */
+        /**
+         * Converts a JSON props object into plain Kotlin maps/lists/scalars:
+         * the shape [GrMobJsonReader.readValue] produces, number types
+         * included, so props read the same whichever decoded them.
+         */
         fun parseProps(obj: JSONObject?): Map<String, Any?> {
             if (obj == null) return emptyMap()
             val out = LinkedHashMap<String, Any?>(obj.length())

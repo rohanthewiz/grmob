@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-159
+**Next ID:** N-161
 
 ## Open
 
@@ -99,22 +99,6 @@ with each item's `raised` traced back through all session docs.
   composable, so TalkBack re-read a focused quote's new price at a tick
   without losing it (2026-10-31, emulator). Low until a consumer needs a
   reorder to keep focus or a scroll offset.
-- **N-134** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value medium
-  **Android builds a new runtime, store and bridge in every
-  `MainActivity.onCreate` (plan R5, R6, P5, R9m).** Rotation, a dark-mode
-  switch and a fold all recreate. Pushes in the remount window go to the dead
-  store, `lastEditSeq` restarts under Go's ledger, `setTimeZone` is rewritten
-  (N-013 assumes once), and a deep link is replayed
-  (`MainActivity.kt:90` is unguarded). Fix: a process-scoped owner; the
-  Activity only calls `setContent`. Same wave: decode payloads off the main
-  thread with `JsonReader` (P5), and split the patch applier from the
-  Compose state holders so `android/verify` can replay the Go transcript
-  (R9m).
-  - When R9m lands, its replay should also cover `TreeStore.kt`'s drift
-    handling from N-133 (`onDrift`, `resyncPending`, the root replace that
-    clears it), which compiles and lints but no test executes: ios/verify's
-    `checkResync` is the model (a faithful replay never asks; a node-sized
-    hole asks once and the answer matches Go's final tree).
 - **N-139** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value low
   **Host and library hot spots (plan P6-P9).** The one felt daily is P7:
   the dev watcher runs `go list -deps` on every 250 ms poll, about half a
@@ -203,6 +187,18 @@ with each item's `raised` traced back through all session docs.
   TalkBack off does reach it. 5.9's swatches, also radios, are reached by
   Tab under TalkBack. Start with where Compose's focus goes on each Tab
   with TalkBack off (uiautomator's `focused="true"`), then with it on.
+- **N-159** · raised `2026-1130-1429-n134-process-runtime-off-main-decode-patch-replay` · value medium
+  **ios/verify replays only updates.** The bridge transcript both natives
+  replay (`internal/transcriptfixture.Record`) produces update-props and
+  update-style and nothing else: the demo app switches tabs by props. Android
+  now also replays `transcriptfixture.Structural`, reconcile.Diff between
+  built trees, which adds, removes and replaces nodes (the root included)
+  and carries Go's tree after every step (`After`), because a later root
+  replace hides an earlier mistake from a final-only comparison. Before it,
+  a mutation that inserted every added node one slot late passed Android's
+  replay. iOS's `TreeStore.swift` structural arms are still unreplayed: add
+  the structural transcript to `ios/verify/gen.go` and replay it in
+  `main.swift` with a per-step diff, as `android/verify/Replay.kt` does.
 
 ## Validate
 
@@ -836,6 +832,18 @@ defect, which then becomes its own Open item.
   `go tool grmob ios -fast -run`, and see the counter draw and respond. Then
   run `go tool grmob ios -run` without `-fast` and check it rebinds (the
   target changed) and still runs.
+- **N-160** · raised `2026-1130-1429-n134-process-runtime-off-main-decode-patch-replay` · value low
+  **N-134's shell, the paths not driven on the emulator.** Seen there:
+  cold launch, deep link then back then rotation (stays put; the old shell
+  went back to the link), typing across a rotation (Go's echo matches the
+  field), a dark-mode recreation, one render and two `grmob-` threads
+  throughout. Not seen: (1) a permission dialog answered after a rotation,
+  through `Permissions.detach` and the new Activity's launcher; (2) a
+  process killed in the background and restored with a deep link
+  (`recreated` is false there, so the link is reported to a fresh Go);
+  (3) that a cold launch draws no empty frame before the tree, which
+  `holdFirstFrame` is for (capture frames, e.g. `screenrecord`, on a slow
+  launch).
 
 ## Roadmap
 
@@ -998,6 +1006,29 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-134** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value medium
+  · closed 2026-11-30, `2026-1130-1429-n134-process-runtime-off-main-decode-patch-replay` — plan R5, R6, P5 and R9m
+  landed. **R5**: `GrMobProcess` builds the bridge, runtime and store once
+  per process, with SystemEvents and AppLifecycle; the Activity attaches
+  Permissions (released in `onDestroy` now) and AppWindow, and calls
+  `setContent`. `setTimeZone` runs once again (N-013). **R6**: the launch
+  link is not reported on a recreation in a live process (`savedInstanceState
+  != null && GrMobProcess.started`). **P5**: `GrMobJson.kt`, a reader of the
+  runtime's own instead of `android.util.JsonReader` (which a plain JVM
+  cannot run), decodes every payload once on a `grmob-decode` thread;
+  `start()` renders on the events thread, and MainActivity holds the first
+  frame until the tree lands. System events go through the same FIFO
+  (`runtime.inOrder`). **R9m**: the protocol is `GrMobPatches.kt`, generic
+  and import-free; TreeStore is its Compose leaf, and
+  `android/verify/Replay.kt` replays the shared transcript
+  (`internal/transcriptfixture`, now ios/verify's source too), a structural
+  one, a JSON table checked against encoding/json, and N-133's resync. Seen
+  on the foldable emulator against the old shell built from HEAD: the old
+  one replayed a link on rotation, rendered per recreation and leaked an
+  events thread each time; the new one does none of these. Measured: the
+  main thread no longer decodes, but decode CPU is not lower and first frame
+  is unchanged within noise (figures in `Startup.kt`'s "Since P5"). iOS's
+  replay of structure is N-159; unseen device paths are N-160.
 - **N-141** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value medium
   · closed 2026-11-30, `2026-1130-1349-n141-go-tool-grmob-dev-doctor-fast-bind-shell-upgrade` — plan C3-C5 landed in `cmd/grmob`. **C3**: `grmob dev`
   runs the dev server from anywhere in the app, after the dev-server and

@@ -291,6 +291,10 @@ fun main() {
         kotlin.system.exitProcess(1)
     }
     println("OK: a core.List's lazy keys are unique across its For groups and unchanged without a repeat")
+
+    // And the patch applier, against Go's own transcript (plan R9m): the JSON
+    // reader, the replay, and the resync. See Replay.kt.
+    runReplayChecks()
 }
 
 /**

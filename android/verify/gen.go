@@ -21,6 +21,12 @@
 // Emitting Kotlin removes both. The table crosses as literals the Kotlin
 // compiler reads, and the only code in the harness is the comparison.
 //
+// One table now crosses as JSON after all, inside those literals: the bridge
+// transcript the patch applier replays (replay.go). The objection above does
+// not reach it, because the parser that reads it is not the harness's. It is
+// the runtime's own (GrMobJson.kt, which imports nothing), and so it is one
+// of the things under test.
+//
 // What does not change is where the answers come from: Want is computed by
 // core.SelectMenuSections (internal/menufixture), the same authority htmlout
 // calls and the same table ios/verify and wasm/verify use. Nothing here is
@@ -117,6 +123,8 @@ val menuCases: List<MenuCase> = listOf(
 	writeCanvasCases(&b)
 	writeRebaseCases(&b)
 	writeDataURICases(&b)
+	writeTranscript(&b)
+	writeJSONCases(&b)
 	os.Stdout.WriteString(b.String())
 }
 

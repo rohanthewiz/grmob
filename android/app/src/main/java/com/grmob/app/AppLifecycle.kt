@@ -26,21 +26,22 @@ import org.json.JSONObject
  * and is the one that means input has come back — and ON_CREATE / ON_DESTROY
  * never fire for the process owner.
  *
- * The observer is registered once for the process. The Activity is
- * recreated on rotation and builds a fresh [GrMobRuntime] each time, so
- * [attach] only swaps which runtime the next report goes through; a second
- * observer would deliver every transition twice. Go dedupes repeats of the
- * current state anyway (core.ReceiveLifecycle), so the guard is about not
- * doing the bridge work twice, not about correctness.
+ * The observer is registered once for the process, by GrMobProcess, which
+ * builds the process's one [GrMobRuntime] and calls [attach] once with it.
+ * (When every Activity built its own runtime, [attach] ran on each
+ * recreation and only swapped which runtime the next report went through.)
+ * The `observing` guard stays: a second observer would deliver every
+ * transition twice. Go dedupes repeats of the current state anyway
+ * (core.ReceiveLifecycle), so the guard is about not doing the bridge work
+ * twice, not about correctness.
  */
 object AppLifecycle {
     @Volatile private var runtime: GrMobRuntime? = null
     private var observing = false
 
     /**
-     * Routes lifecycle transitions to [runtime]. Call from the Activity's
-     * onCreate, after the runtime exists; main thread only, like the
-     * lifecycle it observes.
+     * Routes lifecycle transitions to [runtime]. Called by GrMobProcess once
+     * the runtime exists; main thread only, like the lifecycle it observes.
      */
     fun attach(runtime: GrMobRuntime) {
         this.runtime = runtime

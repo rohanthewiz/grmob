@@ -4,8 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import com.grmob.runtime.GrMobBridge
@@ -42,7 +40,9 @@ object SystemEvents {
     private const val TAG = "GrMobSystemEvents"
 
     /**
-     * Wires Go's event stream to this process's UI.
+     * Wires Go's event stream to this process's UI. Once per process, from
+     * GrMobProcess, which also owns the runtime: nothing here holds an
+     * Activity, so nothing here needs redoing when one is recreated.
      *
      * Call before [GrMobRuntime.start] so an event emitted during the very
      * first render pass has somewhere to land.
@@ -57,7 +57,6 @@ object SystemEvents {
      */
     fun attach(context: Context, bridge: GrMobBridge, runtime: GrMobRuntime) {
         val appContext = context.applicationContext
-        val main = Handler(Looper.getMainLooper())
         AudioPlayer.attach(appContext, runtime::hostEvent)
         HeadingSensor.attach(appContext, runtime::hostEvent)
         LocationSensor.attach(appContext, runtime::hostEvent)
@@ -71,11 +70,14 @@ object SystemEvents {
         // The callback runs on the Go goroutine that emitted the event. Both
         // actions below touch the UI (a Toast must be shown from a Looper
         // thread; startActivity from an arbitrary thread is unreliable), so
-        // every event is posted to the main thread — the same hop
-        // GrMobRuntime makes for patches, and posts run FIFO, so a toast
-        // emitted before a navigation still appears first.
+        // every event goes to the main thread, and through the same FIFO as
+        // the patches: GrMobRuntime.inOrder runs it after every payload Go
+        // sent before it has been applied. Patches now pass through a decode
+        // thread on their way, and a direct main-thread post would overtake
+        // them; through the funnel, a toast emitted before a navigation still
+        // appears first, and one emitted after it still appears after.
         bridge.setSystemEventListener { name, payload ->
-            main.post { dispatch(appContext, name, payload) }
+            runtime.inOrder { dispatch(appContext, name, payload) }
         }
     }
 

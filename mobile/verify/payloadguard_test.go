@@ -75,13 +75,17 @@ func TestPatchPayloadIsShapeCheckedBeforeParsing(t *testing.T) {
 		// parse matches the call that would throw on a bad payload.
 		parse *regexp.Regexp
 	}{
+		// Kotlin's parse moved out of applyPatches and mount when decoding
+		// left the main thread (plan P5): decodeBatch and decodeTree run on
+		// the runtime's decode thread, and a payload that fails the guard
+		// there is a null the store takes as drift, never an exception.
 		{
-			name:   "Kotlin applyPatches",
+			name:   "Kotlin decodeBatch",
 			file:   kotlinTreeStore,
-			anchor: "fun applyPatches(",
+			anchor: "fun decodeBatch(",
 			guard:  regexp.MustCompile(`startsWith\("\["\)`),
 			also:   []*regexp.Regexp{regexp.MustCompile(`\breturn\b`)},
-			parse:  regexp.MustCompile(`JSONArray\(json\)`),
+			parse:  regexp.MustCompile(`GrMobPatches\.readBatch\(json`),
 		},
 		{
 			name:   "Swift applyPatches",
@@ -98,12 +102,12 @@ func TestPatchPayloadIsShapeCheckedBeforeParsing(t *testing.T) {
 		// the pair is checked as a pair and a future rewrite cannot quietly
 		// drop the half that was already right.
 		{
-			name:   "Kotlin mount",
+			name:   "Kotlin decodeTree",
 			file:   kotlinTreeStore,
-			anchor: "fun mount(",
+			anchor: "fun decodeTree(",
 			guard:  regexp.MustCompile(`startsWith\("\{"\)`),
 			also:   []*regexp.Regexp{regexp.MustCompile(`\breturn\b`)},
-			parse:  regexp.MustCompile(`JSONObject\(json\)`),
+			parse:  regexp.MustCompile(`GrMobPatches\.readTree\(json`),
 		},
 		{
 			name:   "Swift mount",
