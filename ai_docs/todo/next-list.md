@@ -40,13 +40,6 @@ with each item's `raised` traced back through all session docs.
 
 ## Open
 
-- **N-015** · raised `2026-0916-1229-next-list-exact-alarms-boot-rearm-and-sweeps` · value low (user's decision)
-  **Compose Rows don't shrink children in proportion.** Seen on the Fold6's
-  cover screen. (was #18; lapsed@0917-1659)
-  - Recommendation (2026-09-29, not acted on): leave Compose as it is.
-    Proportional shrink needs a custom Row measure policy (the flex solver
-    iOS already has), a large change for one cover-screen look; comps that
-    must fit already pin with `FlexShrink(0)` or wrap.
 - **N-024** · raised `2026-0916-1557-small-fixes-stroke-gradients-bar-values-alarm-groups` · value low
   **`barValueRoom` is still an estimate.** Exact needs host measurement of the
   plot. (was #30)
@@ -942,6 +935,20 @@ defect, which then becomes its own Open item.
   recreation, not once (`GomobileBridge.kt:28-35`), which
   `mobile/timezone.go` calls a data race. N-134 makes it once again; the
   decision stands.
+- **N-015** · raised `2026-0916-1229-next-list-exact-alarms-boot-rearm-and-sweeps`
+  · declined 2026-11-30 by the user — Compose Rows don't shrink children in
+  proportion, and that stays. A Compose Row gives each unweighted child what
+  the ones before it left; CSS and iOS's `GrMobFlexSolver` share a shortfall
+  in proportion to each child's base. Matching them needs a custom Row
+  `MeasurePolicy` that ports the solver's shrink pass, a large change under
+  every Row for a look that is not clearly better: the one live case, 4.19's
+  permission rows on the Fold6's 369dp cover screen, would wrap the button
+  labels as well. Since 2026-09 `rowChildWidth` (shrink to fit, min-content
+  floor) and the N-130/N-154 clamps have narrowed the gap to order-dependence.
+  4.19's three rows now wrap (`permissionRow` in `chapter4.go`): seen on the
+  foldable emulator, each caption drops under its button on one line at
+  369dp and sits beside it at 673dp. Comps that must fit pin with
+  `FlexShrink(0)` or wrap. (was #18; lapsed@0917-1659)
 - **N-017** · declined
   `2026-0916-1331-next-list-sweep-maxlines-chart-types-evenodd` — `MaxLines`
   on the natives applies to Text only; a stacked chart counts NaN as 0. (was

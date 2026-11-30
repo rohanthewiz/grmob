@@ -3631,6 +3631,33 @@ func lessonClocksAndDrawing() Lesson {
 			// show it. Live for the Settings round trip, as above.
 			alarmsStatus := hooks.UsePermissionLive(ctx, permission.Alarms)
 
+			// permissionRow is one of the three asks below: an outlined button
+			// with its reason beside it, or under it when the two do not fit
+			// side by side.
+			//
+			// Wrap rather than squeeze. Button and caption together need 386
+			// to 425dp at the default text size (measured on the Android
+			// emulator), more than a phone's demo column, and a squeezed Row
+			// looks different on each target. A
+			// Compose Row gives the caption whatever the button left (it has
+			// no proportional shrink, N-015), so on the Fold6's 369dp cover
+			// screen the caption wrapped a word or two to a line beside a
+			// full-width button. CSS and iOS's flex solver share the shortfall
+			// between the two instead, so the button's label wraps as well.
+			// Wrapped, every target agrees: the caption drops onto its own
+			// line at full width and the button keeps its label on one line.
+			// Where the width allows, the caption stays beside the button,
+			// centred on it (AlignItems applies within each wrapped line).
+			permissionRow := func(button comps.Button, why string) core.View {
+				return core.Row(
+					core.Gap(12),
+					core.FlexWrap(true),
+					core.AlignItemsProp(core.AlignItemsCenter),
+					button,
+					caption(why),
+				)
+			}
+
 			// The chart: a line over an area, both built from the same points.
 			series := slices.Clone(tutorialSeries)
 			k := shift.Get() % len(series)
@@ -3869,38 +3896,23 @@ if a, ok := ringer.Ringing(); ok {
 					core.Column(append([]core.PropsAndChildren{core.Gap(0)}, rows...)...),
 					ringPanel,
 					core.If(notifyStatus != permission.Granted,
-						core.Row(
-							core.Gap(12),
-							core.AlignItemsProp(core.AlignItemsCenter),
-							comps.Button{
-								Label:    "Allow notifications",
-								Emphasis: comps.EmphasisOutlined,
-								OnTap:    func() { permission.Request(permission.Notifications) },
-							},
-							caption("Needed to ring with the app closed."),
-						)),
+						permissionRow(comps.Button{
+							Label:    "Allow notifications",
+							Emphasis: comps.EmphasisOutlined,
+							OnTap:    func() { permission.Request(permission.Notifications) },
+						}, "Needed to ring with the app closed.")),
 					core.If(exactStatus == permission.Denied,
-						core.Row(
-							core.Gap(12),
-							core.AlignItemsProp(core.AlignItemsCenter),
-							comps.Button{
-								Label:    "Allow exact alarms",
-								Emphasis: comps.EmphasisOutlined,
-								OnTap:    func() { permission.Request(permission.ExactAlarms) },
-							},
-							caption("Without it Android may ring a minute late."),
-						)),
+						permissionRow(comps.Button{
+							Label:    "Allow exact alarms",
+							Emphasis: comps.EmphasisOutlined,
+							OnTap:    func() { permission.Request(permission.ExactAlarms) },
+						}, "Without it Android may ring a minute late.")),
 					core.If(alarmsStatus == permission.Prompt || alarmsStatus == permission.Denied,
-						core.Row(
-							core.Gap(12),
-							core.AlignItemsProp(core.AlignItemsCenter),
-							comps.Button{
-								Label:    "Ring on the lock screen",
-								Emphasis: comps.EmphasisOutlined,
-								OnTap:    func() { permission.Request(permission.Alarms) },
-							},
-							caption("Rings like an alarm clock instead of a banner."),
-						)),
+						permissionRow(comps.Button{
+							Label:    "Ring on the lock screen",
+							Emphasis: comps.EmphasisOutlined,
+							OnTap:    func() { permission.Request(permission.Alarms) },
+						}, "Rings like an alarm clock instead of a banner.")),
 				),
 				keyPoints(
 					"Clock widgets take a time.Time; hooks.UseNow ticks on the wall clock's boundary.",
