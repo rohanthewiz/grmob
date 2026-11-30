@@ -120,9 +120,11 @@ shell into the app's `android/` or `ios/` once — setting the application ID
 and launcher name from the app's `grmob.json` — build gomobile and gobind
 from the app's module graph, bind `mobile` plus `./app`, and finish with
 Gradle `assembleDebug` or `xcodegen` and a simulator `xcodebuild`. `-install`
-puts the APK on a connected device or emulator; `-run` installs and launches
-the iOS build on the booted simulator. The copied
-shell belongs to the app from then on; `-refresh` copies a newer one over it.
+puts the APK on a connected device or emulator (`-s <serial>` picks one when
+several are attached; the device is checked before the slow steps); `-run`
+installs and launches the iOS build on the booted simulator. The copied
+shell belongs to the app from then on, except for its renderer sources — see
+[Keeping a copied shell current](#keeping-a-copied-shell-current).
 
 The copy is made the app's own in four more places than its name:
 
@@ -153,12 +155,73 @@ The copy is made the app's own in four more places than its name:
   alarm rings as one: Android's alarm channel, ringing until answered, with
   Snooze and Stop on the notification and a full-screen launch over the lock
   screen; on iOS 26+ AlarmKit's alarm screen, and below 26 the banner. The key is
-  read when the shell is copied, so changing it needs `-refresh`.
+  read when the shell is copied, so after changing it run `go tool grmob
+  upgrade`, which brings the new declarations into the manifest and
+  `project.yml` while keeping your edits to them.
 
 gomobile and gobind are recorded in the app's `go.mod` as `tool` directives,
 the way this repository records them, so `go mod tidy` keeps
 `golang.org/x/mobile` rather than dropping it until the next native build adds
 it back.
+
+### Keeping a copied shell current
+
+A copied shell has two owners:
+
+| In `android/` (`ios/`) | Owner | Follows `go.mod`'s grmob by |
+|---|---|---|
+| `app/src/main/java/com/grmob/runtime/` (`GrMob/Runtime/`) | grmob | a sync on every native build: files are added, updated and deleted to match the module exactly |
+| everything else grmob copied | the app | `go tool grmob upgrade`, which keeps your edits |
+| `.grmob-shell`, `.grmob-base/` | grmob | the record of what was copied (version and content hash) and a pristine copy of it; commit both |
+
+The runtime directory is the renderer: it applies the Go side's patch format,
+and one release behind draws subtly wrong layout rather than failing, so it is
+mirrored like `grmob-runtime.js` on the web. Do not edit it; the build names
+every file the sync touches.
+
+For the rest, a native build notes when the shell grmob makes for the app has
+changed since the copy — after a grmob upgrade, or a `grmob.json` edit — and
+builds anyway. Then:
+
+```bash
+go tool grmob upgrade -diff   # each file: update, remove, keep (yours) or merge, with diffs
+go tool grmob upgrade         # apply: grmob's changes where you made none, a three-way
+                              # merge (git merge-file) where you both did
+```
+
+A file both sides changed is merged with conflict markers where the changes
+overlap, as `git merge` would. Files you added are never touched. A shell
+copied by a grmob older than this has a record but no pristine copy; `upgrade`
+rebuilds one from the release the record names. A shell copied from a
+checkout (`grmob new -replace`) has no release to rebuild from, so there
+`upgrade` only lists what differs, and `-refresh` takes grmob's shell whole —
+commit first, since it overwrites edits.
+
+`go tool grmob doctor`, run inside an app, reports each shell and the host
+page against `go.mod`'s grmob, along with the `go tool grmob` line and any
+`go.work` that is changing which grmob the app builds with.
+
+### A faster native loop
+
+Most of a warm native build is `gomobile bind`. Two things cut it:
+
+- **An unchanged bind is skipped.** The inputs — the bound packages' sources
+  (by content for the app's own packages and for a replaced checkout, by
+  version for the module cache), the Go and x/mobile versions, the NDK or
+  Xcode, and the bind's flags — are written beside the output
+  (`grmob.aar.inputs`). When they match, the build goes straight to Gradle or
+  Xcode. `-rebind` forces a bind.
+- **`-fast` binds one architecture.** Android binds the `-install` device's
+  ABI (arm64 without `-install`) instead of four; iOS binds this Mac's
+  simulator slice only, and builds that architecture alone. An APK or
+  framework made this way does not run on another ABI or on a phone, so it is
+  a flag for the edit loop, not the default.
+
+On an M3, for a scaffolded app, a warm build that binds went from 9 s to 5 s on
+Android (4 s with `-fast`) and from 39 s to 32 s on iOS (18 s with `-fast`) —
+the gomobile tool steps are no longer repeated, and `-fast` builds fewer
+slices. When the bind is skipped, the whole build takes under 1 s on Android
+and 2 s on iOS.
 
 ## Text grids
 

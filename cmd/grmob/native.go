@@ -26,10 +26,13 @@ import (
 // Step 2 is the only one that writes files the app owns. The shells are
 // copied rather than built in place because an app has to be able to change
 // them — its name, its icon, the permissions it declares — and the module
-// cache is read-only. The copy records which grmob it came from; a build
-// against a different grmob warns, because the Kotlin and Swift renderers
-// apply the Go side's patch format and a mismatch shows up as layout that is
-// subtly wrong rather than as an error.
+// cache is read-only. After the first copy, step 2 syncs the renderer's
+// sources (grmob's, not the app's) with go.mod's grmob on every build, and
+// notes when the rest of the shell has moved on; `grmob upgrade` brings those
+// changes in without overwriting the app's edits. shell.go has the split.
+//
+// Step 4 is skipped when nothing it reads has changed since the last bind
+// (bind.go), and -fast narrows it to the one ABI a debug loop runs on.
 
 // shellRecord is the file, inside a vendored shell, naming the grmob it was
 // copied from.
@@ -50,20 +53,27 @@ type shellSpec struct {
 	// every file read-only and without an execute bit, so modes are restated
 	// here rather than copied.
 	executable []string
+
+	// runtime is the slash path, relative to dir, of the renderer's sources:
+	// grmob's, not the app's, and synced on every build rather than copied
+	// once. See shell.go for the split and why.
+	runtime string
 }
 
 var androidShell = shellSpec{
 	dir:        "android",
 	skip:       []string{".gradle", ".kotlin", ".idea", "build", "app/build", "app/libs", "local.properties", "verify", "device", "build.sh"},
 	executable: []string{"gradlew"},
+	runtime:    "app/src/main/java/com/grmob/runtime",
 }
 
 // GrMobUITests is skipped as well: those tests drive grmob's demo app
 // (examples/mobileapp) by its labels, so in any other app they fail on the first
 // lookup. iosPatches removes the target that builds them.
 var iosShell = shellSpec{
-	dir:  "ios",
-	skip: []string{"build", "Frameworks", "GrMobApp.xcodeproj", "DerivedData", "xcuserdata", "verify", "build.sh", "GrMob/Info.plist", "GrMobUITests"},
+	dir:     "ios",
+	skip:    []string{"build", "Frameworks", "GrMobApp.xcodeproj", "DerivedData", "xcuserdata", "verify", "build.sh", "GrMob/Info.plist", "GrMobUITests"},
+	runtime: "GrMob/Runtime",
 }
 
 // patch rewrites one file of a freshly copied shell. Each is anchored on a
@@ -311,9 +321,15 @@ func xmlEscape(s string) string {
 func cmdAndroid(args []string) error {
 	fset := flag.NewFlagSet("android", flag.ContinueOnError)
 	install := fset.Bool("install", false, "install the APK on the connected device or emulator and launch it")
+	serial := fset.String("s", "", "with -install, the device to install on, by its `adb devices` serial (default: $ANDROID_SERIAL, else the only device)")
+	fast := fset.Bool("fast", false, "bind one ABI instead of four: the -install device's, else arm64")
+	rebind := fset.Bool("rebind", false, "bind even when nothing the bind reads has changed since the last bind")
 	refresh := fset.Bool("refresh", false, "copy grmob's Android shell over android/ again (overwrites edits to copied files)")
 	if err := fset.Parse(args); err != nil {
 		return err
+	}
+	if *serial != "" && !*install {
+		return errors.New("-s names the device -install installs on; add -install")
 	}
 
 	root, cfg, err := appContext()
@@ -322,13 +338,50 @@ func cmdAndroid(args []string) error {
 	}
 
 	fmt.Println("Checking Android prerequisites…")
-	checks, env := androidProbe()
+	checks, env := androidProbe(root)
 	if err := blocking(checks); err != nil {
 		return fmt.Errorf("the Android target is not ready on this machine:\n%v\n\n(`grmob doctor` shows every target)", err)
 	}
 	adb := filepath.Join(env.sdk, "platform-tools", "adb")
 	if *install && !fileExists(adb) {
 		return errors.New("-install needs adb: install \"Android SDK Platform-Tools\" from the SDK Manager")
+	}
+
+	// The device is settled before the slow steps, as `grmob ios -run` does
+	// for its simulator: no device, an unauthorized one, or two with none
+	// named are all certain failures that used to surface at `adb install`,
+	// after the bind and the Gradle build.
+	var device adbDevice
+	if *install {
+		listing, err := output(root, adb, "devices", "-l")
+		if err != nil {
+			return fmt.Errorf("listing devices: %w", err)
+		}
+		want := *serial
+		if want == "" {
+			want = os.Getenv("ANDROID_SERIAL")
+		}
+		if device, err = pickDevice(parseADBDevices(listing), want); err != nil {
+			return err
+		}
+		fmt.Printf("Device: %s\n", device.describe())
+	}
+
+	// -fast binds the one ABI the APK will run on. With -install that is the
+	// device's own (an x86_64 emulator on an Intel Mac, arm64 nearly
+	// everywhere else); without, arm64, which every current phone is. An APK
+	// built this way does not run on a device of another ABI, which is why it
+	// is a flag and not the default.
+	target := "android"
+	if *fast {
+		arch := "arm64"
+		if *install {
+			abi, err := output(root, adb, "-s", device.serial, "shell", "getprop", "ro.product.cpu.abi")
+			if a, ok := gomobileArch(abi); err == nil && ok {
+				arch = a
+			}
+		}
+		target += "/" + arch
 	}
 
 	shell := filepath.Join(root, androidShell.dir)
@@ -341,15 +394,26 @@ func cmdAndroid(args []string) error {
 		return err
 	}
 
-	fmt.Println("Binding the app (gomobile, Android)…")
+	fmt.Printf("Binding the app (gomobile, %s)…\n", target)
 	aar := filepath.Join(shell, "app", "libs", "grmob.aar")
 	if err := os.MkdirAll(filepath.Dir(aar), 0o755); err != nil {
 		return err
 	}
-	bind := []string{"bind", "-target=android", "-androidapi", "24", "-o", aar}
+	packages := []string{grmobModule + "/mobile", "./app"}
+	bind := []string{"bind", "-target=" + target, "-androidapi", "24", "-o", aar}
 	bind = append(bind, ldflags()...)
-	bind = append(bind, grmobModule+"/mobile", "./app")
-	if err := run(root, append(env.env(), path), "gomobile", bind...); err != nil {
+	bind = append(bind, packages...)
+	// The NDK compiles the cgo half of the runtime, so a different one is a
+	// different output. gomobile picks among the installed NDKs itself (see
+	// the NDK check), so the set installed is what is keyed.
+	ndk := env.ndk
+	if ndk == "" {
+		ndk = strings.Join(subdirs(filepath.Join(env.sdk, "ndk")), ",")
+	}
+	if err := runBind(root, append(env.env(), path), bindSpec{
+		goos: "android", tags: []string{"android"}, args: bind, packages: packages,
+		out: aar, extra: []string{"ndk " + ndk},
+	}, *rebind); err != nil {
 		return err
 	}
 
@@ -366,12 +430,12 @@ func cmdAndroid(args []string) error {
 		fmt.Println("Install it with -install, or open android/ in Android Studio and press Run.")
 		return nil
 	}
-	if err := run(root, nil, adb, "install", "-r", apk); err != nil {
-		return fmt.Errorf("%w\n(is a device connected or an emulator running? `adb devices` lists them)", err)
+	if err := run(root, nil, adb, "-s", device.serial, "install", "-r", apk); err != nil {
+		return fmt.Errorf("%w\n(is %s still connected? `adb devices` lists them)", err, device.serial)
 	}
 	// The activity class keeps the shell's namespace; only the application
 	// ID is the app's. See androidPatches.
-	return run(root, nil, adb, "shell", "am", "start", "-n", cfg.ID+"/com.grmob.app.MainActivity")
+	return run(root, nil, adb, "-s", device.serial, "shell", "am", "start", "-n", cfg.ID+"/com.grmob.app.MainActivity")
 }
 
 // --- ios -------------------------------------------------------------------
@@ -380,6 +444,8 @@ func cmdIOS(args []string) error {
 	fset := flag.NewFlagSet("ios", flag.ContinueOnError)
 	open := fset.Bool("open", false, "open the Xcode project after building")
 	launch := fset.Bool("run", false, "install and launch the app on the booted iOS Simulator")
+	fast := fset.Bool("fast", false, "bind and build only this Mac's simulator architecture (no device slice)")
+	rebind := fset.Bool("rebind", false, "bind even when nothing the bind reads has changed since the last bind")
 	refresh := fset.Bool("refresh", false, "copy grmob's iOS shell over ios/ again (overwrites edits to copied files)")
 	if err := fset.Parse(args); err != nil {
 		return err
@@ -391,7 +457,8 @@ func cmdIOS(args []string) error {
 	}
 
 	fmt.Println("Checking iOS prerequisites…")
-	if err := blocking(iosChecks()); err != nil {
+	checks := iosChecks()
+	if err := blocking(checks); err != nil {
 		return fmt.Errorf("the iOS target is not ready on this machine:\n%v\n\n(`grmob doctor` shows every target)", err)
 	}
 
@@ -418,11 +485,36 @@ func cmdIOS(args []string) error {
 		return err
 	}
 
-	fmt.Println("Binding the app (gomobile, iOS device + simulator slices)…")
-	bind := []string{"bind", "-target=ios,iossimulator", "-o", filepath.Join(shell, "Frameworks", "GrMob.xcframework")}
+	// The full bind makes the device slice (for Xcode's Run on a phone) and
+	// both simulator architectures. The command itself only ever builds for
+	// the simulator, so -fast binds the one simulator slice this Mac runs and
+	// tells xcodebuild to build that architecture alone — a generic simulator
+	// destination otherwise builds arm64 and x86_64 and fails to link the
+	// missing slice.
+	target, slices := "ios,iossimulator", "device + simulator slices"
+	var archs []string
+	if *fast {
+		g, x := simulatorArch()
+		target, slices = "iossimulator/"+g, "simulator "+g+" only"
+		archs = []string{"ARCHS=" + x}
+	}
+	fmt.Printf("Binding the app (gomobile, iOS %s)…\n", slices)
+	xcframework := filepath.Join(shell, "Frameworks", "GrMob.xcframework")
+	packages := []string{grmobModule + "/mobile", "./app"}
+	bind := []string{"bind", "-target=" + target, "-o", xcframework}
 	bind = append(bind, ldflags()...)
-	bind = append(bind, grmobModule+"/mobile", "./app")
-	if err := run(root, []string{path}, "gomobile", bind...); err != nil {
+	bind = append(bind, packages...)
+	// The Xcode in use compiles the cgo half, so its version is an input.
+	var xcode string
+	for _, c := range checks {
+		if c.item == "Xcode" {
+			xcode = c.detail
+		}
+	}
+	if err := runBind(root, []string{path}, bindSpec{
+		goos: "ios", tags: []string{"ios"}, args: bind, packages: packages,
+		out: xcframework, extra: []string{"xcode " + xcode},
+	}, *rebind); err != nil {
 		return err
 	}
 
@@ -435,10 +527,12 @@ func cmdIOS(args []string) error {
 	// framework, generated project — without needing a signing identity,
 	// which a device build does and a first run should not.
 	fmt.Println("Building for the iOS Simulator…")
-	if err := run(shell, nil, "xcodebuild",
+	build := []string{
 		"-project", "GrMobApp.xcodeproj", "-scheme", "GrMobApp", "-configuration", "Debug",
 		"-destination", "generic/platform=iOS Simulator", "-derivedDataPath", "build",
-		"-quiet", "build"); err != nil {
+	}
+	build = append(build, archs...)
+	if err := run(shell, nil, "xcodebuild", append(build, "-quiet", "build")...); err != nil {
 		return err
 	}
 	app := filepath.Join(shell, "build", "Build", "Products", "Debug-iphonesimulator", "GrMobApp.app")
@@ -463,6 +557,9 @@ func cmdIOS(args []string) error {
 	}
 
 	if *open {
+		if *fast {
+			fmt.Println("Note: -fast bound the simulator slice only. To run on a phone from Xcode, build once without -fast.")
+		}
 		return run(root, nil, "open", filepath.Join(shell, "GrMobApp.xcodeproj"))
 	}
 	fmt.Println("Or open ios/GrMobApp.xcodeproj in Xcode (-open) to run on a device.")
@@ -531,12 +628,15 @@ func ldflags() []string {
 }
 
 // vendorShell makes sure the app has the platform shell, copying it from the
-// resolved grmob module when it is absent or when refresh asks.
+// resolved grmob module when it is absent or when refresh asks, and keeping
+// the runtime part of an existing one in step with go.mod's grmob.
 //
-//	android/ missing              → copy, patch, record the version
-//	android/ present, recorded    → leave it; warn if the record ≠ go.mod's grmob
-//	android/ present, no record   → leave it; the app made or adopted it by hand
-//	-refresh                      → copy over, patch, re-record
+//	android/ missing              → copy, patch, keep a pristine copy, record
+//	android/ present, recorded    → sync the runtime directory; note when the
+//	                                app-owned files have moved on upstream
+//	                                (`grmob upgrade` brings the changes in)
+//	android/ present, no record   → leave it all; the app made or adopted it by hand
+//	-refresh                      → copy over, patch, re-record (overwrites edits)
 func vendorShell(root string, spec shellSpec, patches []patch, refresh bool) error {
 	dst := filepath.Join(root, spec.dir)
 	src, err := grmobDir(root)
@@ -548,24 +648,75 @@ func vendorShell(root string, spec shellSpec, patches []patch, refresh bool) err
 		return err
 	}
 
-	if fileExists(dst) && !refresh {
-		recorded, err := os.ReadFile(filepath.Join(dst, shellRecord))
-		if err == nil && strings.TrimSpace(string(recorded)) != version {
-			fmt.Printf("\nwarning: %s/ was copied from grmob %s, but go.mod now resolves %s.\n"+
-				"The native renderer should match the Go side; re-copy it with -refresh\n"+
-				"(files you edited in %s/ will be overwritten — commit them first).\n\n",
-				spec.dir, strings.TrimSpace(string(recorded)), version, spec.dir)
-		}
-		return nil
+	if !fileExists(dst) || refresh {
+		fmt.Printf("Copying grmob's %s shell into %s/ (from %s)…\n", spec.dir, spec.dir, version)
+		return installShell(filepath.Join(src, spec.dir), dst, version, spec, patches)
 	}
 
-	fmt.Printf("Copying grmob's %s shell into %s/ (from %s)…\n", spec.dir, spec.dir, version)
-	return installShell(filepath.Join(src, spec.dir), dst, version, spec, patches)
+	stamp, recorded, err := readStamp(dst)
+	if err != nil || !recorded {
+		return err
+	}
+	files, err := renderShell(filepath.Join(src, spec.dir), spec, patches, false)
+	if err != nil {
+		return err
+	}
+	return followShell(dst, version, stamp, files, spec)
+}
+
+// followShell is vendorShell for a recorded shell once go.mod's grmob is
+// rendered: sync the runtime, complete or refresh the record where nothing
+// needs bringing in, and otherwise say what does.
+func followShell(dst, version string, stamp shellStamp, files shellFiles, spec shellSpec) error {
+	changes, err := syncRuntime(dst, files, spec, false)
+	if err != nil {
+		return fmt.Errorf("syncing %s/%s with grmob %s: %w", spec.dir, spec.runtime, version, err)
+	}
+	printRuntimeChanges(spec, version, changes)
+
+	if stamp, err = migrateStamp(dst, stamp, version, files, spec); err != nil {
+		return err
+	}
+	if stamp.hash == appOwnedHash(files, spec) {
+		return nil
+	}
+	// Moved on: say which files and how to bring them in, and build anyway.
+	// The app-owned files are the app's to change, so nothing here writes
+	// them; the renderer, which is what has to match the Go side, was synced
+	// above.
+	changed, againstBase, err := shellDrift(dst, files, spec)
+	if err != nil {
+		return err
+	}
+	if len(changed) == 0 {
+		// Nothing to bring in after all: an old record (no hash, or one from
+		// a replace directory) over files that are already what grmob makes.
+		// Record that, so the comparison is exact from here on; without a
+		// pristine copy, the app's files are it, since they equal the render.
+		if !againstBase {
+			if err := writeBase(dst, files, spec); err != nil {
+				return err
+			}
+		}
+		stamp = shellStamp{version: version, hash: appOwnedHash(files, spec)}
+		return os.WriteFile(filepath.Join(dst, shellRecord), stamp.encode(), 0o644)
+	}
+	what := "grmob changed"
+	if !againstBase {
+		what = "differ from grmob's (your edits, grmob's changes, or both: there is no pristine copy to tell)"
+	}
+	fmt.Printf("\nnote: %s/ was copied from grmob %s. In the shell grmob %s makes for this app,\n"+
+		"%d file(s) %s: %s.\n"+
+		"Your copies are kept. To see the changes, and bring in those that do not collide with your edits:\n"+
+		"  go tool grmob upgrade -diff %s\n"+
+		"  go tool grmob upgrade %s\n\n",
+		spec.dir, stamp.version, version, len(changed), what, listSome(changed, 3), spec.dir, spec.dir)
+	return nil
 }
 
 // installShell copies the shell at src to dst, applies the app's identity
-// patches, and writes the version record. Every step happens in a staging
-// directory beside dst, so dst only ever holds a patched shell.
+// patches, and writes the record and the pristine copy. Every step happens in
+// a staging directory beside dst, so dst only ever holds a patched shell.
 //
 // # Why stage
 //
@@ -582,15 +733,30 @@ func vendorShell(root string, spec shellSpec, patches []patch, refresh bool) err
 // A refresh merges rather than renames, because the app's own files in its
 // shell (signing config, local.properties, build output) must survive it, as
 // they did before. An interrupted merge leaves a mix of old and new files,
-// all patched, under the old record, so the next build's version check still
-// warns when they differ.
+// all patched, under the old record, so the next build's hash check still
+// notes that the shell differs.
+//
+// A refresh is "take grmob's shell", so it also deletes what grmob has
+// dropped since the last copy: the files the old pristine copy lists and the
+// new render does not, and any runtime file grmob no longer has. Files the
+// app added itself are in neither list and are never touched.
 //
 // A staging directory left by a run that was killed outright is removed at
 // the start of the next one.
 func installShell(src, dst, version string, spec shellSpec, patches []patch) error {
+	// Rendering first means a patch that does not apply fails before
+	// anything is written, staging included.
+	files, err := renderShell(src, spec, patches, false)
+	if err != nil {
+		return err
+	}
+	stamp := shellStamp{version: version, hash: appOwnedHash(files, spec)}
+
 	parent, base := filepath.Dir(dst), filepath.Base(dst)
 	stale, _ := filepath.Glob(filepath.Join(parent, "."+base+"-partial-*"))
-	for _, dir := range stale {
+	// writeBase's own staging, inside dst, from a killed run.
+	more, _ := filepath.Glob(filepath.Join(dst, shellBaseDir+"-*"))
+	for _, dir := range append(stale, more...) {
 		_ = os.RemoveAll(dir)
 	}
 	staging, err := os.MkdirTemp(parent, "."+base+"-partial-")
@@ -601,57 +767,58 @@ func installShell(src, dst, version string, spec shellSpec, patches []patch) err
 	// path is nil, so this is only ever cleanup of a failed run.
 	defer os.RemoveAll(staging)
 
-	if err := copyTree(src, staging, spec); err != nil {
-		return err
-	}
-	for _, p := range patches {
-		path := filepath.Join(staging, filepath.FromSlash(p.file))
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		out, err := p.apply(string(b))
-		if err != nil {
-			return fmt.Errorf("setting the app's identity in %s/%s: %w (this grmob's shell does not match this command)", spec.dir, p.file, err)
-		}
-		if err := os.WriteFile(path, []byte(out), 0o644); err != nil {
+	for _, rel := range files.sortedPaths() {
+		if err := writeShellFile(staging, rel, files[rel]); err != nil {
 			return err
 		}
 	}
-	if err := os.WriteFile(filepath.Join(staging, shellRecord), []byte(version+"\n"), 0o644); err != nil {
+	for rel, f := range files.appOwned(spec) {
+		if err := writeShellFile(filepath.Join(staging, shellBaseDir), rel, f); err != nil {
+			return err
+		}
+	}
+	if err := os.WriteFile(filepath.Join(staging, shellRecord), stamp.encode(), 0o644); err != nil {
 		return err
 	}
 
 	if !fileExists(dst) {
 		return os.Rename(staging, dst)
 	}
-	// The record is merged last of all: copyTree walks in lexical order, so
-	// copying it separately is what guarantees an interrupted merge keeps
-	// the old record rather than claiming the new version early.
-	record := filepath.Join(staging, shellRecord)
-	held, err := os.ReadFile(record)
+
+	// What grmob copied last time, read before the pristine copy is replaced:
+	// it is how a file grmob has since dropped is told from one the app added.
+	oldBase, err := readTree(filepath.Join(dst, shellBaseDir))
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(record); err != nil {
+	// The record is merged last of all: copyTree walks in lexical order, so
+	// copying it separately is what guarantees an interrupted merge keeps
+	// the old record rather than claiming the new version early.
+	if err := os.Remove(filepath.Join(staging, shellRecord)); err != nil {
+		return err
+	}
+	if err := swapDir(filepath.Join(staging, shellBaseDir), filepath.Join(dst, shellBaseDir)); err != nil {
 		return err
 	}
 	if err := copyTree(staging, dst, spec); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dst, shellRecord), held, 0o644)
+	for _, rel := range oldBase.sortedPaths() {
+		if _, ok := files[rel]; !ok {
+			if err := removeAndPrune(dst, rel); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := syncRuntime(dst, files, spec, false); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dst, shellRecord), stamp.encode(), 0o644)
 }
 
 // copyTree copies src to dst, skipping spec.skip and restating file modes.
 func copyTree(src, dst string, spec shellSpec) error {
-	skipped := func(rel string) bool {
-		for _, s := range spec.skip {
-			if rel == s || strings.HasPrefix(rel, s+"/") {
-				return true
-			}
-		}
-		return false
-	}
+	skipped := spec.skipped
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -678,17 +845,11 @@ func copyTree(src, dst string, spec shellSpec) error {
 		if err != nil {
 			return err
 		}
-		mode := os.FileMode(0o644)
-		for _, x := range spec.executable {
-			if rel == x {
-				mode = 0o755
-			}
-		}
 		// Remove first: a -refresh over a file copied from the read-only
 		// module cache by an older version of this command may lack write
 		// permission.
 		_ = os.Remove(out)
-		return os.WriteFile(out, b, mode)
+		return os.WriteFile(out, b, spec.modeFor(rel))
 	})
 }
 
@@ -704,6 +865,9 @@ func copyTree(src, dst string, spec shellSpec) error {
 // the step gomobile's own error message would otherwise ask for.
 //
 // gobind has to be on PATH, not merely built: gomobile finds it by name.
+//
+// Both steps are skipped when they would change nothing (see
+// ensureGomobileTools): together they were a few seconds of every build.
 //
 // # Why `go get -tool`
 //
@@ -722,16 +886,9 @@ func ensureGomobile(root string) (string, error) {
 		version = "latest"
 	}
 	tools := []string{"golang.org/x/mobile/cmd/gomobile", "golang.org/x/mobile/cmd/gobind"}
-	get := []string{"get", "-tool"}
-	for _, p := range tools {
-		get = append(get, p+"@"+version)
-	}
-	if err := run(root, nil, "go", get...); err != nil {
+	if err := ensureGomobileTools(root, version, tools); err != nil {
 		return "", err
 	}
 	bin := filepath.Join(root, ".grmob", "bin")
-	if err := run(root, nil, "go", "build", "-o", bin+string(filepath.Separator), tools[0], tools[1]); err != nil {
-		return "", err
-	}
 	return "PATH=" + bin + string(filepath.ListSeparator) + os.Getenv("PATH"), nil
 }

@@ -22,6 +22,7 @@ go tool grmob doctor    # which targets this machine can build
 go tool grmob android   # APK: Android SDK + NDK, JDK 17+
 go tool grmob ios       # simulator build: Xcode + xcodegen
 go tool grmob web       # browser build, checking wasm/index.html first
+go tool grmob dev       # what ./dev.sh runs, from anywhere in the app
 ```
 
 An app whose `go.mod` has no `tool github.com/rohanthewiz/grmob/cmd/grmob` line
@@ -35,11 +36,13 @@ version in the app's `go.mod`, at build time: the browser host is the
 every build, and the dev server is `go run` of grmob's own. So a runtime can
 never be older than the Go side it renders, and upgrading grmob upgrades all
 of it. The native shells and the host page are the exceptions — they are
-copied into the app once, because an app edits them. A native build warns when
-`go.mod` has moved past the version the shells came from, and `grmob web` warns
-when `wasm/index.html` differs from the page that version scaffolds; `-refresh`
-on either re-copies (and overwrites edits). `app/` holds a counter like the one
-below.
+copied into the app once, because an app edits them. Even so, a shell's
+renderer sources are synced from go.mod's grmob on every native build; for
+the rest of the shell, a build notes what grmob has changed and
+`go tool grmob upgrade` brings it in without overwriting your edits (`-diff`
+shows it first). `grmob web` warns when `wasm/index.html` differs from the page
+that version scaffolds, and `-refresh` re-renders it (overwriting edits).
+`app/` holds a counter like the one below.
 
 ## A first app
 

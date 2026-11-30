@@ -78,19 +78,32 @@ and never committed or edited — a runtime bug is a grmob bug; fix it upstream
 and `go get github.com/rohanthewiz/grmob@<version> && go mod tidy`. The two
 exceptions are copied into the app once, because an app edits them: the host
 page (`grmob web` warns when it differs from go.mod's page; `-refresh`
-re-renders it) and the native shells (a build warns when go.mod has moved past
-the version they came from; `-refresh` re-copies). Commit before `-refresh` —
-it overwrites edits.
+re-renders it) and the native shells. A shell's renderer sources
+(`android/…/com/grmob/runtime/`, `ios/GrMob/Runtime/`) are grmob's and are
+synced on every native build — never edit them. The rest of the shell is the
+app's: a build notes when go.mod's grmob has changed it, and `go tool grmob
+upgrade` brings the changes in, keeping the app's edits (three-way, against
+the pristine copy in `android/.grmob-base/`; `-diff` previews). `-refresh`
+on `grmob android|ios` still re-copies everything — commit before it, it
+overwrites edits.
 
 Every later command runs from anywhere inside the app (it walks up to
 `grmob.json`):
 
 ```sh
-go tool grmob doctor          # which targets this machine can build
+go tool grmob dev             # dev server with hot reload (what ./dev.sh runs)
+go tool grmob doctor          # which targets this machine can build; in an app,
+                              #   what has fallen behind go.mod's grmob
 go tool grmob web             # one-off browser build (+ host-page check)
 go tool grmob android -install # APK; Android SDK + NDK, JDK 17+
 go tool grmob ios -run        # simulator; Xcode + xcodegen (-open: Xcode)
+go tool grmob upgrade -diff   # what go.mod's grmob changed in android/, ios/
 ```
+
+For a quick native loop add `-fast`: Android binds one ABI (the `-install`
+device's, else arm64), iOS only this Mac's simulator slice. A bind whose
+inputs (Go sources, module versions, flags) are unchanged is skipped either
+way; `-rebind` forces one. `-install -s <serial>` picks among several devices.
 
 `go tool grmob` works because `grmob new` registers the command as a tool in
 the app's `go.mod`. An older app without that line runs
@@ -98,7 +111,8 @@ the app's `go.mod`. An older app without that line runs
 `go run github.com/rohanthewiz/grmob/cmd/grmob <command>`.
 
 The first native build vendors grmob's shell into `android/` or `ios/`; after
-that the icon, permissions and manifest there are the app's to change.
+that the icon, permissions and manifest there are the app's to change (and
+`grmob upgrade` keeps those edits). The renderer sources inside it are not.
 
 ### The working loop
 
@@ -674,9 +688,9 @@ json := jsonout.Export(node)       // the same shape the bridges send
 | Target | In an app made by `grmob new` | What runs |
 |---|---|---|
 | Go test | `go test ./app` | `render.New` — start here for everything |
-| Browser | `./dev.sh` (hot swap) or `grmob web` / `./build.sh` | `webhost.Run` + `grmob-runtime.js` |
-| Android | `grmob android [-install] [-refresh]` | gomobile bind → `.aar`; Compose renderer applies patches |
-| iOS | `grmob ios [-run] [-open] [-refresh]` | gomobile bind → xcframework; SwiftUI renderer applies patches |
+| Browser | `grmob dev` / `./dev.sh` (hot swap) or `grmob web` / `./build.sh` | `webhost.Run` + `grmob-runtime.js` |
+| Android | `grmob android [-install [-s serial]] [-fast] [-rebind] [-refresh]` | gomobile bind → `.aar`; Compose renderer applies patches |
+| iOS | `grmob ios [-run] [-open] [-fast] [-rebind] [-refresh]` | gomobile bind → xcframework; SwiftUI renderer applies patches |
 | HTML | `htmlout.ExportHTML(node)` | a standalone document, for snapshots |
 
 Inside this repository instead, `./build.sh` + `go run ./serve` (or

@@ -11,6 +11,9 @@ iOS from the same package.
 go test ./app     # drive the app from a test: no browser, no device
 ```
 
+`go tool grmob dev` runs the same server from anywhere in the app, after
+checking that `wasm/index.html` is the page your grmob version expects.
+
 | You changed | What happens |
 |---|---|
 | anything under `app/`, or `wasm/main.go` | `./dev.sh` rebuilds and swaps the module in place |
@@ -39,13 +42,25 @@ go tool grmob android -install   # APK, installed on a device/emulator
 go tool grmob ios -open          # simulator build, then open Xcode
 ```
 
+Add `-fast` while iterating: Android binds only the device's ABI and iOS only
+this Mac's simulator slice. A bind is skipped when no Go source, module or
+flag has changed since the last one (`-rebind` forces it).
+
 `go tool grmob` is the grmob command at the version in `go.mod` (the scaffold
 registered it as a tool), so upgrading the framework upgrades the command.
 
 The first native build copies grmob's shell into `android/` or `ios/`. After
 that the shell is part of this app: change the icon, permissions or manifest
-there. The version it was copied from is recorded beside it, and a build warns
-when `go.mod` has moved past it; pass `-refresh` to copy the new shell over it.
+there. Two parts stay grmob's: the renderer sources
+(`android/app/src/main/java/com/grmob/runtime/`, `ios/GrMob/Runtime/`), which
+every build syncs with the grmob in `go.mod` — don't edit them — and the record
+of what was copied (`.grmob-shell`, `.grmob-base/`; commit them). When a grmob
+upgrade changes the rest of the shell, a build says so, and
+
+```bash
+go tool grmob upgrade -diff     # what changed, file by file
+go tool grmob upgrade           # bring it in, keeping your edits (conflicts marked)
+```
 
 The launcher name and application ID come from `grmob.json`.
 

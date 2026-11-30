@@ -45,12 +45,47 @@ func cmdDoctor(args []string) error {
 	// Run inside an app, doctor also checks the app's own module, not just
 	// the machine: the dev server is compiled from it. Outside one there is
 	// no module to check, and the row is left out rather than failed.
-	if root, err := findAppRoot(); err == nil {
+	root, err := findAppRoot()
+	inApp := err == nil
+	if inApp {
 		browser = append(browser, devServerCheck(root))
 	}
 	report("Browser (WASM)", browser)
-	report("Android", androidChecks())
-	report("iOS", iosChecks())
+
+	// The device and simulator rows are doctor's alone. The builds settle
+	// the device themselves when -install or -run asks for one, and asking
+	// adb on every build would start its server for nothing.
+	android, env := androidProbe(root)
+	if env.sdk != "" {
+		android = append(android, androidDeviceCheck(env.sdk))
+	}
+	report("Android", android)
+	ios := iosChecks()
+	if blocking(ios) == nil {
+		ios = append(ios, simulatorCheck())
+	}
+	report("iOS", ios)
+
+	if inApp {
+		cfg, err := readConfig(root)
+		if err != nil {
+			fmt.Printf("\nThis app — %v\n", err)
+			return nil
+		}
+		checks := appChecks(root, cfg)
+		notes := 0
+		for _, c := range checks {
+			if !c.ok {
+				notes++
+			}
+		}
+		state := "nothing to do"
+		if notes > 0 {
+			state = fmt.Sprintf("%d to look at", notes)
+		}
+		fmt.Printf("\nThis app (%s) — %s\n", cfg.Name, state)
+		printRows(checks)
+	}
 	return nil
 }
 
@@ -62,6 +97,12 @@ func report(target string, checks []check) {
 		state = "not ready"
 	}
 	fmt.Printf("\n%s — %s\n", target, state)
+	printRows(checks)
+}
+
+// printRows prints a table's rows: a mark, the item, what was found, and the
+// remedy under a row that failed.
+func printRows(checks []check) {
 	for _, c := range checks {
 		mark := "✓"
 		if !c.ok {
@@ -195,7 +236,7 @@ func goAtLeast(v string, major, minor int) bool {
 // --- Android ---------------------------------------------------------------
 
 // androidEnv is where the Android toolchain was found. Filled by
-// androidChecks and handed to the build so it runs against the same SDK,
+// androidProbe and handed to the build so it runs against the same SDK,
 // NDK and JDK that were checked.
 type androidEnv struct {
 	sdk, ndk, javaHome string
@@ -215,12 +256,9 @@ func (e androidEnv) env() []string {
 	return env
 }
 
-func androidChecks() []check {
-	checks, _ := androidProbe()
-	return checks
-}
-
-func androidProbe() ([]check, androidEnv) {
+// androidProbe checks the Android toolchain. root is the app's root, or ""
+// outside an app; it decides which compileSdk the platform row asks for.
+func androidProbe(root string) ([]check, androidEnv) {
 	var env androidEnv
 	var out []check
 
@@ -237,6 +275,9 @@ func androidProbe() ([]check, androidEnv) {
 		c.ok, c.detail = true, env.sdk
 	}
 	out = append(out, c)
+	if c.ok {
+		out = append(out, platformChecks(env.sdk, compileSdk(root))...)
+	}
 
 	// gomobile compiles Go's runtime for Android with the NDK's clang.
 	//
@@ -418,6 +459,255 @@ func iosChecks() []check {
 		c.detail = "not found on PATH"
 	}
 	return append(out, c)
+}
+
+// --- Android platform, licences, device (plan C3, N-141) -------------------
+
+// defaultCompileSdk is the Android shell's compileSdk at this command's
+// release, for doctor run outside an app, where there is no shell or go.mod
+// to read it from. TestDefaultCompileSdkMatchesTheShell holds it to
+// android/app/build.gradle.
+const defaultCompileSdk = 35
+
+var compileSdkLine = regexp.MustCompile(`(?m)^\s*compileSdk\s*=?\s*(\d+)\s*$`)
+
+// compileSdk is the Android platform the app's shell compiles against: read
+// from the app's own android/app/build.gradle when it has a shell (the app may
+// have raised it), else from the shell go.mod's grmob would copy, else the
+// constant. root is "" outside an app.
+func compileSdk(root string) int {
+	var candidates []string
+	if root != "" {
+		candidates = append(candidates, filepath.Join(root, "android", "app", "build.gradle"))
+		if dir, err := grmobDir(root); err == nil {
+			candidates = append(candidates, filepath.Join(dir, "android", "app", "build.gradle"))
+		}
+	}
+	for _, p := range candidates {
+		if b, err := os.ReadFile(p); err == nil {
+			if m := compileSdkLine.FindSubmatch(b); m != nil {
+				if n, err := strconv.Atoi(string(m[1])); err == nil {
+					return n
+				}
+			}
+		}
+	}
+	return defaultCompileSdk
+}
+
+// platformChecks are the compileSdk platform and the SDK licences.
+//
+// They go together because the Android Gradle plugin installs a missing
+// platform by itself, but only when the licences are accepted. So a missing
+// platform is a note when the licences are there (the first build downloads
+// it) and a blocker when they are not: that build stops with "Failed to
+// install the following Android SDK packages as some licences have not been
+// accepted", after the bind. The licences row on its own is a note, because an
+// SDK that already has everything the build needs never asks for them.
+func platformChecks(sdk string, level int) []check {
+	sdkmanager := filepath.Join(sdk, "cmdline-tools", "latest", "bin", "sdkmanager")
+	licensed := fileExists(filepath.Join(sdk, "licenses", "android-sdk-license"))
+	platform := fmt.Sprintf("platforms/android-%d", level)
+
+	p := check{item: fmt.Sprintf("Android %d platform", level),
+		fix: fmt.Sprintf("Android Studio → Settings → Languages & Frameworks → Android SDK → SDK Platforms → Android %d,\n"+
+			"or: %s \"platforms;android-%d\"", level, sdkmanager, level)}
+	switch {
+	case fileExists(filepath.Join(sdk, filepath.FromSlash(platform))):
+		p.ok, p.detail = true, platform+" (the shell's compileSdk)"
+	case licensed:
+		p.optional = true
+		p.detail = "not installed; the first Gradle build downloads it"
+	default:
+		p.detail = "not installed, and Gradle cannot download it until the SDK licences are accepted"
+		p.fix = "yes | " + sdkmanager + " --licenses\n" + p.fix
+	}
+
+	l := check{item: "SDK licences", optional: true,
+		fix: "yes | " + sdkmanager + " --licenses\n(Android Studio accepts them when its SDK Manager installs a package)"}
+	if licensed {
+		l.ok, l.detail = true, "accepted"
+	} else {
+		l.detail = "not accepted: Gradle cannot download SDK packages a build is missing"
+	}
+	return []check{p, l}
+}
+
+// androidDeviceCheck lists the devices adb sees. A note, not a blocker: a
+// device is needed to install, not to build.
+func androidDeviceCheck(sdk string) check {
+	c := check{item: "device", optional: true,
+		fix: "Start an emulator (Android Studio → Device Manager) or connect a phone with USB debugging on."}
+	adb := filepath.Join(sdk, "platform-tools", "adb")
+	if !fileExists(adb) {
+		c.detail = "no adb to ask (needed only for -install)"
+		return c
+	}
+	out, err := output("", adb, "devices", "-l")
+	if err != nil {
+		c.detail = "adb devices failed: " + firstLine(err.Error())
+		return c
+	}
+	devs := parseADBDevices(out)
+	var ready, other []string
+	for _, d := range devs {
+		if d.state == "device" {
+			ready = append(ready, d.describe())
+		} else {
+			other = append(other, d.describe())
+		}
+	}
+	switch {
+	case len(ready) > 0:
+		c.ok, c.detail = true, strings.Join(ready, ", ")
+		if len(ready) > 1 {
+			c.detail += " (-install needs -s <serial> to choose)"
+		}
+	case len(other) > 0:
+		c.detail = "none ready: " + strings.Join(other, ", ")
+		c.fix = ""
+	default:
+		c.detail = "none connected (needed only for -install)"
+	}
+	return c
+}
+
+// simulatorCheck is the iOS counterpart: is a simulator booted for -run.
+func simulatorCheck() check {
+	c := check{item: "booted simulator", optional: true, fix: "open -a Simulator"}
+	n, err := bootedSimulators()
+	switch {
+	case err != nil:
+		c.detail = "could not ask simctl: " + firstLine(err.Error())
+	case n == 0:
+		c.detail = "none booted (needed only for -run)"
+	default:
+		c.ok, c.detail = true, fmt.Sprintf("%d booted", n)
+	}
+	return c
+}
+
+// --- This app (plan C3, N-141) ---------------------------------------------
+
+// appChecks are the rows about the app rather than the machine: whether its
+// go.mod runs this command as a tool, whether a go.work is changing which
+// modules it builds with, and whether the files grmob copied into it once
+// (the host page, the native shells) have fallen behind go.mod's grmob.
+// All are notes: each has a reason to be the way it is.
+func appChecks(root string, cfg appConfig) []check {
+	var out []check
+
+	c := check{item: "go tool grmob", optional: true,
+		fix: "go get -tool " + grmobModule + "/cmd/grmob"}
+	if tools, err := goModTools(root); err != nil {
+		c.detail = firstLine(err.Error())
+	} else if tools[grmobModule+"/cmd/grmob"] {
+		c.ok, c.detail = true, "registered in go.mod"
+	} else {
+		c.detail = "not registered in go.mod (an app made before `grmob new` did it)"
+	}
+	out = append(out, c)
+
+	// A go.work above the app makes every go command in it build against the
+	// workspace's modules, so the grmob compiled in — and the runtime, shells
+	// and host page copied from it — may not be the version go.mod names.
+	// Deliberate when developing grmob alongside the app, a surprise
+	// otherwise; either way it changes what every other row means.
+	c = check{item: "go.work", optional: true,
+		fix: "Run a command with GOWORK=off to build as go.mod alone says,\nor remove the go.work if it is left over."}
+	gowork, err := output(root, "go", "env", "GOWORK")
+	switch {
+	case err != nil:
+		c.detail = firstLine(err.Error())
+	case gowork == "" || gowork == "off":
+		c.ok, c.detail = true, "none: builds use go.mod alone"
+	default:
+		c.detail = gowork + " is in effect"
+		if dir, err := grmobDir(root); err == nil {
+			c.detail += "; grmob comes from " + dir
+		}
+	}
+	out = append(out, c)
+
+	c = check{item: "host page", optional: true}
+	state, version, err := hostPageStatus(root, cfg)
+	switch {
+	case err != nil:
+		c.detail = firstLine(err.Error())
+	case state == hostPageCurrent:
+		c.ok, c.detail = true, hostPagePath+" is grmob "+version+"'s page"
+	case state == hostPageWritten:
+		c.detail, c.fix = hostPagePath+" is missing", "go tool grmob web   # renders it"
+	default:
+		c.detail = hostPagePath + " differs from grmob " + version + "'s page (an older page, or your edits)"
+		c.fix = "go tool grmob web -refresh   # re-renders it; overwrites edits, so commit first"
+	}
+	out = append(out, c)
+
+	out = append(out, shellCheck(root, androidShell, androidPatches(cfg)))
+	return append(out, shellCheck(root, iosShell, iosPatches(cfg)))
+}
+
+// shellCheck reports a vendored shell against the one go.mod's grmob makes for
+// this app, without writing anything: vendorShell's comparison, as a row.
+func shellCheck(root string, spec shellSpec, patches []patch) check {
+	c := check{item: spec.dir + "/ shell", optional: true}
+	dst := filepath.Join(root, spec.dir)
+	if !fileExists(dst) {
+		c.ok, c.detail = true, "not copied yet (`go tool grmob "+spec.dir+"` copies it)"
+		return c
+	}
+	stamp, recorded, err := readStamp(dst)
+	if err != nil {
+		c.detail = firstLine(err.Error())
+		return c
+	}
+	if !recorded {
+		c.ok, c.detail = true, "no "+shellRecord+": made or adopted by hand, so not compared"
+		return c
+	}
+	src, err := grmobDir(root)
+	if err != nil {
+		c.detail = firstLine(err.Error())
+		return c
+	}
+	version, err := grmobVersion(root)
+	if err != nil {
+		c.detail = firstLine(err.Error())
+		return c
+	}
+	files, err := renderShell(filepath.Join(src, spec.dir), spec, patches, false)
+	if err != nil {
+		c.detail = firstLine(err.Error())
+		return c
+	}
+	runtimeChanges, _ := syncRuntime(dst, files, spec, true)
+
+	switch {
+	case stamp.hash == appOwnedHash(files, spec):
+		c.ok, c.detail = true, "current with grmob "+version
+	case stamp.hash == "" && stamp.version == version:
+		// An old record at go.mod's version: the next build completes it
+		// (migrateStamp) without anything to bring in.
+		c.ok, c.detail = true, "copied from grmob "+version
+	default:
+		changed, _, err := shellDrift(dst, files, spec)
+		if err != nil {
+			c.detail = firstLine(err.Error())
+			return c
+		}
+		if len(changed) == 0 {
+			c.ok, c.detail = true, "current with grmob "+version+" (the next build updates the record)"
+			break
+		}
+		c.detail = fmt.Sprintf("copied from grmob %s; %d file(s) differ from grmob %s's shell", stamp.version, len(changed), version)
+		c.fix = "go tool grmob upgrade -diff " + spec.dir + "   # what changed\n" +
+			"go tool grmob upgrade " + spec.dir + "         # bring it in, keeping your edits"
+	}
+	if len(runtimeChanges) > 0 {
+		c.detail += fmt.Sprintf("; the next build syncs %d runtime file(s)", len(runtimeChanges))
+	}
+	return c
 }
 
 // --- helpers ---------------------------------------------------------------

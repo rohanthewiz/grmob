@@ -142,6 +142,7 @@ Done. Next:
 
   cd %s
   ./dev.sh                 # http://localhost:8080 — rebuilds and hot-swaps on every save
+                           # (go tool grmob dev is the same, from anywhere in the app)
 
 A one-off browser build, after checking wasm/index.html against go.mod's grmob
 (it warns when an upgrade changed the page; -refresh re-renders it):
@@ -151,11 +152,12 @@ A one-off browser build, after checking wasm/index.html against go.mod's grmob
 Native targets, once their SDKs are installed:
 
   go tool grmob doctor     # what this machine can build, and what to install
-  go tool grmob android    # APK via the Android SDK + NDK
-  go tool grmob ios        # simulator build via Xcode
+  go tool grmob android    # APK via the Android SDK + NDK (-fast: one ABI)
+  go tool grmob ios        # simulator build via Xcode (-fast: this Mac's slice)
 
 go tool runs the grmob in go.mod, so an upgrade of the framework upgrades
-the command with it.
+the command with it; after one, go tool grmob upgrade brings the change into
+android/ and ios/ without overwriting your edits there.
 
 `, rel)
 	return nil
@@ -474,30 +476,7 @@ const (
 // version other than go.mod's (`@latest` against an app pinned older, say),
 // and the page has to match the runtime build.sh copies — which is go.mod's.
 func syncHostPage(root string, cfg appConfig, refresh bool) (hostPageState, error) {
-	src, err := grmobDir(root)
-	if err != nil {
-		return 0, err
-	}
-	version, err := grmobVersion(root)
-	if err != nil {
-		return 0, err
-	}
-	tmpl, err := os.ReadFile(filepath.Join(src, filepath.FromSlash(hostPageTemplate)))
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, fmt.Errorf("grmob %s has no host-page template (%s): it predates `grmob new`, so there is nothing to refresh from — upgrade grmob in go.mod first", version, hostPageTemplate)
-	}
-	if err != nil {
-		return 0, err
-	}
-	// The app's module path, for the template data new had. The host page does
-	// not use it today, but renderTemplate is strict (missingkey=error), and a
-	// later template that did would otherwise render differently here than in
-	// new — which is the one thing the "differs" comparison cannot afford.
-	module, err := output(root, "go", "list", "-m")
-	if err != nil {
-		return 0, err
-	}
-	want, err := renderTemplate(hostPageTemplate, tmpl, scaffoldData{Module: module, Name: cfg.Name, ID: cfg.ID})
+	want, version, err := renderHostPage(root, cfg)
 	if err != nil {
 		return 0, err
 	}
@@ -524,6 +503,56 @@ func syncHostPage(root string, cfg appConfig, refresh bool) (hostPageState, erro
 	}
 	fmt.Printf("Re-rendering %s from grmob %s…\n", hostPagePath, version)
 	return hostPageRefreshed, os.WriteFile(dst, want, 0o644)
+}
+
+// renderHostPage renders the host page the grmob module the app at root
+// resolves would scaffold for it, and names that grmob.
+func renderHostPage(root string, cfg appConfig) (page []byte, version string, err error) {
+	src, err := grmobDir(root)
+	if err != nil {
+		return nil, "", err
+	}
+	version, err = grmobVersion(root)
+	if err != nil {
+		return nil, "", err
+	}
+	tmpl, err := os.ReadFile(filepath.Join(src, filepath.FromSlash(hostPageTemplate)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, "", fmt.Errorf("grmob %s has no host-page template (%s): it predates `grmob new`, so there is nothing to refresh from — upgrade grmob in go.mod first", version, hostPageTemplate)
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	// The app's module path, for the template data new had. The host page does
+	// not use it today, but renderTemplate is strict (missingkey=error), and a
+	// later template that did would otherwise render differently here than in
+	// new — which is the one thing the "differs" comparison cannot afford.
+	module, err := output(root, "go", "list", "-m")
+	if err != nil {
+		return nil, "", err
+	}
+	page, err = renderTemplate(hostPageTemplate, tmpl, scaffoldData{Module: module, Name: cfg.Name, ID: cfg.ID})
+	return page, version, err
+}
+
+// hostPageStatus is syncHostPage's comparison without its writes, for doctor
+// and upgrade: hostPageCurrent, hostPageDiffers, or hostPageWritten for a page
+// that is missing (the next `grmob web` writes it).
+func hostPageStatus(root string, cfg appConfig) (state hostPageState, version string, err error) {
+	want, version, err := renderHostPage(root, cfg)
+	if err != nil {
+		return 0, "", err
+	}
+	got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(hostPagePath)))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return hostPageWritten, version, nil
+	case err != nil:
+		return 0, version, err
+	case bytes.Equal(got, want):
+		return hostPageCurrent, version, nil
+	}
+	return hostPageDiffers, version, nil
 }
 
 // outputPath maps a template's name to the file it produces:

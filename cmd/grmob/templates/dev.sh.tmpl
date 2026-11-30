@@ -8,7 +8,8 @@
 # module has a fresh Go heap), so the counter restarts at 0.
 #
 # It is `go run` of the grmob module in go.mod, so the server and the page it
-# talks to are always the same version.
+# talks to are always the same version. `go tool grmob dev` does the same from
+# anywhere in the app, and checks wasm/index.html against go.mod's grmob first.
 set -eu
 cd "$(dirname "$0")"
 exec go run github.com/rohanthewiz/grmob/serve -dev "$@"

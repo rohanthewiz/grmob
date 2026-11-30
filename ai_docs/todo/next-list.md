@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-158
+**Next ID:** N-159
 
 ## Open
 
@@ -149,26 +149,6 @@ with each item's `raised` traced back through all session docs.
       40 fields: 41 reads make 40 rule calls, a SetValue is seen, and a
       plain variable read by a rule still reaches `Valid`.
     P6 (web runtime), P8b (the decision above) and P9 (iOS) remain.
-- **N-141** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value medium
-  **CLI: `go tool grmob`, a one-ABI bind, and shell upgrades that keep the
-  app's edits (plan C3-C5).** Register `cmd/grmob` as a `go.mod` tool in the
-  scaffold; add `version`, `dev` and the missing doctor checks. A `-fast`
-  flag that binds arm64 only and skips an unchanged bind. Sync the
-  framework-owned runtime sources on every build, copy app-owned files once,
-  keep a pristine copy for `grmob upgrade --diff`, stamp a content hash, and
-  delete files the new shell dropped.
-  - C3's core landed 2026-11-14. `grmob new` runs `go mod edit
-    -tool=…/cmd/grmob`, so an app runs `go tool grmob android` at go.mod's
-    version. The Done message, the app README template, README,
-    getting-started and SKILL.md now say `go tool grmob`, with the
-    `go get -tool` line for an app made before. `grmob version` names the
-    release, a replace directory, or a checkout's VCS revision. The scaffold
-    test runs `go tool grmob version` in the new app. Remaining:
-    - C3: `grmob dev`, and doctor checks (`platforms/android-35`, the
-      compileSdk since N-047; licences,
-      a connected device, shell and host-page drift, `go.work`);
-    - C4: `-fast` and skipping an unchanged bind;
-    - C5: the runtime-source sync, pristine copy and content hash.
 - **N-142** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value low (user's decision)
   **Release builds, a web `dist`, dev conveniences and the larger bets (plan
   C6-C10, P4).** Signed AAB and iOS archive, with `targetSdk` raised from 34;
@@ -848,6 +828,14 @@ defect, which then becomes its own Open item.
   run after the push: `OK: Android lint found no errors` in "Run
   android/verify against the built AAR" with no SKIP in that step, and the
   drill's `OK: all three of android/verify's gradle-cache skips`.
+- **N-158** · raised `2026-1130-1349-n141-go-tool-grmob-dev-doctor-fast-bind-shell-upgrade` · value low
+  **`grmob ios -fast -run`, seen on a simulator.** `-fast` binds only
+  `iossimulator/<this Mac's arch>` and passes `ARCHS=` to xcodebuild. The
+  build linked on an M3 (18 s with a bind, 2 s skipped), but nothing was
+  launched. Check: in an app made by `grmob new`, boot a simulator,
+  `go tool grmob ios -fast -run`, and see the counter draw and respond. Then
+  run `go tool grmob ios -run` without `-fast` and check it rebinds (the
+  target changed) and still runs.
 
 ## Roadmap
 
@@ -1010,6 +998,32 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-141** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value medium
+  · closed 2026-11-30, `2026-1130-1349-n141-go-tool-grmob-dev-doctor-fast-bind-shell-upgrade` — plan C3-C5 landed in `cmd/grmob`. **C3**: `grmob dev`
+  runs the dev server from anywhere in the app, after the dev-server and
+  host-page checks, so dev.sh is optional (build.sh, the app's own recipe,
+  still runs under `sh`). Doctor adds the compileSdk platform (read from the
+  app's shell, else go.mod's grmob, else 35: a note when the licences let
+  Gradle download it, a blocker when they do not), the licences, a connected
+  device and a booted simulator, and inside an app the `go tool grmob` line,
+  `go.work`, host-page and shell drift. **C4**: `-fast` binds one ABI (the
+  `-install` device's, else arm64), or this Mac's simulator slice with
+  `ARCHS` set. A bind is skipped when its inputs match the `.inputs` file
+  beside the output: args, Go and x/mobile versions, NDK or Xcode, module
+  versions, and file hashes of local packages. `-rebind` forces one. The
+  gomobile `go get -tool`/`go build` steps are skipped when current, and
+  `-install` settles the device first and takes `-s`. Measured on an M3, a
+  scaffolded app, warm: Android 9 s → 5 s (4 s `-fast`, <1 s skipped), iOS
+  39 s → 32 s (18 s `-fast`, 2 s skipped). **C5**: `com/grmob/runtime/` and
+  `GrMob/Runtime/` are mirrored on every build, so a renamed runtime file no
+  longer lingers. The record is the version plus a content hash of the
+  app-owned files, and `.grmob-base/` keeps the pristine copy. `grmob upgrade
+  [-diff]` applies the three-way rule, using `git merge-file` where both
+  sides changed, and rebuilds a missing base from the recorded release.
+  `-refresh` deletes what grmob dropped. Checked end to end: install on the
+  emulator, a renamed runtime file synced, a clean merge and a marked
+  conflict, base rebuilt from v0.8.1. The iOS `-fast` build linked; seeing
+  it launch is N-158.
 - **N-143** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value low (user's decision)
   · closed 2026-11-30, `2026-1130-1313-n143-d2-session-docs-out-of-the-module-zip` — D2, the user's decision: the session
   record leaves the module zip and everything else in `ai_docs/` stays.

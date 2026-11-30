@@ -69,8 +69,8 @@ func TestInstallShellLandsPatchedAndRecorded(t *testing.T) {
 	if got := read(t, filepath.Join(dst, "app/build.gradle")); !strings.Contains(got, "com.example.notes") {
 		t.Errorf("identity not patched: %q", got)
 	}
-	if got := read(t, filepath.Join(dst, shellRecord)); got != "v1.0.0\n" {
-		t.Errorf("record = %q", got)
+	if got := parseStamp([]byte(read(t, filepath.Join(dst, shellRecord)))); got.version != "v1.0.0" || !strings.HasPrefix(got.hash, "sha256:") {
+		t.Errorf("record = %+v", got)
 	}
 	if info, err := os.Stat(filepath.Join(dst, "gradlew")); err != nil || info.Mode()&0o100 == 0 {
 		t.Errorf("gradlew is not executable: %v %v", info, err)
@@ -119,8 +119,8 @@ func TestInstallShellRefreshKeepsTheAppsFilesAndFailsCleanly(t *testing.T) {
 	if err := installShell(src, dst, "v1.1.0", testShell, failing); err == nil {
 		t.Fatal("a failing refresh reported success")
 	}
-	if got := read(t, filepath.Join(dst, shellRecord)); got != "v1.0.0\n" {
-		t.Errorf("a failed refresh moved the record to %q", got)
+	if got := parseStamp([]byte(read(t, filepath.Join(dst, shellRecord)))); got.version != "v1.0.0" {
+		t.Errorf("a failed refresh moved the record to %+v", got)
 	}
 	if got := read(t, filepath.Join(dst, "app/build.gradle")); !strings.Contains(got, "com.example.notes") {
 		t.Errorf("a failed refresh unpatched the shell: %q", got)
@@ -129,8 +129,8 @@ func TestInstallShellRefreshKeepsTheAppsFilesAndFailsCleanly(t *testing.T) {
 	if err := installShell(src, dst, "v1.1.0", testShell, identity); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(t, filepath.Join(dst, shellRecord)); got != "v1.1.0\n" {
-		t.Errorf("record after refresh = %q", got)
+	if got := parseStamp([]byte(read(t, filepath.Join(dst, shellRecord)))); got.version != "v1.1.0" {
+		t.Errorf("record after refresh = %+v", got)
 	}
 	if !fileExists(signing) {
 		t.Error("the refresh dropped the app's own file")

@@ -112,9 +112,10 @@ for every target. When you want it on a phone:
 
 ```bash
 go tool grmob doctor    # what this machine can build, and what to install
-go tool grmob android   # APK: Android SDK + NDK, JDK 17+ (-install puts it on a device)
+go tool grmob android   # APK: Android SDK + NDK, JDK 17+ (-install puts it on a device, -fast binds one ABI)
 go tool grmob ios       # simulator build: Xcode + xcodegen (-run launches it, -open opens Xcode)
 go tool grmob web       # browser build; warns when wasm/index.html is not go.mod's grmob page (-refresh re-renders it)
+go tool grmob upgrade   # bring android/ and ios/ up to go.mod's grmob, keeping your edits (-diff previews)
 ```
 
 An app whose `go.mod` has no `tool github.com/rohanthewiz/grmob/cmd/grmob` line
@@ -127,9 +128,10 @@ the dev server — comes from the GrMob version in the app's `go.mod`, at build
 time. Upgrading GrMob upgrades all of it, and there is no copied runtime to go
 stale or hand-patch. The one exception is the native shells: the first native
 build copies them into `android/` and `ios/`, because an app edits them (its
-icon, its permissions), and later builds warn when `go.mod` has moved past the
-version they came from. [Getting Started](docs/getting-started.md#start-your-own-app)
-has the rest.
+icon, its permissions). Their renderer sources still follow `go.mod` on every
+build; for the rest, a build notes when GrMob has changed it and
+`go tool grmob upgrade` merges the changes into your edited copy.
+[Getting Started](docs/getting-started.md#start-your-own-app) has the rest.
 
 To add GrMob to a module you already have instead:
 

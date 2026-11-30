@@ -1,10 +1,13 @@
 // Command grmob starts and builds GrMob apps that live in their own module.
 //
 //	grmob new <dir>          scaffold an app: Go app package, browser host, build script
-//	grmob doctor             which targets this machine can build, and what is missing
+//	grmob dev [serve flags]  the browser edit loop: grmob's dev server, from the app's module
+//	grmob doctor             which targets this machine can build, what is missing, and
+//	                         (inside an app) which of grmob's copies have fallen behind
 //	grmob android [-install] bind the app into the Android shell and assemble an APK
 //	grmob ios [-open] [-run] bind the app into the iOS shell and build it for the simulator
 //	grmob web [-refresh]     check the host page against go.mod's grmob, then build for the browser
+//	grmob upgrade [-diff]    bring the native shells up to go.mod's grmob, keeping the app's edits
 //	grmob version            the grmob version this command was built from
 //
 // Start an app with the latest release:
@@ -37,14 +40,19 @@
 //	                                       wasm/grmob-runtime.js ┐
 //	build.sh           ─── copies ◀──────── wasm/camera.js        ┘ each build, if changed
 //	dev server         ─── go run ───────▶ serve -dev
-//	android/, ios/     ◀── vendored once ── android/, ios/  (re-vendor with -refresh)
+//	android/…/runtime  ◀── synced ───────── android/…/runtime ┐ each native build
+//	ios/GrMob/Runtime  ◀── synced ───────── ios/GrMob/Runtime  ┘ (shell.go)
+//	android/, ios/     ◀── vendored once ── android/, ios/  (`grmob upgrade` merges later changes)
 //	wasm/index.html    ◀── rendered once ── cmd/grmob/templates  (re-render with web -refresh)
 //
-// The things copied into the app and kept there are the native shells and the
-// host page, because an app is expected to edit them (icons, permissions, its
-// own name, its page frame). A record of the version the shells came from lets
-// a native build warn when go.mod has moved past it; `grmob web` compares the
-// host page with a fresh render instead (see cmdWeb for why no record).
+// The things copied into the app and kept there are the native shells (all
+// but their renderer sources) and the host page, because an app is expected
+// to edit them (icons, permissions, its own name, its page frame). The
+// shells keep a record of what was copied and a pristine copy of it, so a
+// native build notes when go.mod's grmob has moved on and `grmob upgrade` can
+// bring the changes in without overwriting the app's edits; `grmob web`
+// compares the host page with a fresh render instead (see cmdWeb for why no
+// record).
 package main
 
 import (
@@ -83,6 +91,10 @@ func main() {
 		err = cmdIOS(args)
 	case "web":
 		err = cmdWeb(args)
+	case "dev":
+		err = cmdDev(args)
+	case "upgrade":
+		err = cmdUpgrade(args)
 	case "version", "-version", "--version":
 		fmt.Println(versionString())
 	case "help", "-h", "-help", "--help":
@@ -102,11 +114,17 @@ func usage() {
 	fmt.Fprint(os.Stderr, `usage: grmob <command> [flags]
 
   new <dir>     scaffold a GrMob app targeting the browser (WASM)
-  doctor        report which targets this machine can build
-  android       build the app for Android (needs Android SDK + NDK, JDK 17+)
-  ios           build the app for iOS (needs Xcode + xcodegen, macOS only)
+  dev           the browser edit loop: dev server with hot reload (dev.sh's job)
+  doctor        report which targets this machine can build, and inside an
+                app, whether its copies of grmob's files have fallen behind
+  android       build the app for Android (needs Android SDK + NDK, JDK 17+);
+                -fast binds one ABI, -install -s <serial> picks the device
+  ios           build the app for iOS (needs Xcode + xcodegen, macOS only);
+                -fast binds this Mac's simulator slice only
   web           build the app for the browser; warns when wasm/index.html
                 differs from go.mod's grmob page (-refresh re-renders it)
+  upgrade       bring android/ and ios/ up to go.mod's grmob, keeping your
+                edits (-diff shows the changes and writes nothing)
   version       print the grmob version this command was built from
 
 Run "grmob <command> -h" for a command's flags.
@@ -132,8 +150,17 @@ func run(dir string, env []string, name string, args ...string) error {
 // output executes a command and returns its trimmed stdout. On failure the
 // error carries stderr, which is where go and xcodebuild put the explanation.
 func output(dir string, name string, args ...string) (string, error) {
+	return outputEnv(dir, nil, name, args...)
+}
+
+// outputEnv is output with env entries appended to the current environment,
+// as run takes them: the bind key lists packages with gomobile's GOOS.
+func outputEnv(dir string, env []string, name string, args ...string) (string, error) {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
+	if env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		var ee *exec.ExitError
