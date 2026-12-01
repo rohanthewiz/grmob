@@ -3,6 +3,7 @@ package htmlout
 import (
 	"encoding/xml"
 	"io"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -252,5 +253,66 @@ func TestCanvasTextExportInAMirroredCanvas(t *testing.T) {
 	}
 	if !strings.Contains(got, "scale:calc(var(--grmob-inline, 1) * var(--grmob-canvas-ix, 1)) var(--grmob-canvas-iy, 1)") {
 		t.Errorf("a mirrored canvas's text does not reflect back: %s", got)
+	}
+}
+
+// A gap is a translate of G·ix user units, signed by the anchor: +G for
+// start, −G for end, none for middle (which ignores it) or for no gap.
+func TestCanvasTextGapIsASignedTranslate(t *testing.T) {
+	style := func(align string, gap any) string {
+		props := map[string]any{"text": "a", "at": []float64{10, 5}, "size": 12.0}
+		if align != "" {
+			props["align"] = align
+		}
+		if gap != nil {
+			props["gap"] = gap
+		}
+		_, text := CanvasTextAttrs(props, "", false)
+		return text[len(text)-1]
+	}
+	for _, tc := range []struct {
+		align string
+		gap   any
+		want  string
+	}{
+		{"", 4.0, "; translate:calc(4 * var(--grmob-canvas-ix, 1) * 1px) 0"},
+		{"end", 4.0, "; translate:calc(-4 * var(--grmob-canvas-ix, 1) * 1px) 0"},
+		{"middle", 4.0, ""},
+		{"", nil, ""},
+	} {
+		got := style(tc.align, tc.gap)
+		if tc.want == "" {
+			if strings.Contains(got, "translate") {
+				t.Errorf("align %q gap %v: unexpected translate in %s", tc.align, tc.gap, got)
+			}
+			continue
+		}
+		if !strings.HasSuffix(got, tc.want) {
+			t.Errorf("align %q gap %v: style %s, want it to end %s", tc.align, tc.gap, got, tc.want)
+		}
+	}
+}
+
+// The fallback props put the second place in for the first and drop the
+// fallback keys, keeping everything else; a text without one has none.
+func TestCanvasTextFallbackProps(t *testing.T) {
+	props := map[string]any{"text": "1200", "at": []float64{80, 10}, "size": 12.0, "fill": "#111",
+		"gap": 4.0, "clip": []float64{0, 0, 0}, "fallbackAt": 80.0, "fallbackAlign": "end",
+		"fallbackFill": "#fff", "fallbackSpan": []float64{0, 80}}
+	got, ok := CanvasTextFallbackProps(props)
+	want := map[string]any{"text": "1200", "at": []float64{80, 10}, "size": 12.0, "fill": "#fff",
+		"gap": 4.0, "clip": []float64{0, 0, 0}, "align": "end"}
+	if !ok || !reflect.DeepEqual(got, want) {
+		t.Errorf("fallback props =\n %#v\nwant\n %#v", got, want)
+	}
+	// A start fallback under a middle text drops the align; no fill of its
+	// own keeps the text's.
+	got, _ = CanvasTextFallbackProps(map[string]any{"text": "a", "at": []float64{1, 2}, "size": 12.0,
+		"fill": "#111", "align": "middle", "fallbackAt": 9.0})
+	if _, has := got["align"]; has || got["fill"] != "#111" || !reflect.DeepEqual(got["at"], []float64{9, 2}) {
+		t.Errorf("start fallback = %#v", got)
+	}
+	if _, ok := CanvasTextFallbackProps(map[string]any{"text": "a"}); ok {
+		t.Error("a text without a fallback reported one")
 	}
 }

@@ -2986,13 +2986,15 @@ private struct GrMobCanvas: View {
         // character count at 0.6 em a character (wider than the average
         // glyph of the system font) plus one em, and capped: a label that
         // overruns its drawing by more than the cap is cut here where the
-        // other targets would draw it.
+        // other targets would draw it. A text's gap (core.CanvasText.Gap)
+        // adds to its reach, outside the cap, since it is known exactly.
         let outset = CGFloat(shapes.reduce(0.0) { acc, shape in
             let props = shape.props
             if shape.type == "CanvasText" {
                 let size = (props["size"] as? NSNumber)?.doubleValue ?? 12
                 let chars = Double((props["text"] as? String)?.count ?? 0)
-                return max(acc, min(160, size * (0.6 * chars + 1)))
+                let gap = max(0, (props["gap"] as? NSNumber)?.doubleValue ?? 0)
+                return max(acc, min(160, size * (0.6 * chars + 1)) + (gap.isFinite ? gap : 0))
             }
             guard props["stroke"] != nil || props["strokeGradient"] != nil else { return acc }
             let w = (props["strokeWidth"] as? NSNumber)?.doubleValue ?? 1
@@ -3023,7 +3025,8 @@ private struct GrMobCanvas: View {
                     ctx.clip(to: grMobCanvasPath(clip, vp))
                 }
                 if shape.type == "CanvasText" {
-                    grMobDrawCanvasText(in: ctx, props: props, viewport: vp, mirrored: mirror)
+                    grMobDrawCanvasText(in: ctx, props: props, viewport: vp, mirrored: mirror,
+                                        boxWidth: Double(size.width))
                     continue
                 }
                 guard let ops = props["d"] as? [Any] else { continue }
@@ -3145,20 +3148,26 @@ func grMobCanvasPath(_ ops: [Any], _ vp: GrMobCanvasViewport) -> Path {
 ///   valign  top 0 · middle ½ · bottom 1 of its line box
 ///
 /// No fill paints nothing, as for a path.
+///
+/// Where along x is grMobCanvasTextPlace's answer (GrMobCanvasGeometry.swift):
+/// the anchor less the aligned share of the width, pushed by
+/// core.CanvasText.Gap, or the fallback's place when the text would not fit
+/// inside the box at its own (core.CanvasText.Fallback). So the text is
+/// resolved and measured first, and drawn at that left edge with a leading
+/// anchor; the vertical anchor is unchanged. The closure runs on every
+/// redraw, which a new size is, so the place follows the box.
+///
+/// The fallback's colour is a second resolve of the same Text: a
+/// ResolvedText's shading is fixed when it is resolved, and the width,
+/// which is all the decision reads, does not depend on the colour.
 func grMobDrawCanvasText(in ctx: GraphicsContext, props: [String: Any],
-                         viewport vp: GrMobCanvasViewport, mirrored: Bool) {
-    guard let color = GrMobStyle.parseColor(props["fill"] as? String),
-          let content = props["text"] as? String else { return }
+                         viewport vp: GrMobCanvasViewport, mirrored: Bool, boxWidth: Double) {
+    guard let content = props["text"] as? String else { return }
+    let fill = GrMobStyle.parseColor(props["fill"] as? String)
     let at = ((props["at"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
-    let x = at.count == 2 ? at[0] : 0, y = at.count == 2 ? at[1] : 0
+    let y = at.count == 2 ? at[1] : 0
     let raw = (props["size"] as? NSNumber)?.doubleValue ?? 12
     let size = raw > 0 ? raw : 12
-    var share: CGFloat = switch props["align"] as? String {
-    case "middle": 0.5
-    case "end": 1
-    default: 0
-    }
-    if mirrored { share = 1 - share }
     let drop: CGFloat = switch props["valign"] as? String {
     case "top": 0
     case "bottom": 1
@@ -3166,9 +3175,15 @@ func grMobDrawCanvasText(in ctx: GraphicsContext, props: [String: Any],
     }
     let text = Text(content)
         .font(.system(size: size, weight: props["bold"] as? Bool == true ? .bold : .regular))
-        .foregroundColor(color)
-    ctx.draw(text, at: CGPoint(x: x * vp.scaleX + vp.offsetX, y: y * vp.scaleY + vp.offsetY),
-             anchor: UnitPoint(x: share, y: drop))
+    let measured = ctx.resolve(text).measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity))
+    let place = grMobCanvasTextPlace(props, width: Double(measured.width), boxWidth: boxWidth,
+                                     viewport: vp, mirrored: mirrored)
+    // The fallback's own colour, else the text's; neither paints nothing.
+    let color = place.fallback ? GrMobStyle.parseColor(props["fallbackFill"] as? String) ?? fill : fill
+    guard let color else { return }
+    ctx.draw(ctx.resolve(text.foregroundColor(color)),
+             at: CGPoint(x: place.left, y: y * vp.scaleY + vp.offsetY),
+             anchor: UnitPoint(x: 0, y: drop))
 }
 
 /// A core.Gradient fill, decoded from a shape's gradient keys: the geometry in

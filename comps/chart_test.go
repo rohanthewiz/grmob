@@ -956,106 +956,115 @@ func TestVerticalValuesSitAtTheTips(t *testing.T) {
 	}
 }
 
-// barValueRoom grows with the label: a short label needs less of the plot
-// past its tip than a long one, within the floor and the cap.
-func TestBarValueRoomFollowsTheLabel(t *testing.T) {
-	two, five, ten := barValueRoom("85"), barValueRoom("$1.5k"), barValueRoom("$1,234,567")
-	if !(two < five && five < ten) {
-		t.Errorf("room should grow with length: %v, %v, %v", two, five, ten)
-	}
-	if two != barValueRoomMin {
-		t.Errorf("a two-rune label's room = %v, want the floor %v", two, barValueRoomMin)
-	}
-	if got := barValueRoom(strings.Repeat("9", 60)); got != barValueRoomMax {
-		t.Errorf("a very long label's room = %v, want the cap %v", got, barValueRoomMax)
-	}
-	// Runes, not bytes: "€" is three bytes and one glyph.
-	if barValueRoom("€1.5k") != five {
-		t.Errorf("room counts bytes: %v vs %v", barValueRoom("€1.5k"), five)
-	}
-
-	// 85 of 100 leaves 15% past its tip: enough for "85" (outside), not
-	// for "$1,234,567"-long text (inside).
+// Horizontal values are canvas text in the plot's own canvas, one per bar:
+// past the tip in the text ink, with a fallback inside the bar, against its
+// end, in the ink that reads on the bar, spanned from zero to the tip so it
+// is not used when the label is longer than the bar. The host picks between
+// the two (core.CanvasTextPlacement). There is no layer over the plot any
+// more.
+func TestHorizontalValuesAreCanvasTextWithAFallback(t *testing.T) {
 	th := core.DefaultTheme
-	s := niceScale(0, 100, chartMaxXLabels, true)
-	for _, tc := range []struct {
-		format func(float64) string
-		align  core.Alignment
-	}{
-		{formatValue, core.AlignStart},
-		{func(float64) string { return "$1,234,567" }, core.AlignEnd},
-	} {
-		c := BarChart{Horizontal: true, Series: []ChartSeries{{Values: []float64{85}}}}
-		col := renderView(t, c.bandValueLayer(th, 1, 0.7, s, 28, []string{"#4A3AA7"}, tc.format))
-		label := findFirst(col, func(n *core.Node) bool { return n.Type == "Text" })
-		if label == nil || label.Style.Align != tc.align {
-			t.Errorf("label %q: align = %v, want %v", tc.format(85), label.Style.Align, tc.align)
+	c := BarChart{Horizontal: true, ShowValues: true, Labels: []string{"Rent", "Food"},
+		Series: []ChartSeries{{Values: []float64{1900, 400}, Color: "#4A3AA7"}}}
+	n := renderView(t, c)
+	if findFirst(n, func(x *core.Node) bool { return x.Type == "ZStack" }) != nil {
+		t.Error("a horizontal chart's values are in its canvas, not a ZStack over it")
+	}
+	canvas := findFirst(n, func(x *core.Node) bool { return x.Type == "Canvas" })
+	if canvas == nil {
+		t.Fatal("no canvas")
+	}
+	var texts []*core.Node
+	for _, ch := range canvas.Children {
+		if ch.Type == "CanvasText" {
+			texts = append(texts, ch)
+		}
+	}
+	if len(texts) != 2 {
+		t.Fatalf("%d value texts, want 2", len(texts))
+	}
+	s := niceScale(0, 1900, chartMaxXLabels, true)
+	bars := c.barRects(2, 0.7, s)[0]
+	ink := contrastInk("#4A3AA7", th.Colors.TextPrimary, th.Colors.Background)
+	for i, v := range []float64{1900, 400} {
+		p := texts[i].Props
+		tip := chartView - s.y(v)
+		zero := chartView - s.y(0)
+		mid := (bars[i].a0 + bars[i].a1) / 2
+		at, _ := p["at"].([]float64)
+		if len(at) != 2 || math.Abs(at[0]-tip) > 0.01 || math.Abs(at[1]-mid) > 0.01 {
+			t.Errorf("%v: at %v, want the tip %v on the bar's centre %v", v, at, tip, mid)
+		}
+		if p["text"] != formatValue(v) || p["fill"] != th.Colors.TextSecondary || p["size"] != chartLabelSize {
+			t.Errorf("%v: text %v in %v at %v, want %q in the secondary ink at the label size",
+				v, p["text"], p["fill"], p["size"], formatValue(v))
+		}
+		if _, has := p["align"]; has || p["gap"] != barValueGap {
+			t.Errorf("%v: align %v gap %v, want start past the tip by %v", v, p["align"], p["gap"], barValueGap)
+		}
+		if math.Abs(p["fallbackAt"].(float64)-tip) > 0.01 || p["fallbackAlign"] != "end" || p["fallbackFill"] != ink {
+			t.Errorf("%v: fallback at %v %v in %v, want end at the tip in %s",
+				v, p["fallbackAt"], p["fallbackAlign"], p["fallbackFill"], ink)
+		}
+		span, _ := p["fallbackSpan"].([]float64)
+		if len(span) != 2 || math.Abs(span[0]-zero) > 0.01 || math.Abs(span[1]-tip) > 0.01 {
+			t.Errorf("%v: fallback span %v, want zero..tip [%v %v]", v, span, zero, tip)
+		}
+		if _, clipped := p["clip"]; !clipped {
+			t.Errorf("%v: not clipped to the plot, so a label that fits nowhere would run over the names", v)
 		}
 	}
 }
 
-// Horizontal values: a short bar's label follows its tip in the text ink, a
-// bar leaving under barValueRoom of the plot carries it inside in the ink
-// that contrasts with the bar, and every band's weights span the plot.
-func TestHorizontalValuesFollowOrEnterTheBar(t *testing.T) {
-	th := core.DefaultTheme
-	c := BarChart{Horizontal: true, Series: []ChartSeries{{Values: []float64{1900, 400}}}}
-	s := niceScale(0, 1900, chartMaxXLabels, true)
-	col := renderView(t, c.bandValueLayer(th, 2, 0.7, s, 56, []string{"#4A3AA7"}, formatValue))
-	var long, short *core.Node
-	for _, band := range col.Children {
-		sum := 0.0
-		for _, seg := range band.Children {
-			sum += seg.Style.FlexGrow
-			text := findFirst(seg, func(n *core.Node) bool { return n.Type == "Text" })
-			if text == nil {
-				continue
+// A negative bar's value goes before its tip (end-aligned) and falls back
+// inside, start-aligned, spanned from the tip to zero. A stack writes one
+// total at its outermost tip, and a missing value writes nothing.
+func TestHorizontalValuesNegativeStackedAndMissing(t *testing.T) {
+	texts := func(c BarChart) []map[string]any {
+		var out []map[string]any
+		walk(renderView(t, c), func(x *core.Node) {
+			if x.Type == "CanvasText" {
+				out = append(out, x.Props)
 			}
-			switch text.Props["content"] {
-			case "1900":
-				long = seg
-			case "400":
-				short = seg
-			}
-		}
-		if len(band.Children) > 0 && math.Abs(sum-1) > 1e-9 {
-			t.Errorf("a band's weights sum to %v, want the whole plot", sum)
-		}
+		})
+		return out
 	}
-	if long == nil || short == nil {
-		t.Fatal("both values should be drawn")
+	neg := texts(BarChart{Horizontal: true, ShowValues: true,
+		Series: []ChartSeries{{Values: []float64{-50, 100}}}})
+	if len(neg) != 2 {
+		t.Fatalf("%d texts, want 2", len(neg))
 	}
-	// The label and its gap: a Row of [label][gap] inside the bar (the gap
-	// against the tip, on the trailing side) and [gap][label] past it. A
-	// Row, not a PaddingLeft/Right, because Rows mirror under RTL on every
-	// target and padding does not (see bandValueLayer).
-	gapSide := func(seg *core.Node) string {
-		row := seg.Children[0]
-		if row.Type != "Row" || len(row.Children) != 2 {
-			return "none"
-		}
-		if row.Children[0].Type == "Box" {
-			return "lead"
-		}
-		return "trail"
+	if neg[0]["align"] != "end" {
+		t.Errorf("-50: align %v, want end (before the tip)", neg[0]["align"])
 	}
-	if g := gapSide(long); g != "trail" {
-		t.Errorf("1900's gap is %s, want trail (against the tip inside the bar)", g)
+	if _, has := neg[0]["fallbackAlign"]; has {
+		t.Errorf("-50: fallback align %v, want start (inside, from the tip)", neg[0]["fallbackAlign"])
 	}
-	if g := gapSide(short); g != "lead" {
-		t.Errorf("400's gap is %s, want lead (between the tip and the label)", g)
+	// The tip and zero, in either order (core.CanvasTextFallback's From and
+	// To are unordered): -50 of a -50..100 axis is the plot's left edge, and
+	// zero a third of the way across.
+	s := niceScale(-50, 100, chartMaxXLabels, true)
+	if span := neg[0]["fallbackSpan"].([]float64); math.Abs(min(span[0], span[1])-(chartView-s.y(-50))) > 0.01 ||
+		math.Abs(max(span[0], span[1])-(chartView-s.y(0))) > 0.01 {
+		t.Errorf("-50: span %v, want the tip %v and zero %v", span, chartView-s.y(-50), chartView-s.y(0))
 	}
-	textIn := func(seg *core.Node) *core.Node {
-		return findFirst(seg, func(n *core.Node) bool { return n.Type == "Text" })
+	if _, has := neg[1]["align"]; has {
+		t.Errorf("100: align %v, want start", neg[1]["align"])
 	}
-	if want := contrastInk("#4A3AA7", th.Colors.TextPrimary, th.Colors.Background); textIn(long).Style.TextColor != want ||
-		textIn(long).Style.Align != core.AlignEnd {
-		t.Errorf("1900 of %v should sit inside, end-aligned in %s: %+v", s.hi, want, textIn(long).Style)
+
+	stacked := texts(BarChart{Horizontal: true, ShowValues: true, Stacked: true,
+		Series: []ChartSeries{{Values: []float64{30, 10}}, {Values: []float64{20, 5}}}})
+	if len(stacked) != 2 || stacked[0]["text"] != formatValue(50) || stacked[1]["text"] != formatValue(15) {
+		t.Errorf("stacked totals = %v, want 50 and 15", stacked)
 	}
-	if textIn(short).Style.TextColor != th.Colors.TextSecondary || textIn(short).Style.Align != core.AlignStart {
-		t.Errorf("400 should follow its tip in the secondary ink: %+v", textIn(short).Style)
+
+	missing := texts(BarChart{Horizontal: true, ShowValues: true,
+		Series: []ChartSeries{{Values: []float64{math.NaN(), 7}}}})
+	if len(missing) != 1 || missing[0]["text"] != "7" {
+		t.Errorf("a missing value should write nothing: %v", missing)
 	}
-	if want := 1 - 400/s.hi; math.Abs(short.Style.FlexGrow-want) > 1e-9 {
-		t.Errorf("400's label box = %v of the plot, want the %v past its tip", short.Style.FlexGrow, want)
+
+	if len(texts(BarChart{Horizontal: true, Series: []ChartSeries{{Values: []float64{1}}}})) != 0 {
+		t.Error("values without ShowValues")
 	}
 }

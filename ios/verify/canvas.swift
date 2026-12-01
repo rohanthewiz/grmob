@@ -69,3 +69,42 @@ func checkCanvas(_ cases: [CanvasCase]) -> [String] {
     }
     return problems
 }
+
+/// One core.CanvasText placement from internal/canvasfixture: a canvas, the
+/// text's wire props (a JSON document, read the way the runtime reads props),
+/// its measured width, and Go's answer.
+struct CanvasTextCase: Decodable {
+    let name: String
+    let vw: Double
+    let vh: Double
+    let boxW: Double
+    let boxH: Double
+    let stretch: Bool
+    let mirror: Bool
+    let props: String
+    let width: Double
+    let left: Double
+    let fallback: Bool
+}
+
+/// Every difference between grMobCanvasTextPlace and core.CanvasTextPlacement,
+/// one line each, within 1e-9 for the reason checkCanvas gives.
+func checkCanvasText(_ cases: [CanvasTextCase]) -> [String] {
+    if cases.count < 8 { return ["only \(cases.count) canvas text cases were generated"] }
+    var problems: [String] = []
+    for c in cases {
+        guard let data = c.props.data(using: .utf8),
+              let props = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        else {
+            problems.append("\(c.name): props do not decode: \(c.props)")
+            continue
+        }
+        let base = GrMobCanvasViewport(vw: c.vw, vh: c.vh, width: c.boxW, height: c.boxH, stretch: c.stretch)
+        let vp = c.mirror ? base.mirrored(width: c.boxW) : base
+        let got = grMobCanvasTextPlace(props, width: c.width, boxWidth: c.boxW, viewport: vp, mirrored: c.mirror)
+        if got.fallback != c.fallback || abs(got.left - c.left) > 1e-9 {
+            problems.append("\(c.name): \(got), want (left: \(c.left), fallback: \(c.fallback))")
+        }
+    }
+    return problems
+}

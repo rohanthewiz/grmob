@@ -104,3 +104,74 @@ func grMobDecodeCanvasPath(_ ops: [Any], _ vp: GrMobCanvasViewport, _ emit: (GrM
         i += 1 + operands
     }
 }
+
+/// Where a core.CanvasText is drawn: its left edge in the box, and whether it
+/// took its fallback.
+struct GrMobCanvasTextPlace: Equatable {
+    let left: Double
+    let fallback: Bool
+}
+
+/// core.CanvasTextPlacement, restated: where a text measured `width` wide
+/// goes in a `boxWidth`-wide canvas drawn through vp (already mirrored when
+/// `mirrored`). It reads the text's own wire props: "at", "align", "gap" and
+/// the fallback keys. internal/canvasfixture's text table holds it to Go's
+/// answers (ios/verify's canvas.swift).
+///
+///   the text at (at, align) inside the box                    → there
+///   else at (fallbackAt, fallbackAlign) inside the box and
+///   fallbackSpan, when there is one                           → there
+///   else                                                      → at "at"
+///
+/// Under a mirror, start is the text's right-hand end, so the share of the
+/// width left of the anchor is reversed and the gap pushes the other way. The
+/// verdict is the same either way; only the left edge differs. Everything is
+/// in points, which are layout units, so the gap and the half-unit grace need
+/// no conversion.
+func grMobCanvasTextPlace(_ props: [String: Any], width: Double, boxWidth: Double,
+                          viewport vp: GrMobCanvasViewport, mirrored: Bool) -> GrMobCanvasTextPlace {
+    func num(_ v: Any?) -> Double? {
+        if let n = v as? NSNumber { return n.doubleValue }
+        return v as? Double
+    }
+    func numbers(_ v: Any?) -> [Double]? {
+        (v as? [Any])?.compactMap { num($0) }
+    }
+    let grace = 0.5 // core's canvasTextGrace
+    let rawGap = num(props["gap"]) ?? 0
+    let gap = rawGap > 0 && rawGap.isFinite ? rawGap : 0
+
+    // The text's [lo, hi] with its anchor at viewBox x.
+    func place(_ x: Double, _ align: Any?) -> (Double, Double) {
+        var share = 0.0, push = gap
+        switch align as? String {
+        case "middle": (share, push) = (0.5, 0)
+        case "end": (share, push) = (1, -gap)
+        default: break
+        }
+        if mirrored { (share, push) = (1 - share, -push) }
+        let lo = x * vp.scaleX + vp.offsetX + push - share * width
+        return (lo, lo + width)
+    }
+    func within(_ lo: Double, _ hi: Double, _ a: Double, _ b: Double) -> Bool {
+        lo >= a - grace && hi <= b + grace
+    }
+
+    let at = numbers(props["at"]).flatMap { $0.count == 2 ? $0 : nil } ?? [0, 0]
+    let (lo, hi) = place(at[0], props["align"])
+    guard let fallbackAt = num(props["fallbackAt"]), !within(lo, hi, 0, boxWidth) else {
+        return GrMobCanvasTextPlace(left: lo, fallback: false)
+    }
+    let (flo, fhi) = place(fallbackAt, props["fallbackAlign"])
+    var (a, b) = (0.0, boxWidth)
+    if let span = numbers(props["fallbackSpan"]), span.count == 2, span[0] != span[1] {
+        // Mapped, then ordered: under a mirror scaleX is negative and the
+        // span's ends swap sides.
+        let s0 = span[0] * vp.scaleX + vp.offsetX, s1 = span[1] * vp.scaleX + vp.offsetX
+        a = max(a, min(s0, s1))
+        b = min(b, max(s0, s1))
+    }
+    return within(flo, fhi, a, b)
+        ? GrMobCanvasTextPlace(left: flo, fallback: true)
+        : GrMobCanvasTextPlace(left: lo, fallback: false)
+}

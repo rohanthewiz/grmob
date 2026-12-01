@@ -4510,15 +4510,154 @@ const GrMob = (() => {
         } else {
             text.push(["direction", "ltr"]);
         }
-        text.push(["style", `transform-box:view-box; transform-origin:${x}px ${y}px; scale:${sx} var(--grmob-canvas-iy, 1)`]);
+        let style = `transform-box:view-box; transform-origin:${x}px ${y}px; scale:${sx} var(--grmob-canvas-iy, 1)`;
+        // core.CanvasText.Gap: a translate in the drawing's own frame, +G for
+        // start and -G for end, G·ix user units so it is G layout units on
+        // screen. No reflection term: see "The gap is a translate in the
+        // drawing's frame" on htmlout.CanvasTextAttrs.
+        const gap = typeof props.gap === "number" ? props.gap : 0;
+        if (gap > 0 && anchor !== "middle") {
+            style += `; translate:calc(${String(anchor === "end" ? -gap : gap)} * var(--grmob-canvas-ix, 1) * 1px) 0`;
+        }
+        text.push(["style", style]);
         return { group, text };
+    }
+
+    // htmlout's CanvasTextFallbackProps: the props with the fallback's place
+    // put in for the first (core.CanvasText.Fallback), or null for a text
+    // without one. The fallback keys are dropped, so the result is drawn as
+    // a plain text.
+    function canvasTextFallbackProps(props) {
+        if (typeof props.fallbackAt !== "number") return null;
+        // Not named `out`: totality_test.mjs reads `delete out.<name>;` as
+        // styleFromGrMob abstaining from a style property.
+        const moved = {};
+        for (const k of Object.keys(props)) {
+            if (k === "fallbackAt" || k === "fallbackAlign" || k === "fallbackFill" || k === "fallbackSpan") continue;
+            moved[k] = props[k];
+        }
+        const y = Array.isArray(props.at) && props.at.length === 2 ? props.at[1] : 0;
+        moved.at = [props.fallbackAt, y];
+        delete moved.align;
+        if (props.fallbackAlign) moved.align = props.fallbackAlign;
+        if (props.fallbackFill) moved.fill = props.fallbackFill;
+        return moved;
+    }
+
+    // core.CanvasTextPlacement, restated: where a text width units wide
+    // goes in a boxW-wide box under the x mapping (sx, ox), as its left edge
+    // and whether it took its fallback. internal/canvasfixture's text table
+    // holds this to Go's answers (canvas_test.mjs).
+    //
+    // The web never draws at `left`: SVG anchors the text itself, from the
+    // attributes. Only `fallback` is used, decided in the drawing's
+    // unreflected frame (mirrored false). That is enough because the verdict
+    // is the same under a mirror (see the Go doc), and the runtime would
+    // otherwise have to work out the document's direction to know whether the
+    // canvas is reflected at all.
+    function canvasTextPlace(props, width, boxW, sx, ox, mirrored) {
+        const GRACE = 0.5; // core's canvasTextGrace
+        const gap = typeof props.gap === "number" && props.gap > 0 && Number.isFinite(props.gap) ? props.gap : 0;
+        const place = (x, align) => {
+            let share = 0, push = gap;
+            if (align === "middle") { share = 0.5; push = 0; }
+            else if (align === "end") { share = 1; push = -gap; }
+            if (mirrored) { share = 1 - share; push = -push; }
+            const lo = x * sx + ox + push - share * width;
+            return [lo, lo + width];
+        };
+        const within = (lo, hi, a, b) => lo >= a - GRACE && hi <= b + GRACE;
+        const at = Array.isArray(props.at) && props.at.length === 2 ? props.at : [0, 0];
+        const [lo, hi] = place(Number(at[0]), props.align);
+        if (typeof props.fallbackAt !== "number" || within(lo, hi, 0, boxW)) {
+            return { left: lo, fallback: false };
+        }
+        const [flo, fhi] = place(props.fallbackAt, props.fallbackAlign);
+        let a = 0, b = boxW;
+        const span = props.fallbackSpan;
+        if (Array.isArray(span) && span.length === 2 && span[0] !== span[1]) {
+            const s0 = span[0] * sx + ox, s1 = span[1] * sx + ox;
+            a = Math.max(a, Math.min(s0, s1));
+            b = Math.min(b, Math.max(s0, s1));
+        }
+        if (within(flo, fhi, a, b)) return { left: flo, fallback: true };
+        return { left: lo, fallback: false };
+    }
+
+    // The x half of core.CanvasMapping: [sx, ox]. SVG applies the whole
+    // mapping itself; this is for canvasTextPlace, which needs the anchor's
+    // place in the box. A non-positive viewBox side reads as 100.
+    function canvasMappingX(vw, vh, w, h, stretch) {
+        vw = vw > 0 ? vw : 100;
+        vh = vh > 0 ? vh : 100;
+        if (stretch) return [w / vw, 0];
+        const k = Math.min(w / vw, h / vh);
+        return [k, (w - vw * k) / 2];
+    }
+
+    // Writes a text shape and remembers what it was written from, for
+    // placeCanvasTexts to re-decide its place on the next measurement.
+    //
+    // It is written at the place it already holds: a text that was at its
+    // fallback and still has one is rewritten there. Every canvas sync
+    // rewrites every text (syncCanvasGradients), and writing the first place
+    // each time would flip a fallen-back label out and back in on each
+    // patch. The placement pass that follows in the same sync corrects a
+    // place the new props no longer earn. See writeCanvasTextAttrs.
+    function applyCanvasTextAttrs(el, props, clipId, mirror) {
+        const prev = el[CANVAS_TEXT_ARGS];
+        const fb = prev && prev.fallback ? canvasTextFallbackProps(props) : null;
+        writeCanvasTextAttrs(el, fb || props, clipId, mirror);
+        el[CANVAS_TEXT_ARGS] = { props, clipId, mirror, fallback: !!fb };
+    }
+
+    // What a text shape's <g> was last written from: its props, its clip id,
+    // whether its canvas mirrors, and whether it is at its fallback now.
+    // Kept so a resize can re-decide the place without a patch.
+    const CANVAS_TEXT_ARGS = "__grmobCanvasTextArgs";
+
+    // core.CanvasText.Fallback on the web: measures each text with a
+    // fallback against its w × h <svg>, decides with canvasTextPlace, and
+    // rewrites the attributes of those whose place changed. Run from
+    // applyCanvasTextScale, so after every canvas sync (mount and each patch
+    // batch that reaches the canvas) and every resize.
+    //
+    // Every measurement is taken before any attribute is written. A read
+    // after a write forces the browser to lay the page out again, so
+    // interleaving them would cost a layout per label.
+    //
+    // A text with no fallback, and an environment with no SVG text
+    // measurement (a test DOM), stay at their first place, which is also what
+    // htmlout's static export shows.
+    function placeCanvasTexts(svg, w, h) {
+        const cprops = svg[CANVAS_PROPS];
+        if (!cprops) return;
+        const [sx, ox] = canvasMappingX(Number(cprops.vw), Number(cprops.vh), w, h, cprops.scale === "stretch");
+        const moves = [];
+        for (const g of svg.children) {
+            const args = g[CANVAS_TEXT_ARGS];
+            const t = g.children && g.children[0];
+            if (!args || !t || typeof t.getComputedTextLength !== "function") continue;
+            const fb = canvasTextFallbackProps(args.props);
+            if (!fb) continue;
+            // In the <text>'s own user units, which are layout units: its
+            // font is written at its layout size, and the counter-scale is a
+            // transform, applied after the advances are measured.
+            const width = t.getComputedTextLength();
+            const { fallback } = canvasTextPlace(args.props, width, w, sx, ox, false);
+            if (fallback !== args.fallback) moves.push([g, args, fallback ? fb : args.props, fallback]);
+        }
+        for (const [g, args, props, fallback] of moves) {
+            writeCanvasTextAttrs(g, props, args.clipId, args.mirror);
+            args.fallback = fallback;
+        }
     }
 
     // Writes a text shape: the <g>'s clip and the <text>'s pairs, removing
     // the managed ones it no longer carries, and the content. The <text> is
     // the group's one child, made on first use; nothing else adds children to
     // a CanvasText, which has no node children of its own.
-    function applyCanvasTextAttrs(el, props, clipId, mirror) {
+    function writeCanvasTextAttrs(el, props, clipId, mirror) {
         const { group, text } = canvasTextAttrs(props, clipId, mirror);
         if (group.length) el.setAttribute("clip-path", group[0][1]);
         else el.removeAttribute("clip-path");
@@ -4570,6 +4709,10 @@ const GrMob = (() => {
         svg.style.setProperty("--grmob-canvas-ix", String(1 / sx));
         svg.style.setProperty("--grmob-canvas-iy", String(1 / sy));
         svg.__grmobTextScaled = true;
+        // A new box can move a label to its fallback or back (a phone turned,
+        // a pane opened). The scale above does not change the decision, which
+        // is made in layout units; the box's width does.
+        placeCanvasTexts(svg, w, h);
     }
 
     // Starts or stops keeping a canvas's text at layout size, as the canvas

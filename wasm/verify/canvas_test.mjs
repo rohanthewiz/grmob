@@ -96,6 +96,97 @@ for (const c of canvases ?? []) {
     });
 }
 
+// core.CanvasText.Fallback: the runtime writes a text at its first place,
+// then, once the canvas reports a box, measures it and moves it to the place
+// Go's core.CanvasTextPlacement chooses (internal/canvasfixture's table).
+// There is no layout here, so the test stands in for the browser. It gives
+// the <svg> its box and the <text> its measured width, then delivers the
+// resize the browser would report.
+const { canvasTexts } = loadTranscript();
+
+test("the transcript carries canvas text placements", () => {
+    assert.ok(canvasTexts && canvasTexts.length > 0, "gen.go produced no canvas text cases");
+    assert.ok(canvasTexts.some((c) => c.fallback) && canvasTexts.some((c) => !c.fallback),
+        "the table reaches both places");
+});
+
+// Mounts a text case with a recording ResizeObserver and returns a function
+// that lays the canvas out at a width (the text at its measured width) and
+// reports the resize.
+function mountText(c) {
+    const rt = loadRuntime({ resizeObserver: true });
+    rt.GrMob.mount(JSON.stringify({ Type: "Column", Children: [JSON.parse(c.tree)] }));
+    rt.drainFrames();
+    const svg = nodeAt(rt.document, "root/0");
+    const group = svg.children[svg.children.length - 1];
+    const text = () => group.children[0];
+    // The test DOM's style (cssstyle.mjs) has no custom-property methods,
+    // and the counter-scale writes two that this test does not read. The
+    // style is a Proxy that stringifies what it is given, so the methods are
+    // added by wrapping it rather than assigned onto it.
+    const style = svg.style;
+    svg.style = new Proxy(style, {
+        get: (target, name) => name === "setProperty" || name === "removeProperty"
+            ? () => {} : target[name],
+        set: (target, name, value) => { target[name] = value; return true; },
+    });
+    const layOut = (boxW, width) => {
+        svg.clientWidth = boxW;
+        svg.clientHeight = c.boxH;
+        text().getComputedTextLength = () => width;
+        const observer = rt.resizeObservers.find((o) => o.targets.has(svg));
+        assert.ok(observer, "a canvas with text is observed for resizes");
+        observer.callback([{ target: svg }]);
+    };
+    return { rt, svg, group, text, layOut };
+}
+
+const textAttrs = (el) => new Map([...pairs(drawn(el))]
+    .filter(([name]) => !name.startsWith("aria-") && name !== "role"));
+
+for (const c of canvasTexts ?? []) {
+    test(`canvas text placement matches Go: ${c.what}`, () => {
+        const { text, layOut } = mountText(c);
+        assert.deepEqual(textAttrs(text()), pairs(c.first), "before a measurement: the first place");
+        layOut(c.boxW, c.width);
+        assert.deepEqual(textAttrs(text()), pairs(c.placed),
+            `measured: the ${c.fallback ? "fallback" : "first"} place, as htmlout writes it`);
+    });
+}
+
+// The place follows the box both ways, and a patch to a fallen-back text
+// keeps it where it is rather than writing the first place back.
+test("a fallen-back label moves out on a wider box and stays put across a patch", () => {
+    const c = canvasTexts.find((x) => x.what === "no room past the tip: inside");
+    assert.ok(c, "the case is in the table");
+    const { rt, text, layOut } = mountText(c);
+    layOut(c.boxW, c.width);
+    assert.deepEqual(textAttrs(text()), pairs(c.placed), "narrow: inside");
+
+    // The same text in a box three times as wide has room past the tip.
+    layOut(c.boxW * 3, c.width);
+    assert.deepEqual(textAttrs(text()), pairs(c.first), "wide: past the tip again");
+
+    layOut(c.boxW, c.width);
+    const before = textAttrs(text());
+    // A patch that changes only the content. The sync that follows rewrites
+    // every text; this one must be written at its fallback, not flipped out.
+    // In a real page the flip would be undone in the same frame, but the
+    // attributes would churn on every patch.
+    const tree = JSON.parse(c.tree);
+    const props = { ...tree.Children[0].Props, text: "5,678" };
+    const writes = [];
+    const t = text();
+    const setAttribute = t.setAttribute.bind(t);
+    t.setAttribute = (name, value) => { writes.push([name, value]); setAttribute(name, value); };
+    rt.GrMob.patch(JSON.stringify([{ Type: "update-props", TargetID: "root/0/0", Changes: props }]));
+    rt.drainFrames();
+    assert.equal(text().textContent, "5,678");
+    assert.deepEqual(textAttrs(text()), before, "still inside, in the fallback's ink");
+    assert.ok(!writes.some(([name, value]) => name === "text-anchor" && value === "start"),
+        "never written at the first place on the way");
+});
+
 // A text shape's props patch rewrites its <text> in place and drops what it
 // lost; a clip added later appears in the <defs> under the shape's slot.
 test("an update-props on a text shape rewrites it and its clip", () => {

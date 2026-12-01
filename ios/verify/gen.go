@@ -72,6 +72,12 @@ type transcript struct {
 	// against them. See internal/canvasfixture.
 	CanvasCases []canvasCase `json:"canvasCases"`
 
+	// The canvas text placement cases: a canvas, a CanvasText's wire props
+	// and its measured width, with the left edge and place
+	// core.CanvasTextPlacement gives. canvas.swift runs
+	// grMobCanvasTextPlace against them. See internal/canvasfixture.
+	CanvasTextCases []canvasTextCase `json:"canvasTextCases"`
+
 	// Bundled widgets and the VoiceOver shape each labelled container in
 	// them takes (childmode.go, N-078).
 	ChildModeCases []childModeCase `json:"childModeCases"`
@@ -119,6 +125,40 @@ func canvasCases() []canvasCase {
 	return out
 }
 
+// canvasTextCase is internal/canvasfixture's text case and its answer. The
+// props cross as a JSON document of their own, which canvas.swift reads with
+// JSONSerialization. A Decodable struct cannot hold a [String: Any], and
+// JSONSerialization is how the runtime's props reach the renderer, so the
+// Swift side sees NSNumbers where the app does.
+type canvasTextCase struct {
+	Name     string  `json:"name"`
+	VW       float64 `json:"vw"`
+	VH       float64 `json:"vh"`
+	BoxW     float64 `json:"boxW"`
+	BoxH     float64 `json:"boxH"`
+	Stretch  bool    `json:"stretch"`
+	Mirror   bool    `json:"mirror"`
+	Props    string  `json:"props"`
+	Width    float64 `json:"width"`
+	Left     float64 `json:"left"`
+	Fallback bool    `json:"fallback"`
+}
+
+func canvasTextCases() []canvasTextCase {
+	var out []canvasTextCase
+	for _, c := range canvasfixture.TextCases() {
+		w := canvasfixture.TextWantFor(c)
+		props, err := json.Marshal(canvasfixture.TextProps(c))
+		if err != nil {
+			fatal("canvas text case %q: %v", c.Name, err)
+		}
+		out = append(out, canvasTextCase{Name: c.Name, VW: c.VW, VH: c.VH, BoxW: c.BoxW, BoxH: c.BoxH,
+			Stretch: c.Stretch, Mirror: c.Mirror, Props: string(props), Width: c.Width,
+			Left: w.Left, Fallback: w.Fallback})
+	}
+	return out
+}
+
 func fatal(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
 	os.Exit(1)
@@ -149,7 +189,8 @@ func main() {
 		BandCases:   bandfixture.Cases(),
 		PinCases:    pinfixture.Cases(),
 
-		CanvasCases: canvasCases(),
+		CanvasCases:     canvasCases(),
+		CanvasTextCases: canvasTextCases(),
 
 		ChildModeCases: childModeCases(),
 	})

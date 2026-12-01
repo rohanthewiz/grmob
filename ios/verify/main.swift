@@ -31,6 +31,9 @@ struct Transcript: Decodable {
     /// The canvas geometry cases: viewBox mapping and path decoding, with Go's
     /// answers. See canvas.swift and internal/canvasfixture.
     let canvasCases: [CanvasCase]
+    /// The canvas text placements: a text's wire props and measured width,
+    /// with the place core.CanvasTextPlacement gives. See canvas.swift.
+    let canvasTextCases: [CanvasTextCase]
     /// Bundled widgets rendered by Go, with the VoiceOver shape Go lists for
     /// each labelled container in them. See childmode.swift.
     let childModeCases: [ChildModeCase]
@@ -285,6 +288,16 @@ func run() -> Int32 {
     } else {
         print("FAIL: \(canvasProblems.count) canvas geometry difference(s)")
         for p in canvasProblems { print("  " + p) }
+        return 1
+    }
+
+    // And where a canvas text goes, from the same table's text half.
+    let textProblems = checkCanvasText(transcript.canvasTextCases)
+    if textProblems.isEmpty {
+        print("OK: \(transcript.canvasTextCases.count) canvas texts are placed as Go places them")
+    } else {
+        print("FAIL: \(textProblems.count) canvas text placement difference(s)")
+        for p in textProblems { print("  " + p) }
         return 1
     }
 

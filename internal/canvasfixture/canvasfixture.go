@@ -132,3 +132,115 @@ func Decode(ops []float64, sx, sy, ox, oy float64) []Call {
 	}
 	return out
 }
+
+// TextCase is one core.CanvasText placement (see core.CanvasTextPlacement):
+// a canvas, the text, and the width the host measured it at. The hosts are
+// given the text's wire props (TextProps), not the struct, so the table
+// also holds each host's reading of the gap and fallback keys.
+type TextCase struct {
+	Name       string
+	VW, VH     float64
+	BoxW, BoxH float64
+	Stretch    bool
+	// Mirror is a CanvasMirrorsRTL canvas laid out right to left.
+	Mirror bool
+	Text   core.CanvasText
+	// Width is the text's measured width, in layout units.
+	Width float64
+}
+
+// TextWant is where a host must draw a TextCase: the text's left edge in the
+// box, and whether it took the fallback.
+type TextWant struct {
+	Left     float64
+	Fallback bool
+}
+
+// TextCases is the placement table. Each names the decision it witnesses.
+// The bar-value shape (start past a tip, end inside the bar, spanned from
+// the foot to the tip) is most of it, since that is the use the rule was
+// written for. The rest covers the arms a bar never reaches.
+func TextCases() []TextCase {
+	// A value label at a bar's tip, as comps.BarChart writes it.
+	bar := func(tip float64) core.CanvasText {
+		return core.CanvasText{X: tip, Y: 50, Content: "1,234", Gap: 4,
+			Fallback: &core.CanvasTextFallback{X: tip, Align: core.CanvasAlignEnd, Fill: "#ffffff", From: 0, To: tip}}
+	}
+	// Bars that hang left from a zero at 60: the label goes before the tip
+	// (end-aligned) and falls back inside (start-aligned).
+	negative := func(tip float64) core.CanvasText {
+		return core.CanvasText{X: tip, Y: 50, Content: "-1,234", Gap: 4, Align: core.CanvasAlignEnd,
+			Fallback: &core.CanvasTextFallback{X: tip, Fill: "#ffffff", From: 60, To: tip}}
+	}
+	// A 100 × 100 viewBox in a 300 × 120 box, stretched: sx = 3.
+	return []TextCase{
+		{"room past the tip", 100, 100, 300, 120, true, false, bar(50), 60},
+		{"no room past the tip: inside", 100, 100, 300, 120, true, false, bar(90), 60},
+		// 3·78 + 4 + 62 = 300: on the edge, so past the tip.
+		{"exactly fits past the tip", 100, 100, 300, 120, true, false, bar(78), 62},
+		// Too wide for the 26 past the tip and for the 30-long bar: the span
+		// refuses the inside place.
+		{"wider than the bar and the room past it", 100, 100, 300, 120, true, false, bar(10), 290},
+		{"room past the tip, mirrored", 100, 100, 300, 120, true, true, bar(50), 60},
+		{"no room past the tip, mirrored", 100, 100, 300, 120, true, true, bar(90), 60},
+		{"negative: room before the tip", 100, 100, 300, 120, true, false, negative(30), 60},
+		{"negative: no room before the tip, inside", 100, 100, 300, 120, true, false, negative(5), 60},
+		{"negative, mirrored: inside", 100, 100, 300, 120, true, true, negative(5), 60},
+		// No fallback: the first place, though it overruns.
+		{"no fallback overruns", 100, 100, 300, 120, true, false,
+			core.CanvasText{X: 95, Y: 50, Content: "x", Gap: 4}, 60},
+		// A middle-aligned text ignores its gap; its fallback has no span.
+		{"middle, falls back to start, no span", 100, 100, 300, 120, true, false,
+			core.CanvasText{X: 100, Y: 50, Content: "x", Gap: 4, Align: core.CanvasAlignMiddle,
+				Fallback: &core.CanvasTextFallback{X: 0}}, 60},
+		// A fit canvas: the letterbox offset moves the anchor, and the slack
+		// beside the drawing still counts as inside the box.
+		{"fit, the letterbox is room", 100, 100, 300, 120, false, false, bar(100), 60},
+		{"fit, mirrored", 100, 100, 300, 120, false, true, bar(100), 60},
+	}
+}
+
+// TextProps is a case's text as a Canvas sends it: the CanvasText node's
+// props.
+func TextProps(c TextCase) map[string]any {
+	ctx := core.NewContext()
+	ctx.BeginRenderPass()
+	t := c.Text
+	n := core.Canvas(c.VW, c.VH, []core.Shape{{Fill: "#000000", Text: &t}}).Render(ctx)
+	return n.Children[0].Props
+}
+
+// TextWantFor computes the answer for c, from the wire values the hosts see
+// (rounded as the canvas rounds them) rather than the struct's own.
+func TextWantFor(c TextCase) TextWant {
+	scale := core.CanvasFit
+	if c.Stretch {
+		scale = core.CanvasStretch
+	}
+	sx, _, ox, _ := core.CanvasMapping(c.VW, c.VH, c.BoxW, c.BoxH, scale)
+	if c.Mirror {
+		sx, ox = core.MirrorCanvasMapping(sx, ox, c.BoxW)
+	}
+	p := TextProps(c)
+	t := core.CanvasText{
+		X:     p["at"].([]float64)[0],
+		Align: core.CanvasAlign(str(p["align"])),
+	}
+	if g, ok := p["gap"].(float64); ok {
+		t.Gap = g
+	}
+	if at, ok := p["fallbackAt"].(float64); ok {
+		f := &core.CanvasTextFallback{X: at, Align: core.CanvasAlign(str(p["fallbackAlign"]))}
+		if span, ok := p["fallbackSpan"].([]float64); ok {
+			f.From, f.To = span[0], span[1]
+		}
+		t.Fallback = f
+	}
+	left, fb := core.CanvasTextPlacement(t, c.Width, c.BoxW, sx, ox, c.Mirror)
+	return TextWant{Left: left, Fallback: fb}
+}
+
+func str(v any) string {
+	s, _ := v.(string)
+	return s
+}

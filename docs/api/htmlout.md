@@ -24,6 +24,7 @@ Package htmlout exports a rendered core.Node tree as a standalone HTML document.
 - [`func CanvasStrokeGradient`](#func-canvasstrokegradient)
 - [`func CanvasStrokeGradientID`](#func-canvasstrokegradientid)
 - [`func CanvasTextAttrs`](#func-canvastextattrs)
+- [`func CanvasTextFallbackProps`](#func-canvastextfallbackprops)
 - [`func CarriesOwnRole`](#func-carriesownrole)
 - [`func ChartDataOf`](#func-chartdataof)
 - [`func ChartTableRows`](#func-charttablerows)
@@ -183,7 +184,7 @@ CanvasGradient is the paint-server element for a shape's gradient props (see cor
 
 gradientUnits="userSpaceOnUse" puts the geometry in viewBox units, which is the contract core.Gradient states; SVG's default, objectBoundingBox, would read (0, 0)–(1, 1) as the shape's own bounds.
 
-<small>[htmlout/canvas.go:347](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L347)</small>
+<small>[htmlout/canvas.go:420](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L420)</small>
 
 ### func CanvasGradientID
 
@@ -193,7 +194,7 @@ func CanvasGradientID(canvasPath string, i int) string
 
 CanvasGradientID is the document id of the gradient shape i of the canvas at canvasPath fills with: the canvas's tab-style scope plus "-fill-i", so "root/0" shape 2 is "grmob-root-0-fill-2". Scoped by node path because a path is unique in the document, which an id must be, and because it is the one name both web targets can derive without talking to each other. The runtime restates it as canvasGradientId.
 
-<small>[htmlout/canvas.go:327](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L327)</small>
+<small>[htmlout/canvas.go:400](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L400)</small>
 
 ### func CanvasMirrorScale
 
@@ -219,7 +220,7 @@ fillID and strokeID are the ids CanvasGradient's and CanvasStrokeGradient's elem
 
 clipID is the id of the shape's \<clipPath> (CanvasClipID); a shape with a clip refers to it right after its path data.
 
-<small>[htmlout/canvas.go:427](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L427)</small>
+<small>[htmlout/canvas.go:500](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L500)</small>
 
 ### func CanvasStrokeGradient
 
@@ -231,7 +232,7 @@ CanvasStrokeGradient is CanvasGradient for the shape's stroke gradient keys (str
 
 userSpaceOnUse holds for a stroke under vector-effect="non-scaling-stroke" too: Chrome maps the gradient in the viewBox's space while keeping the stroke's width unscaled (checked headless, including a radial under preserveAspectRatio="none"), which is the split core.Shape documents.
 
-<small>[htmlout/canvas.go:359](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L359)</small>
+<small>[htmlout/canvas.go:432](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L432)</small>
 
 ### func CanvasStrokeGradientID
 
@@ -241,7 +242,7 @@ func CanvasStrokeGradientID(canvasPath string, i int) string
 
 CanvasStrokeGradientID is CanvasGradientID's twin for the shape's stroke gradient: "-stroke-i" in place of "-fill-i", so one shape can carry both. The runtime restates it as canvasGradientId with the "stroke" kind.
 
-<small>[htmlout/canvas.go:334](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L334)</small>
+<small>[htmlout/canvas.go:407](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L407)</small>
 
 ### func CanvasTextAttrs
 
@@ -270,7 +271,29 @@ clip-path with clipPathUnits="userSpaceOnUse" is resolved in the user space of t
 
 In a core.CanvasMirrorsRTL canvas the \<svg> is reflected by a CSS scale of var(--grmob-inline, 1). Text multiplies its own x scale by the same variable, which reflects the glyphs back about the anchor, and it inherits the document's direction, which makes text-anchor's start the right-hand end under dir="rtl". Together: the anchor mirrors, the glyphs read normally, and a start-aligned label grows away from its tick in reading order, which is what core.CanvasText documents. A canvas that does not mirror pins direction="ltr", so its labels sit where they were drawn in either document direction.
 
-<small>[htmlout/canvas.go:246](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L246)</small>
+#### The gap is a translate in the drawing's frame
+
+core.CanvasText.Gap is in layout units and pushes the text away from its anchor in the direction it runs. It is written as the CSS translate property, which applies after the counter-scale and so is in the \<svg>'s user units. That makes it G·ix of them, G layout units on screen: calc(G \* var(--grmob-canvas-ix, 1) \* 1px).
+
+Its sign is +G for start and −G for end, and it needs no reflection term, unlike the scale. In the drawing's own (unreflected) frame a start text always runs towards +x. Under dir="ltr" it does so plainly. Under dir="rtl" in a mirroring canvas, its start is its right-hand end, so its glyphs run leftwards in their own frame. The x scale's −1 turns that back towards +x of the drawing, which the \<svg>'s reflection then shows leftwards on screen. So the push the gap needs is towards +x of the drawing in every document direction. A per-glyph dx attribute could not say that: it is in the text's own frame, whose sense the direction flips.
+
+#### A fallback is drawn by the live runtime only
+
+These attributes are the text at its first place. A text with a fallback (core.CanvasText.Fallback) is moved to its second by the live runtime, which measures the \<text> and the \<svg> and rewrites the attributes from CanvasTextFallbackProps. A static export has no script to measure with, so it shows the first place, as it shows the text at the drawing's own scale.
+
+<small>[htmlout/canvas.go:274](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L274)</small>
+
+### func CanvasTextFallbackProps
+
+```go
+func CanvasTextFallbackProps(props map[string]any) (map[string]any, bool)
+```
+
+CanvasTextFallbackProps is a CanvasText's props with its fallback place (core.CanvasText.Fallback) put in for its first: "at" moved to the fallback's x, "align" to its alignment, and "fill" to its colour when it has one. The fallback keys themselves are dropped, so the result reads as a text with no second place. ok is false for a text without a fallback.
+
+It is what the live runtime draws once it has measured the text and found that it does not fit at its first place (canvasTextFallbackProps restates it), and what wasm/verify holds that rewrite to: CanvasTextAttrs of these props.
+
+<small>[htmlout/canvas.go:338](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L338)</small>
 
 ### func CarriesOwnRole
 
@@ -539,7 +562,7 @@ func PathData(ops []float64) string
 
 PathData turns core's flat path opcodes into an SVG path string. The opcodes are core.PathMove, PathLine, PathCubic and PathClose, and SVG has a command letter for each with the same operands in the same order, so this is a spelling change and nothing else. A truncated or unknown operation ends the path there: a renderer must not fail a drawing over one bad shape.
 
-<small>[htmlout/canvas.go:478](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L478)</small>
+<small>[htmlout/canvas.go:551](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L551)</small>
 
 ### func ResetsUABorder
 

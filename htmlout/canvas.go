@@ -243,6 +243,34 @@ func renderCanvasText(b *element.Builder, node *core.Node, clipID string, mirror
 // order, which is what core.CanvasText documents. A canvas that does not
 // mirror pins direction="ltr", so its labels sit where they were drawn in
 // either document direction.
+//
+// # The gap is a translate in the drawing's frame
+//
+// core.CanvasText.Gap is in layout units and pushes the text away from its
+// anchor in the direction it runs. It is written as the CSS translate
+// property, which applies after the counter-scale and so is in the
+// <svg>'s user units. That makes it G·ix of them, G layout units on
+// screen: calc(G * var(--grmob-canvas-ix, 1) * 1px).
+//
+// Its sign is +G for start and −G for end, and it needs no reflection
+// term, unlike the scale. In the drawing's own (unreflected) frame a start
+// text always runs towards +x. Under dir="ltr" it does so plainly. Under
+// dir="rtl" in a mirroring canvas, its start is its right-hand end, so its
+// glyphs run leftwards in their own frame. The x scale's −1 turns that
+// back towards +x of the drawing, which the <svg>'s reflection then shows
+// leftwards on screen. So the push the gap needs is towards +x of the drawing
+// in every document direction.
+// A per-glyph dx attribute could not say that: it is in the text's own frame,
+// whose sense the direction flips.
+//
+// # A fallback is drawn by the live runtime only
+//
+// These attributes are the text at its first place. A text with a fallback
+// (core.CanvasText.Fallback) is moved to its second by the live runtime,
+// which measures the <text> and the <svg> and rewrites the attributes from
+// CanvasTextFallbackProps. A static export has no script to measure with,
+// so it shows the first place, as it shows the text at the drawing's own
+// scale.
 func CanvasTextAttrs(props map[string]any, clipID string, mirror bool) (group, text []string) {
 	if _, ok := CanvasClip(props); ok {
 		group = []string{"clip-path", "url(#" + clipID + ")"}
@@ -285,9 +313,54 @@ func CanvasTextAttrs(props map[string]any, clipID string, mirror bool) (group, t
 	} else {
 		text = append(text, "direction", "ltr")
 	}
-	text = append(text, "style", "transform-box:view-box; transform-origin:"+num(x)+"px "+num(y)+"px; scale:"+
-		sx+" var(--grmob-canvas-iy, 1)")
+	style := "transform-box:view-box; transform-origin:" + num(x) + "px " + num(y) + "px; scale:" +
+		sx + " var(--grmob-canvas-iy, 1)"
+	if gap, ok := props["gap"].(float64); ok && gap > 0 && anchor != "middle" {
+		if anchor == "end" {
+			gap = -gap
+		}
+		style += "; translate:calc(" + num(gap) + " * var(--grmob-canvas-ix, 1) * 1px) 0"
+	}
+	text = append(text, "style", style)
 	return group, text
+}
+
+// CanvasTextFallbackProps is a CanvasText's props with its fallback place
+// (core.CanvasText.Fallback) put in for its first: "at" moved to the
+// fallback's x, "align" to its alignment, and "fill" to its colour when it
+// has one. The fallback keys themselves are dropped, so the result reads as a
+// text with no second place. ok is false for a text without a fallback.
+//
+// It is what the live runtime draws once it has measured the text and found
+// that it does not fit at its first place (canvasTextFallbackProps restates
+// it), and what wasm/verify holds that rewrite to: CanvasTextAttrs of these
+// props.
+func CanvasTextFallbackProps(props map[string]any) (map[string]any, bool) {
+	at, ok := props["fallbackAt"].(float64)
+	if !ok {
+		return nil, false
+	}
+	out := make(map[string]any, len(props))
+	for k, v := range props {
+		switch k {
+		case "fallbackAt", "fallbackAlign", "fallbackFill", "fallbackSpan":
+			continue
+		}
+		out[k] = v
+	}
+	y := 0.0
+	if a := floats(props["at"]); len(a) == 2 {
+		y = a[1]
+	}
+	out["at"] = []float64{at, y}
+	delete(out, "align")
+	if a := getStr(props["fallbackAlign"]); a != "" {
+		out["align"] = a
+	}
+	if f := getStr(props["fallbackFill"]); f != "" {
+		out["fill"] = f
+	}
+	return out, true
 }
 
 // writeSVGOpen writes an opening tag whose name keeps its case. Attribute

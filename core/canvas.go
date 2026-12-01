@@ -436,6 +436,52 @@ type Shape struct {
 //	          about the anchor for the size and the mirror
 //	Compose   TextMeasurer + DrawScope.drawText at the aligned top-left
 //	SwiftUI   GraphicsContext.draw(Text, at:, anchor:)
+//
+// # Gap
+//
+// Gap holds a start- or end-aligned text that many layout units away from
+// X, in the direction the text runs: past X for Start, short of it for End.
+// It is in layout units, like Size, because what it keeps apart is the text
+// and the thing at X (a bar's tip, a tick), whose distance should read the
+// same at every scale. A viewBox offset would be squeezed and stretched with
+// the drawing. A Middle text ignores it.
+//
+// # Fallback: a second place, for text that would not fit
+//
+// Only the host knows how wide a run of text comes out and how wide the
+// canvas is drawn, so only the host can tell whether a label fits where it
+// was put. A Fallback names a second place for it, and the host picks
+// between the two at draw time, each time the canvas is laid out:
+//
+//	the text at (X, Align) lies inside the canvas's box     → there
+//	else at (Fallback.X, Fallback.Align) it lies inside the
+//	box and inside Fallback's span, when it has one         → there, in Fallback.Fill
+//	else                                                    → at X, as if there were no Fallback
+//
+// A bar chart's value is the case it was made for: just past the bar's tip
+// when the plot has room there, else inside the bar against its end, in an
+// ink that reads on the bar. The span keeps the inside place from being
+// taken when the label is longer than the bar. Without it, the label would
+// run past the bar's foot onto the plot, in an ink chosen for the bar.
+//
+//	Text:     &CanvasText{X: tip, Align: CanvasAlignStart, Gap: 4, ...}
+//	Fallback: &CanvasTextFallback{X: tip, Align: CanvasAlignEnd,
+//	                              Fill: inkOnTheBar, From: zero, To: tip}
+//
+// "Inside" is horizontal only: the box's left and right edges, in layout
+// units, with half a unit's grace so that a label which exactly fits is not
+// moved over a rounding error. Y is the same in both places. The rule is
+// CanvasTextPlacement, which every native host restates and
+// internal/canvasfixture holds them to.
+//
+//	target    measures                       draws the fallback by
+//	web       <text>.getComputedTextLength   rewriting the <text>'s
+//	          and the <svg>'s client width,  attributes from the fallback's
+//	          on every resize                props (htmlout.CanvasTextFallbackProps)
+//	Compose   the TextMeasurer's layout      drawing at the place it chose
+//	SwiftUI   the resolved Text's measure    drawing at the place it chose
+//	htmlout   nothing: no script runs in a static export, so it draws the
+//	          text at X
 type CanvasText struct {
 	// X and Y are the anchor point, in viewBox units.
 	X, Y float64
@@ -456,6 +502,35 @@ type CanvasText struct {
 	// VAlign is the vertical anchor; the zero value is CanvasVAlignMiddle,
 	// which centres the line on Y.
 	VAlign CanvasVAlign
+
+	// Gap is the distance, in layout units, between X and the aligned edge
+	// of the text. See "Gap" above. 0 or less is none.
+	Gap float64
+
+	// Fallback, when set, is where the host draws the text instead if it
+	// would not fit inside the canvas's box at X. See "Fallback" above.
+	Fallback *CanvasTextFallback
+}
+
+// CanvasTextFallback is a CanvasText's second place, used when the text would
+// not fit at its first. See "Fallback" on CanvasText.
+type CanvasTextFallback struct {
+	// X is the anchor's x in the second place, in viewBox units. Y and Gap
+	// are the text's own.
+	X float64
+
+	// Align is the horizontal anchor in the second place.
+	Align CanvasAlign
+
+	// Fill is the glyphs' colour in the second place. "" keeps the shape's
+	// Fill.
+	Fill string
+
+	// From and To are two x positions, in viewBox units and in either order,
+	// between which the text must also lie for the second place to be used:
+	// a bar's foot and tip, for a label inside the bar. Equal values, the
+	// zero value among them, leave the canvas's box as the only bound.
+	From, To float64
 }
 
 // CanvasAlign is which part of a CanvasText sits on its X.
@@ -486,7 +561,19 @@ const (
 //	bold     true, only when set
 //	align    "middle" | "end", absent for start
 //	valign   "top" | "bottom", absent for middle
+//	gap      layout units, only when positive
 //	clip     path ops, as Shape.Clip
+//
+// and, only with a Fallback, its fields as flat keys beside them. They are
+// flat rather than one nested object so that each host reads them the way it
+// reads "align" and "fill", with no second decoder, and a change to one of
+// them patches one key, as the gradient keys do:
+//
+//	fallbackAt     the fallback's x in viewBox units, rounded as "at" is;
+//	               its presence is what says the text has a fallback
+//	fallbackAlign  "middle" | "end", absent for start
+//	fallbackFill   the fallback's colour; absent keeps "fill"
+//	fallbackSpan   [from, to] in viewBox units, absent when they are equal
 func (s Shape) textNode(places int) *Node {
 	t := s.Text
 	scale := math.Pow(10, float64(places))
@@ -512,8 +599,100 @@ func (s Shape) textNode(places int) *Node {
 	if t.VAlign == CanvasVAlignTop || t.VAlign == CanvasVAlignBottom {
 		props["valign"] = string(t.VAlign)
 	}
+	// NaN fails the > test, so only a real, positive gap is written. An
+	// infinite one would push the text off every box; it is dropped too.
+	if t.Gap > 0 && !math.IsInf(t.Gap, 0) {
+		props["gap"] = t.Gap
+	}
+	if f := t.Fallback; f != nil {
+		props["fallbackAt"] = round(f.X)
+		if f.Align == CanvasAlignMiddle || f.Align == CanvasAlignEnd {
+			props["fallbackAlign"] = string(f.Align)
+		}
+		if f.Fill != "" {
+			props["fallbackFill"] = f.Fill
+		}
+		// Compared after rounding, so two ends that round to one point write
+		// no span rather than a zero-width one that nothing could fit in.
+		if from, to := round(f.From), round(f.To); from != to {
+			props["fallbackSpan"] = []float64{from, to}
+		}
+	}
 	s.writeClip(props, places)
 	return &Node{Type: "CanvasText", Props: props}
+}
+
+// canvasTextGrace is how far, in layout units, a text may cross an edge and
+// still count as inside it (see "Fallback" on CanvasText). Half a unit: a
+// label that fits exactly must not flip over a rounding difference between
+// a host's measurement and its layout, and half a pixel over an edge is
+// not visible.
+const canvasTextGrace = 0.5
+
+// CanvasTextPlacement is where a host draws a CanvasText that is w layout
+// units wide, in a canvas box boxW wide whose x mapping is (sx, ox): the
+// text's left edge in the box, and whether it took its Fallback. It is the
+// rule "Fallback" on CanvasText describes, stated once here for the hosts to
+// restate. internal/canvasfixture holds them to it.
+//
+// sx and ox are the mapping the host draws with: CanvasMapping's, passed
+// through MirrorCanvasMapping when mirrored is true. Under a mirror, Start
+// is the text's right-hand end. So the share of the width left of the anchor
+// is reversed, and the gap pushes the other way:
+//
+//	align    share left of anchor   gap      mirrored: share   gap
+//	start    0                      +Gap               1       −Gap
+//	middle   ½                      0                  ½       0
+//	end      1                      −Gap               0       +Gap
+//
+// The verdict does not depend on the mirror. A reflection about the box's
+// centre maps the box onto itself, and every extent and span onto its mirror
+// image. A host may therefore decide in either frame. Only the left edge it
+// draws at differs.
+//
+// Y is not involved: both places share it, and "inside the box" is
+// horizontal only.
+func CanvasTextPlacement(t CanvasText, w, boxW, sx, ox float64, mirrored bool) (left float64, fallback bool) {
+	gap := t.Gap
+	if !(gap > 0) || math.IsInf(gap, 0) {
+		gap = 0
+	}
+	// place is the text's [lo, hi] extent with its anchor at viewBox x.
+	place := func(x float64, align CanvasAlign) (lo, hi float64) {
+		share, push := 0.0, gap
+		switch align {
+		case CanvasAlignMiddle:
+			share, push = 0.5, 0
+		case CanvasAlignEnd:
+			share, push = 1, -gap
+		}
+		if mirrored {
+			share, push = 1-share, -push
+		}
+		lo = x*sx + ox + push - share*w
+		return lo, lo + w
+	}
+	within := func(lo, hi, a, b float64) bool {
+		return lo >= a-canvasTextGrace && hi <= b+canvasTextGrace
+	}
+
+	lo, hi := place(t.X, t.Align)
+	f := t.Fallback
+	if f == nil || within(lo, hi, 0, boxW) {
+		return lo, false
+	}
+	flo, fhi := place(f.X, f.Align)
+	a, b := 0.0, boxW
+	if f.From != f.To {
+		// Mapped, then ordered: under a mirror sx is negative and the span's
+		// ends swap sides.
+		s0, s1 := f.From*sx+ox, f.To*sx+ox
+		a, b = max(a, min(s0, s1)), min(b, max(s0, s1))
+	}
+	if within(flo, fhi, a, b) {
+		return flo, true
+	}
+	return lo, false
 }
 
 // writeClip writes the "clip" key for a shape with a Clip. A Clip with no

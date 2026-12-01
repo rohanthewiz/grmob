@@ -64,6 +64,7 @@ import (
 	"github.com/rohanthewiz/grmob/examples/tutorial"
 	"github.com/rohanthewiz/grmob/htmlout"
 	"github.com/rohanthewiz/grmob/internal/bandfixture"
+	"github.com/rohanthewiz/grmob/internal/canvasfixture"
 	"github.com/rohanthewiz/grmob/internal/menufixture"
 	"github.com/rohanthewiz/grmob/internal/palette"
 	"github.com/rohanthewiz/grmob/internal/pinfixture"
@@ -143,6 +144,10 @@ type transcript struct {
 	// which canvas_test.mjs holds the runtime's canvas section to. See
 	// canvasCases.
 	Canvases []canvasCase `json:"canvases"`
+	// CanvasTexts is internal/canvasfixture's text placement table, each
+	// case with the attributes htmlout writes for the place Go chose. See
+	// canvasTextCase.
+	CanvasTexts []canvasTextCase `json:"canvasTexts"`
 
 	// Charts are real comps charts carrying core.AccessibilityChart, with
 	// the table htmlout writes for each; chart_test.mjs mounts the same
@@ -386,6 +391,7 @@ func main() {
 		InkLigatures: ligatures,
 		Pins:         pinfixture.Cases(),
 		Canvases:     canvasCases(),
+		CanvasTexts:  canvasTextCases(),
 		Charts:       chartCases(),
 		Lessons:      lessonIDs(),
 	})
@@ -569,6 +575,61 @@ func canvasCases() []canvasCase {
 			{Fill: "#000000", Text: &core.CanvasText{X: 10, Y: 25, Content: "start"}},
 		}, core.CanvasStretch, core.CanvasMirrorsRTL)),
 	}
+}
+
+// canvasTextCase is one internal/canvasfixture text placement, as a canvas
+// for the runtime to mount: the box and the measured width canvas_test.mjs
+// fakes, Go's verdict, and htmlout's attributes for the first place and for
+// the place Go chose. The runtime decides with canvasTextPlace and draws with
+// canvasTextFallbackProps; the test holds both to these.
+type canvasTextCase struct {
+	What  string  `json:"what"`
+	Tree  string  `json:"tree"`
+	BoxW  float64 `json:"boxW"`
+	BoxH  float64 `json:"boxH"`
+	Width float64 `json:"width"`
+	// Fallback is Go's verdict (core.CanvasTextPlacement).
+	Fallback bool `json:"fallback"`
+	// First is the <text>'s attributes at its first place, which is what
+	// the runtime writes before it can measure; Placed at the place Go
+	// chose.
+	First  []string `json:"first"`
+	Placed []string `json:"placed"`
+}
+
+// canvasTextCases builds canvasTextCase from the fixture. The canvas carries
+// the case's scale and mirror. Under a mirror the runtime still decides in
+// the drawing's unreflected frame, so a mirrored case agreeing with Go is
+// the check that the verdict really does not depend on the mirror.
+func canvasTextCases() []canvasTextCase {
+	var out []canvasTextCase
+	for _, c := range canvasfixture.TextCases() {
+		t := c.Text
+		props := []core.PropsAndChildren{}
+		if c.Stretch {
+			props = append(props, core.CanvasStretch)
+		}
+		if c.Mirror {
+			props = append(props, core.CanvasMirrorsRTL)
+		}
+		ctx := core.NewContext()
+		ctx.BeginRenderPass()
+		n := core.Canvas(c.VW, c.VH, []core.Shape{{Fill: "#000000", Text: &t}}, props...).Render(ctx)
+		want := canvasfixture.TextWantFor(c)
+		textProps := n.Children[0].Props
+		clipID := htmlout.CanvasClipID("root/0", 0)
+		_, first := htmlout.CanvasTextAttrs(textProps, clipID, c.Mirror)
+		placed := first
+		if want.Fallback {
+			fb, _ := htmlout.CanvasTextFallbackProps(textProps)
+			_, placed = htmlout.CanvasTextAttrs(fb, clipID, c.Mirror)
+		}
+		out = append(out, canvasTextCase{
+			What: c.Name, Tree: jsonout.Export(n), BoxW: c.BoxW, BoxH: c.BoxH, Width: c.Width,
+			Fallback: want.Fallback, First: first, Placed: placed,
+		})
+	}
+	return out
 }
 
 // --- Chart data tables -----------------------------------------------------

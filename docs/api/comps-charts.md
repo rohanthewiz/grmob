@@ -187,19 +187,26 @@ The name column is sized by its widest name, up to LabelWidth, and a longer name
 
 ShowValues writes each bar's value at its tip: just above a vertical bar (below one that hangs negative), just past a horizontal one's end. A stacked chart shows each category's total at the end of its stack, and a grouped one a value per bar.
 
-Text cannot be placed inside core.Canvas, so the values are a layer of ordinary Text over it (core.ZStack), and each is placed by arithmetic Go can do without knowing the drawn size of the plot:
+The two orientations write them differently, because only one of them has a decision Go cannot make:
 
-	vertical     across: the bar's share of the width, as flex weights —
-	             the cells barValueCells centres on the bars
-	             along:  px, because the plot is Height px tall and a
-	             stretched viewBox maps y linearly onto it
-	horizontal   along:  flex weights again, a spacer as long as the bar's
-	             share of the width before the label
-	             across: px bands, as the names column has
+	vertical     ordinary Text in a layer over the plot (core.ZStack),
+	             placed by arithmetic Go can do without knowing the plot's
+	             drawn size. Across: the bar's share of the width, as flex
+	             weights (the cells barValueCells centres on the bars).
+	             Along: px, because the plot is Height px tall and a
+	             stretched viewBox maps y linearly onto it. A label line of
+	             headroom is kept above the plot (and one below, when a value
+	             is negative), so a bar that reaches the end of the axis
+	             still has room for its label.
+	horizontal   core.CanvasText in the plot's own canvas. The room past a
+	             bar's tip is a share of a width only the host knows, so it
+	             cannot be reserved. Each value is written past its tip with a
+	             fallback inside the bar, against its end, in whichever of the
+	             theme's inks contrasts with the bar. The host measures the
+	             label and the plot and draws whichever place fits (see
+	             bandValueShapes).
 
-A vertical chart keeps a label line of headroom above the plot (and one below, when a value is negative), so a bar reaching the end of the axis still has room for its label. A horizontal one cannot reserve room it cannot measure, so a bar leaving too little of the plot past its tip for its label (barValueRoom estimates that per label, from its length) carries its value inside, against its end, in whichever of the theme's inks contrasts with the bar.
-
-<small>[comps/bar_chart.go:96](https://github.com/rohanthewiz/grmob/blob/master/comps/bar_chart.go#L96)</small>
+<small>[comps/bar_chart.go:95](https://github.com/rohanthewiz/grmob/blob/master/comps/bar_chart.go#L95)</small>
 
 #### func (BarChart) Render
 
@@ -207,7 +214,7 @@ A vertical chart keeps a label line of headroom above the plot (and one below, w
 func (c BarChart) Render(ctx *core.Context) *core.Node
 ```
 
-<small>[comps/bar_chart.go:150](https://github.com/rohanthewiz/grmob/blob/master/comps/bar_chart.go#L150)</small>
+<small>[comps/bar_chart.go:158](https://github.com/rohanthewiz/grmob/blob/master/comps/bar_chart.go#L158)</small>
 
 ### type CalendarHeatmap
 

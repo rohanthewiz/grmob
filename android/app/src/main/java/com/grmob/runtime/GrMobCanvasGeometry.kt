@@ -101,3 +101,68 @@ fun decodeCanvasPath(ops: List<*>, vp: CanvasViewport, sink: CanvasPathSink) {
         i += 1 + operands
     }
 }
+
+/** Where a core.CanvasText is drawn: its left edge in the box, and whether it took its fallback. */
+data class CanvasTextPlace(val left: Double, val fallback: Boolean)
+
+/**
+ * core.CanvasTextPlacement, restated: where a text measured `width` wide goes
+ * in a `boxWidth`-wide canvas drawn through vp (already mirrored when
+ * `reflected`). It reads the text's own wire props: "at", "align", "gap" and
+ * the fallback keys. internal/canvasfixture's text table holds it to Go's
+ * answers (android/verify).
+ *
+ *   the text at (at, align) inside the box                    → there
+ *   else at (fallbackAt, fallbackAlign) inside the box and
+ *   fallbackSpan, when there is one                           → there
+ *   else                                                      → at "at"
+ *
+ * Under a reflection, start is the text's right-hand end, so the share of the
+ * width left of the anchor is reversed and the gap pushes the other way. The
+ * verdict is the same either way; only the left edge differs.
+ *
+ * `unit` is the pixels in one layout unit (the density). Go states the gap
+ * and the half-unit grace in layout units, and the box, the viewport and the
+ * measurement here are in pixels. The fixture runs at 1.
+ */
+fun canvasTextPlace(
+    props: Map<String, Any?>, width: Double, boxWidth: Double,
+    vp: CanvasViewport, reflected: Boolean, unit: Double = 1.0,
+): CanvasTextPlace {
+    val grace = 0.5 * unit // core's canvasTextGrace
+    val rawGap = (props["gap"] as? Number)?.toDouble() ?: 0.0
+    val gap = if (rawGap > 0 && rawGap.isFinite()) rawGap * unit else 0.0
+
+    // The text's [lo, hi] with its anchor at viewBox x.
+    fun place(x: Double, align: Any?): Pair<Double, Double> {
+        var share = 0.0
+        var push = gap
+        when (align) {
+            "middle" -> { share = 0.5; push = 0.0 }
+            "end" -> { share = 1.0; push = -gap }
+        }
+        if (reflected) { share = 1 - share; push = -push }
+        val lo = x * vp.scaleX + vp.offsetX + push - share * width
+        return lo to lo + width
+    }
+    fun within(lo: Double, hi: Double, a: Double, b: Double) = lo >= a - grace && hi <= b + grace
+    fun numbers(v: Any?): List<Double>? = (v as? List<*>)?.mapNotNull { (it as? Number)?.toDouble() }
+
+    val at = numbers(props["at"])?.takeIf { it.size == 2 } ?: listOf(0.0, 0.0)
+    val (lo, hi) = place(at[0], props["align"])
+    val fallbackAt = (props["fallbackAt"] as? Number)?.toDouble()
+    if (fallbackAt == null || within(lo, hi, 0.0, boxWidth)) return CanvasTextPlace(lo, false)
+    val (flo, fhi) = place(fallbackAt, props["fallbackAlign"])
+    var a = 0.0
+    var b = boxWidth
+    val span = numbers(props["fallbackSpan"])
+    if (span != null && span.size == 2 && span[0] != span[1]) {
+        // Mapped, then ordered: under a reflection scaleX is negative and the
+        // span's ends swap sides.
+        val s0 = span[0] * vp.scaleX + vp.offsetX
+        val s1 = span[1] * vp.scaleX + vp.offsetX
+        a = maxOf(a, minOf(s0, s1))
+        b = minOf(b, maxOf(s0, s1))
+    }
+    return if (within(flo, fhi, a, b)) CanvasTextPlace(flo, true) else CanvasTextPlace(lo, false)
+}

@@ -238,6 +238,20 @@ fun main() {
     }
     println("OK: ${canvasCases.size} canvas drawings map and decode as Go's do")
 
+    // And for the canvas text placements.
+    if (canvasTextCases.size < 8) {
+        System.err.println("FAIL: only ${canvasTextCases.size} canvas text cases were generated")
+        kotlin.system.exitProcess(1)
+    }
+
+    val textProblems = checkCanvasText(canvasTextCases)
+    if (textProblems.isNotEmpty()) {
+        System.err.println("FAIL: the Kotlin canvas text placement disagrees with Go:")
+        textProblems.forEach { System.err.println("  $it") }
+        kotlin.system.exitProcess(1)
+    }
+    println("OK: ${canvasTextCases.size} canvas texts are placed as Go places them")
+
     // And for the text-edit rebase.
     if (rebaseCases.size < 10) {
         System.err.println("FAIL: only ${rebaseCases.size} rebase cases were generated")
@@ -449,6 +463,39 @@ fun checkCanvas(cases: List<CanvasCase>): List<String> {
             ) {
                 problems.add("${c.name}: call $i is $g, want $w")
             }
+        }
+    }
+    return problems
+}
+
+/** One text case from internal/canvasfixture: a canvas, a text's wire props, its measured width, and Go's answer. */
+data class CanvasTextCase(
+    val name: String,
+    val vw: Double,
+    val vh: Double,
+    val boxW: Double,
+    val boxH: Double,
+    val stretch: Boolean,
+    val mirror: Boolean,
+    val props: Map<String, Any?>,
+    val width: Double,
+    val left: Double,
+    val fallback: Boolean,
+)
+
+/**
+ * Runs each case through [canvasTextPlace] with the viewport the drawing
+ * uses (mirrored when the case is) and reports every difference from Go's
+ * left edge and verdict, within 1e-9 for the same reason as [checkCanvas].
+ */
+fun checkCanvasText(cases: List<CanvasTextCase>): List<String> {
+    val problems = mutableListOf<String>()
+    for (c in cases) {
+        val base = canvasViewport(c.vw, c.vh, c.boxW, c.boxH, c.stretch)
+        val vp = if (c.mirror) base.mirrored(c.boxW) else base
+        val got = canvasTextPlace(c.props, c.width, c.boxW, vp, c.mirror)
+        if (got.fallback != c.fallback || kotlin.math.abs(got.left - c.left) > 1e-9) {
+            problems.add("${c.name}: $got, want (left=${c.left}, fallback=${c.fallback})")
         }
     }
     return problems

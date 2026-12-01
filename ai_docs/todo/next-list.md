@@ -36,13 +36,10 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-161
+**Next ID:** N-162
 
 ## Open
 
-- **N-024** · raised `2026-0916-1557-small-fixes-stroke-gradients-bar-values-alarm-groups` · value low
-  **`barValueRoom` is still an estimate.** Exact needs host measurement of the
-  plot. (was #30)
 - **N-051** · raised `2026-0918-2310-mi-max-3-android-10-force-dark-theme-sweep` · value low
   **Why the decor-view force-dark flag stopped holding after an AndroidView
   attached is undiagnosed.** Moot for this app. (was #68)
@@ -199,6 +196,18 @@ with each item's `raised` traced back through all session docs.
   replay. iOS's `TreeStore.swift` structural arms are still unreplayed: add
   the structural transcript to `ios/verify/gen.go` and replay it in
   `main.swift` with a per-step diff, as `android/verify/Replay.kt` does.
+- **N-161** · raised `2026-1201-1054-n024-canvas-text-fallback-host-placed-bar-values` · value low
+  **A static htmlout export draws horizontal bar values at the drawing's
+  scale, and always past the tip.** Since N-024 they are `core.CanvasText`,
+  and a static export has no script to set `--grmob-canvas-ix/-iy` or to
+  measure. Its glyphs stretch with the 100-unit viewBox (about 2× wide on a
+  phone-width plot), and a label that would fall back inside its bar is
+  drawn past the tip and cut by the clip. This was already true of every
+  canvas text (N-007). Bar values are the first comps widget to draw one.
+  The live runtime is unaffected. A CSS-only counter-scale needs the
+  `<svg>`'s width as a number, which a container query unit could give
+  inside a wrapper element. That wrapper would change the DOM both web
+  targets share.
 
 ## Validate
 
@@ -1005,6 +1014,36 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-024** · raised `2026-0916-1557-small-fixes-stroke-gradients-bar-values-alarm-groups` · value low
+  · closed 2026-12-01, `2026-1201-1054-n024-canvas-text-fallback-host-placed-bar-values` — the host decides now, with the user's choice of API
+  (host-decided over a better estimate or a non-goal). `core.CanvasText`
+  gained `Gap` (layout units, pushed in the direction the text runs) and
+  `Fallback` (`CanvasTextFallback`: a second x, align and fill, plus an
+  optional `From`/`To` span it must also fit in). The rule is
+  `core.CanvasTextPlacement`: the first place if the text lies inside the
+  box, else the fallback if it lies inside the box and the span, else the
+  first. Half a layout unit of grace. The verdict is mirror-invariant, so
+  the web decides in the unreflected frame. Wire: `gap`, `fallbackAt`,
+  `fallbackAlign`, `fallbackFill` and `fallbackSpan`, all flat. Kotlin
+  (`canvasTextPlace`), Swift (`grMobCanvasTextPlace`) and the runtime
+  (`canvasTextPlace`) restate it. `internal/canvasfixture`'s new text table
+  (13 cases, mirrored ones included) holds android/verify, ios/verify and
+  canvas_test.mjs to Go. The web measures with `getComputedTextLength`
+  after each canvas sync and resize, reading everything before writing
+  anything, and draws the fallback from `htmlout.CanvasTextFallbackProps`.
+  The gap is a CSS `translate` in the drawing's frame. `comps.BarChart`'s
+  horizontal values moved into the canvas (`bandValueShapes`): the first
+  place is past the tip, the fallback is inside the bar in `contrastInk`,
+  spanned from zero to the tip, and the label is clipped to the plot's
+  width. `barValueRoom` and the Text overlay are gone. Seen in headless
+  Chrome on lesson 4.20: narrowing the phone from 414 to 300 px moved
+  `$1.2k` inside its bar, and widening it moved the label back out. Seen in
+  a throwaway app on the foldable emulator and the iPhone 17 Pro simulator,
+  LTR and RTL: values outside, inside, negative, and grouped. The two
+  devices made different calls on the same data, as their widths require.
+  Cost, accepted: canvas text has a fixed size, so on Android these values
+  no longer follow the system font size. Static htmlout export: N-161.
 
 - **N-134** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value medium
   · closed 2026-11-30, `2026-1130-1429-n134-process-runtime-off-main-decode-patch-replay` — plan R5, R6, P5 and R9m

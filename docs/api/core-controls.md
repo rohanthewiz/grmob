@@ -15,6 +15,7 @@ One of 11 topic pages of [package core](core.md), which has the package overview
 - [`func ButtonWithEvent`](#func-buttonwithevent)
 - [`func Canvas`](#func-canvas)
 - [`func CanvasMapping`](#func-canvasmapping)
+- [`func CanvasTextPlacement`](#func-canvastextplacement)
 - [`func Checkbox`](#func-checkbox)
 - [`func GradientKey`](#func-gradientkey)
 - [`func Image`](#func-image)
@@ -39,6 +40,7 @@ One of 11 topic pages of [package core](core.md), which has the package overview
 - [`type CanvasScale`](#type-canvasscale)
     - [`func (CanvasScale) Apply`](#func-canvasscale-apply)
 - [`type CanvasText`](#type-canvastext)
+- [`type CanvasTextFallback`](#type-canvastextfallback)
 - [`type CanvasVAlign`](#type-canvasvalign)
 - [`type ContentMode`](#type-contentmode)
     - [`func ContentModes`](#func-contentmodes)
@@ -103,7 +105,7 @@ const (
 )
 ```
 
-<small>[core/canvas.go:830](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L830)</small>
+<small>[core/canvas.go:1009](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1009)</small>
 
 GridRun attribute bits. A renderer without a native spelling for one may drop it (there is no dim on the web's font-weight scale, say, so the DOM targets fake it with opacity), but must never fail the row.
 
@@ -244,6 +246,27 @@ The web targets never call this; they hand the viewBox to SVG, which applies the
 
 <small>[core/canvas.go:297](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L297)</small>
 
+### func CanvasTextPlacement
+
+```go
+func CanvasTextPlacement(t CanvasText, w, boxW, sx, ox float64, mirrored bool) (left float64, fallback bool)
+```
+
+CanvasTextPlacement is where a host draws a CanvasText that is w layout units wide, in a canvas box boxW wide whose x mapping is (sx, ox): the text's left edge in the box, and whether it took its Fallback. It is the rule "Fallback" on CanvasText describes, stated once here for the hosts to restate. internal/canvasfixture holds them to it.
+
+sx and ox are the mapping the host draws with: CanvasMapping's, passed through MirrorCanvasMapping when mirrored is true. Under a mirror, Start is the text's right-hand end. So the share of the width left of the anchor is reversed, and the gap pushes the other way:
+
+	align    share left of anchor   gap      mirrored: share   gap
+	start    0                      +Gap               1       −Gap
+	middle   ½                      0                  ½       0
+	end      1                      −Gap               0       +Gap
+
+The verdict does not depend on the mirror. A reflection about the box's centre maps the box onto itself, and every extent and span onto its mirror image. A host may therefore decide in either frame. Only the left edge it draws at differs.
+
+Y is not involved: both places share it, and "inside the box" is horizontal only.
+
+<small>[core/canvas.go:655](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L655)</small>
+
 ### func Checkbox
 
 ```go
@@ -260,7 +283,7 @@ func GradientKey(prefix, name string) string
 
 GradientKey is the wire key for one of a gradient's four names under a paint prefix: GradientKey("", "gradientAt") is "gradientAt", and GradientKey("stroke", "gradientAt") is "strokeGradientAt". Exported so htmlout reads the keys core writes by the same rule.
 
-<small>[core/canvas.go:791](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L791)</small>
+<small>[core/canvas.go:970](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L970)</small>
 
 ### func Image
 
@@ -535,7 +558,7 @@ type CanvasAlign string
 
 CanvasAlign is which part of a CanvasText sits on its X.
 
-<small>[core/canvas.go:462](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L462)</small>
+<small>[core/canvas.go:537](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L537)</small>
 
 ```go
 const (
@@ -650,6 +673,14 @@ type CanvasText struct {
 	// VAlign is the vertical anchor; the zero value is CanvasVAlignMiddle,
 	// which centres the line on Y.
 	VAlign CanvasVAlign
+
+	// Gap is the distance, in layout units, between X and the aligned edge
+	// of the text. See "Gap" above. 0 or less is none.
+	Gap float64
+
+	// Fallback, when set, is where the host draws the text instead if it
+	// would not fit inside the canvas's box at X. See "Fallback" above.
+	Fallback *CanvasTextFallback
 }
 ```
 
@@ -678,7 +709,64 @@ In a CanvasMirrorsRTL canvas laid out right to left, the anchor point mirrors wi
 	Compose   TextMeasurer + DrawScope.drawText at the aligned top-left
 	SwiftUI   GraphicsContext.draw(Text, at:, anchor:)
 
-<small>[core/canvas.go:439](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L439)</small>
+#### Gap
+
+Gap holds a start- or end-aligned text that many layout units away from X, in the direction the text runs: past X for Start, short of it for End. It is in layout units, like Size, because what it keeps apart is the text and the thing at X (a bar's tip, a tick), whose distance should read the same at every scale. A viewBox offset would be squeezed and stretched with the drawing. A Middle text ignores it.
+
+#### Fallback: a second place, for text that would not fit
+
+Only the host knows how wide a run of text comes out and how wide the canvas is drawn, so only the host can tell whether a label fits where it was put. A Fallback names a second place for it, and the host picks between the two at draw time, each time the canvas is laid out:
+
+	the text at (X, Align) lies inside the canvas's box     → there
+	else at (Fallback.X, Fallback.Align) it lies inside the
+	box and inside Fallback's span, when it has one         → there, in Fallback.Fill
+	else                                                    → at X, as if there were no Fallback
+
+A bar chart's value is the case it was made for: just past the bar's tip when the plot has room there, else inside the bar against its end, in an ink that reads on the bar. The span keeps the inside place from being taken when the label is longer than the bar. Without it, the label would run past the bar's foot onto the plot, in an ink chosen for the bar.
+
+	Text:     &CanvasText{X: tip, Align: CanvasAlignStart, Gap: 4, ...}
+	Fallback: &CanvasTextFallback{X: tip, Align: CanvasAlignEnd,
+	                              Fill: inkOnTheBar, From: zero, To: tip}
+
+"Inside" is horizontal only: the box's left and right edges, in layout units, with half a unit's grace so that a label which exactly fits is not moved over a rounding error. Y is the same in both places. The rule is CanvasTextPlacement, which every native host restates and internal/canvasfixture holds them to.
+
+	target    measures                       draws the fallback by
+	web       <text>.getComputedTextLength   rewriting the <text>'s
+	          and the <svg>'s client width,  attributes from the fallback's
+	          on every resize                props (htmlout.CanvasTextFallbackProps)
+	Compose   the TextMeasurer's layout      drawing at the place it chose
+	SwiftUI   the resolved Text's measure    drawing at the place it chose
+	htmlout   nothing: no script runs in a static export, so it draws the
+	          text at X
+
+<small>[core/canvas.go:485](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L485)</small>
+
+### type CanvasTextFallback
+
+```go
+type CanvasTextFallback struct {
+	// X is the anchor's x in the second place, in viewBox units. Y and Gap
+	// are the text's own.
+	X float64
+
+	// Align is the horizontal anchor in the second place.
+	Align CanvasAlign
+
+	// Fill is the glyphs' colour in the second place. "" keeps the shape's
+	// Fill.
+	Fill string
+
+	// From and To are two x positions, in viewBox units and in either order,
+	// between which the text must also lie for the second place to be used:
+	// a bar's foot and tip, for a label inside the bar. Equal values, the
+	// zero value among them, leave the canvas's box as the only bound.
+	From, To float64
+}
+```
+
+CanvasTextFallback is a CanvasText's second place, used when the text would not fit at its first. See "Fallback" on CanvasText.
+
+<small>[core/canvas.go:517](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L517)</small>
 
 ### type CanvasVAlign
 
@@ -688,7 +776,7 @@ type CanvasVAlign string
 
 CanvasVAlign is which part of a CanvasText's line sits on its Y.
 
-<small>[core/canvas.go:471](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L471)</small>
+<small>[core/canvas.go:546](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L546)</small>
 
 ```go
 const (
@@ -794,7 +882,7 @@ Even-odd is the one to reach for when a shape has holes and its subpaths come fr
 	Compose   PathFillType.NonZero | PathFillType.EvenOdd
 	SwiftUI   FillStyle(eoFill: false | true)
 
-<small>[core/canvas.go:815](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L815)</small>
+<small>[core/canvas.go:994](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L994)</small>
 
 ```go
 const (
@@ -855,7 +943,7 @@ Colours interpolate per channel, alpha included, and the targets do not all prem
 	SwiftUI   GraphicsContext.Shading .linearGradient / .radialGradient,
 	          filled in a context carrying the viewport transform
 
-<small>[core/canvas.go:672](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L672)</small>
+<small>[core/canvas.go:851](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L851)</small>
 
 #### func LinearGradientFill
 
@@ -865,7 +953,7 @@ func LinearGradientFill(x1, y1, x2, y2 float64, stops ...GradientStop) *Gradient
 
 LinearGradientFill runs from (x1, y1) to (x2, y2), in viewBox units.
 
-<small>[core/canvas.go:707](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L707)</small>
+<small>[core/canvas.go:886](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L886)</small>
 
 #### func RadialGradientFill
 
@@ -875,7 +963,7 @@ func RadialGradientFill(cx, cy, r float64, stops ...GradientStop) *Gradient
 
 RadialGradientFill runs out from (cx, cy) to radius r, in viewBox units.
 
-<small>[core/canvas.go:712](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L712)</small>
+<small>[core/canvas.go:891](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L891)</small>
 
 ### type GradientKind
 
@@ -885,7 +973,7 @@ type GradientKind string
 
 GradientKind names a Gradient's geometry.
 
-<small>[core/canvas.go:687](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L687)</small>
+<small>[core/canvas.go:866](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L866)</small>
 
 ```go
 const (
@@ -905,7 +993,7 @@ type GradientStop struct {
 
 GradientStop is one colour at an offset along a gradient, 0 at its start and 1 at its end. Color is a CSS hex colour, as Shape.Fill is.
 
-<small>[core/canvas.go:696](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L696)</small>
+<small>[core/canvas.go:875](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L875)</small>
 
 #### func Stop
 
@@ -915,7 +1003,7 @@ func Stop(offset float64, color string) GradientStop
 
 Stop is a GradientStop, for brevity at the call site.
 
-<small>[core/canvas.go:702](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L702)</small>
+<small>[core/canvas.go:881](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L881)</small>
 
 ### type GridRow
 
@@ -1025,7 +1113,7 @@ type Path struct {
 
 Path is a sequence of subpaths built by chained calls. The builder methods mutate and return the receiver, so a Path should be finished before it is handed to a Shape: the node takes a copy when the Canvas renders, and a change after that is invisible (see Node immutability).
 
-<small>[core/canvas.go:841](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L841)</small>
+<small>[core/canvas.go:1020](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1020)</small>
 
 #### func Circle
 
@@ -1035,7 +1123,7 @@ func Circle(cx, cy, r float64) *Path
 
 Circle is a closed circle, drawn clockwise from three o'clock.
 
-<small>[core/canvas.go:1008](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1008)</small>
+<small>[core/canvas.go:1187](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1187)</small>
 
 #### func Line
 
@@ -1045,7 +1133,7 @@ func Line(x1, y1, x2, y2 float64) *Path
 
 Line is a single straight segment.
 
-<small>[core/canvas.go:988](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L988)</small>
+<small>[core/canvas.go:1167](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1167)</small>
 
 #### func NewPath
 
@@ -1055,7 +1143,7 @@ func NewPath() *Path
 
 NewPath returns an empty path.
 
-<small>[core/canvas.go:852](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L852)</small>
+<small>[core/canvas.go:1031](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1031)</small>
 
 #### func Polyline
 
@@ -1065,7 +1153,7 @@ func Polyline(xy ...float64) *Path
 
 Polyline joins the points (x0, y0, x1, y1, ...) with straight segments. An odd trailing coordinate is ignored.
 
-<small>[core/canvas.go:994](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L994)</small>
+<small>[core/canvas.go:1173](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1173)</small>
 
 #### func Rect
 
@@ -1075,7 +1163,7 @@ func Rect(x, y, w, h float64) *Path
 
 Rect is a closed rectangle with its top-left corner at (x, y).
 
-<small>[core/canvas.go:1003](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1003)</small>
+<small>[core/canvas.go:1182](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1182)</small>
 
 #### func Sector
 
@@ -1085,7 +1173,7 @@ func Sector(cx, cy, inner, outer, startDeg, sweepDeg float64) *Path
 
 Sector is a closed ring segment between radii inner and outer — a pie wedge when inner is 0, a donut segment otherwise. Angles are as for Path.Arc.
 
-<small>[core/canvas.go:1015](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1015)</small>
+<small>[core/canvas.go:1194](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1194)</small>
 
 #### func (*Path) Arc
 
@@ -1107,7 +1195,7 @@ The sweep is split into segments of at most 90°, and each becomes the cubic who
 	             │
 	             P2
 
-<small>[core/canvas.go:918](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L918)</small>
+<small>[core/canvas.go:1097](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1097)</small>
 
 #### func (*Path) Close
 
@@ -1117,7 +1205,7 @@ func (p *Path) Close() *Path
 
 Close joins the current point back to the start of the subpath. A later LineTo continues from that start, as it does on every platform.
 
-<small>[core/canvas.go:956](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L956)</small>
+<small>[core/canvas.go:1135](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1135)</small>
 
 #### func (*Path) CubicTo
 
@@ -1127,7 +1215,7 @@ func (p *Path) CubicTo(x1, y1, x2, y2, x, y float64) *Path
 
 CubicTo draws a cubic Bézier to (x, y) via control points (x1, y1) and (x2, y2).
 
-<small>[core/canvas.go:875](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L875)</small>
+<small>[core/canvas.go:1054](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1054)</small>
 
 #### func (*Path) LineTo
 
@@ -1137,7 +1225,7 @@ func (p *Path) LineTo(x, y float64) *Path
 
 LineTo draws a straight segment to (x, y). With no current point it moves there instead, which is what every platform's API does and what makes a polyline a single loop body.
 
-<small>[core/canvas.go:864](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L864)</small>
+<small>[core/canvas.go:1043](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1043)</small>
 
 #### func (*Path) MoveTo
 
@@ -1147,7 +1235,7 @@ func (p *Path) MoveTo(x, y float64) *Path
 
 MoveTo starts a new subpath at (x, y).
 
-<small>[core/canvas.go:855](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L855)</small>
+<small>[core/canvas.go:1034](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1034)</small>
 
 #### func (*Path) QuadTo
 
@@ -1157,7 +1245,7 @@ func (p *Path) QuadTo(qx, qy, x, y float64) *Path
 
 QuadTo draws a quadratic Bézier to (x, y) via control point (qx, qy). It is sent as the cubic that traces the identical curve: each cubic control point sits two thirds of the way from an end point to the quadratic one.
 
-<small>[core/canvas.go:887](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L887)</small>
+<small>[core/canvas.go:1066](https://github.com/rohanthewiz/grmob/blob/master/core/canvas.go#L1066)</small>
 
 ### type SelectMenuItem
 

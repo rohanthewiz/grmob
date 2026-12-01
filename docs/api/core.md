@@ -50,7 +50,7 @@ Package core's reference is split into 11 topic pages by source file. The index 
 | [Styling: the Style struct](core-style.md) | Style and the value types its fields take: alignment, flex, position, weights and edge insets. | 11 types, 13 functions and methods |
 | [Styling: style props](core-style-props.md) | The StyleProp constructors: spacing and per-side insets, flex, typography, colour, borders, per-corner radii and animation. | 2 types, 74 functions and methods |
 | [Theming](core-theme.md) | Themes, palettes, typography and spacing scales, and per-component defaults. | 5 types, 22 functions and methods |
-| [Controls](core-controls.md) | Buttons, text inputs, switches, sliders, selects, images, tab views, text grids and vector canvases. | 23 types, 48 functions and methods |
+| [Controls](core-controls.md) | Buttons, text inputs, switches, sliders, selects, images, tab views, text grids and vector canvases. | 24 types, 49 functions and methods |
 | [Editors](core-editors.md) | The code editor and the rich text editor, and the refs and commands that drive them. | 2 types, 15 functions and methods |
 | [Events & focus](core-events.md) | Event props and swipes, host and system events, focus refs and focus order, and scrolling a node into view. | 3 types, 25 functions and methods |
 | [Navigation & overlays](core-navigation.md) | The navigator stack, modals, toasts, deep links and opening URLs. | 4 types, 19 functions and methods |
@@ -257,6 +257,7 @@ Package core's reference is split into 11 topic pages by source file. The index 
     - [`func ButtonWithEvent`](core-controls.md#func-buttonwithevent)
     - [`func Canvas`](core-controls.md#func-canvas)
     - [`func CanvasMapping`](core-controls.md#func-canvasmapping)
+    - [`func CanvasTextPlacement`](core-controls.md#func-canvastextplacement)
     - [`func Checkbox`](core-controls.md#func-checkbox)
     - [`func GradientKey`](core-controls.md#func-gradientkey)
     - [`func Image`](core-controls.md#func-image)
@@ -279,6 +280,7 @@ Package core's reference is split into 11 topic pages by source file. The index 
     - [`type CanvasMirror`](core-controls.md#type-canvasmirror)
     - [`type CanvasScale`](core-controls.md#type-canvasscale)
     - [`type CanvasText`](core-controls.md#type-canvastext)
+    - [`type CanvasTextFallback`](core-controls.md#type-canvastextfallback)
     - [`type CanvasVAlign`](core-controls.md#type-canvasvalign)
     - [`type ContentMode`](core-controls.md#type-contentmode)
         - [`func ContentModes`](core-controls.md#func-contentmodes)

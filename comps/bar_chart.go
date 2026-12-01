@@ -3,7 +3,6 @@ package comps
 import (
 	"math"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/rohanthewiz/grmob/core"
 )
@@ -74,25 +73,25 @@ import (
 // chart shows each category's total at the end of its stack, and a grouped
 // one a value per bar.
 //
-// Text cannot be placed inside core.Canvas, so the values are a layer of
-// ordinary Text over it (core.ZStack), and each is placed by arithmetic Go can
-// do without knowing the drawn size of the plot:
+// The two orientations write them differently, because only one of them has
+// a decision Go cannot make:
 //
-//	vertical     across: the bar's share of the width, as flex weights —
-//	             the cells barValueCells centres on the bars
-//	             along:  px, because the plot is Height px tall and a
-//	             stretched viewBox maps y linearly onto it
-//	horizontal   along:  flex weights again, a spacer as long as the bar's
-//	             share of the width before the label
-//	             across: px bands, as the names column has
-//
-// A vertical chart keeps a label line of headroom above the plot (and one
-// below, when a value is negative), so a bar reaching the end of the axis
-// still has room for its label. A horizontal one cannot reserve room it
-// cannot measure, so a bar leaving too little of the plot past its tip for
-// its label (barValueRoom estimates that per label, from its length) carries
-// its value inside, against its end, in whichever of the theme's inks
-// contrasts with the bar.
+//	vertical     ordinary Text in a layer over the plot (core.ZStack),
+//	             placed by arithmetic Go can do without knowing the plot's
+//	             drawn size. Across: the bar's share of the width, as flex
+//	             weights (the cells barValueCells centres on the bars).
+//	             Along: px, because the plot is Height px tall and a
+//	             stretched viewBox maps y linearly onto it. A label line of
+//	             headroom is kept above the plot (and one below, when a value
+//	             is negative), so a bar that reaches the end of the axis
+//	             still has room for its label.
+//	horizontal   core.CanvasText in the plot's own canvas. The room past a
+//	             bar's tip is a share of a width only the host knows, so it
+//	             cannot be reserved. Each value is written past its tip with a
+//	             fallback inside the bar, against its end, in whichever of the
+//	             theme's inks contrasts with the bar. The host measures the
+//	             label and the plot and draws whichever place fits (see
+//	             bandValueShapes).
 type BarChart struct {
 	// Series are the groups' members, in order within each group. Value i of
 	// each series belongs to category i.
@@ -141,6 +140,15 @@ type BarChart struct {
 
 	// AccessibilityLabel replaces the generated summary.
 	AccessibilityLabel string
+}
+
+// valueFormat is Format, or formatValue when the chart sets none: what a shown
+// value is written with.
+func (c BarChart) valueFormat() func(float64) string {
+	if c.Format != nil {
+		return c.Format
+	}
+	return formatValue
 }
 
 // barSummaryLimit is the most categories whose values are all read out. Past
@@ -223,6 +231,12 @@ func (c BarChart) Render(ctx *core.Context) *core.Node {
 		Path:   zero,
 		Stroke: t.Colors.ControlBorderColor(), StrokeWidth: 1,
 	})
+	if c.Horizontal && c.ShowValues {
+		// Over the bars and the zero line. A vertical chart's values are Text
+		// laid over the plot instead (valueLayer): its headroom is reserved in
+		// px above the plot, so nothing needs measuring there.
+		shapes = append(shapes, c.bandValueShapes(t, n, fill, scale, colors, c.valueFormat())...)
+	}
 
 	canvas := core.Canvas(chartView, chartView, shapes, core.CanvasStretch, core.CanvasMirrorsRTL, core.Height(px(h)))
 
@@ -231,14 +245,11 @@ func (c BarChart) Render(ctx *core.Context) *core.Node {
 		legendView = legend(t, names, colors)
 	}
 
-	format := c.Format
-	if format == nil {
-		format = formatValue
-	}
+	format := c.valueFormat()
 	// Bars are separate marks, not samples of a line.
 	data := seriesData(c.Subject, c.Labels, n, c.Series, c.Format, scale.lo, scale.hi, false)
 	if c.Horizontal {
-		return c.horizontalFrame(ctx, scale, h, n, fill, canvas, legendView, colors, format, data)
+		return c.horizontalFrame(ctx, scale, h, n, canvas, legendView, data)
 	}
 	var values core.View
 	bottomExtra := 0.0
@@ -386,49 +397,10 @@ func (c BarChart) barValueCells(n int, fill float64, format func(float64) string
 	return texts, weights
 }
 
-// barValueRoom is the least share of a horizontal plot's width a bar must
-// leave past its tip for its value, text, to be written outside it; a bar
-// longer than that carries its value inside.
-//
-// It is an estimate, because Go cannot measure the plot or the text, but an
-// estimate per label rather than one quarter for all. A flat quarter (some
-// 55 px on a phone) put "85" inside a bar that had room to spare past its
-// tip, and let "$1,234,567" run out past the plot's edge, where it was cut.
-// The label's width is guessed from its rune count at barValueEm of the label
-// size, plus the gap before it, as a share of barPlotGuess:
-//
-//	label          runes   est. px   room
-//	"85"           2       13+4      0.08  (floored at barValueRoomMin)
-//	"$1.5k"        5       33+4      0.17
-//	"$1,234,567"   10      66+4      0.32
-//
-// The guessed plot is a phone's: a 402 pt screen less the page and card
-// insets and the 96 px name column. A wider screen has more room than
-// guessed, so its labels are only ever inside when they could have been
-// outside, never cut; a narrower plot can still cut one, with the ellipsis
-// every chart label takes (chartLabelText).
-func barValueRoom(text string) float64 {
-	px := float64(utf8.RuneCountInString(text))*barValueEm*chartLabelSize + barValueGap
-	return min(max(px/barPlotGuess, barValueRoomMin), barValueRoomMax)
-}
-
-const (
-	// barPlotGuess is the horizontal plot width barValueRoom assumes, in px.
-	barPlotGuess = 220.0
-	// barValueEm is the guessed advance of one label rune, in ems. Digits in
-	// the system fonts run 0.55 to 0.6 em; the top of that range errs toward
-	// writing a label inside, which cannot cut it at the plot's edge.
-	barValueEm = 0.6
-	// barValueGap is the padding between a tip and its outside label, in px.
-	barValueGap = 4.0
-	// barValueRoomMin keeps a one- or two-rune label from hugging the edge,
-	// where a rounding pixel would cut it.
-	barValueRoomMin = 0.08
-	// barValueRoomMax: a label wider than half the plot is cut outside or in;
-	// past half, inside is no better, and the bar has to be very long to
-	// qualify, so the cap keeps long labels from all going inside short bars.
-	barValueRoomMax = 0.5
-)
+// barValueGap is the distance between a horizontal bar's tip and its value,
+// in layout units: core.CanvasText.Gap for every value bandValueShapes
+// writes, outside the bar or in.
+const barValueGap = 4.0
 
 // barTip is where a ShowValues cell's label goes, along the value axis in
 // viewBox drawing coordinates (y down for vertical bars, x rightwards for
@@ -562,18 +534,56 @@ func (c BarChart) valueLayer(t *core.Theme, n int, fill float64, scale valueScal
 	return core.Row(items...), bottomExtra
 }
 
-// bandValueLayer is ShowValues for horizontal bars: a column h px tall of the
-// bands barValueCells weighs, each a row that puts its label past its bar's
-// tip, or inside the bar against its end when too little of the plot is left
-// (see barValueRoom). The three weights of a row always sum to the plot's
-// width, so a label's edge is the bar's end on every target.
+// bandValueShapes is ShowValues for horizontal bars: one core.CanvasText
+// per value, drawn in the plot's own canvas, which the host places. Each is
+// written at its bar's tip, past it, with a core.CanvasTextFallback inside
+// the bar against its end, and the host draws whichever fits (see "Fallback"
+// on core.CanvasText):
 //
-//	outside, positive   [ spacer: tip ][ label → ]
-//	inside,  positive   [ spacer: zero ][ ← label: zero..tip ][ rest ]
-//	outside, negative   [ ← label: tip ][ spacer: rest ]
-//	inside,  negative   [ spacer: tip ][ label → : tip..zero ][ rest ]
-func (c BarChart) bandValueLayer(t *core.Theme, n int, fill float64, scale valueScale, h float64,
-	colors []string, format func(float64) string) core.View {
+//	positive  first     past the tip      Align start, the text ink
+//	          fallback  inside, at the    Align end, the ink that reads on
+//	                    tip, zero..tip    the bar, spanned from zero to tip
+//	negative  the same, mirrored: before the tip (end), inside (start)
+//
+//	│ Rent │████████████████████ 1200 │   room past the tip: outside
+//	│ Food │██████████████████ 1900██│     none: inside, against its end
+//	         0                     tip
+//
+// # Why in the canvas, and not Text over it
+//
+// Whether a label fits past its bar depends on the plot's drawn width and
+// the label's drawn width, and Go knows neither. It used to place ordinary
+// Text in a layer over the plot and guess the plot at 220 px and each glyph
+// at 0.6 em (barValueRoom, N-024). A wider screen put labels inside that had
+// room outside, and a narrower one cut them at the edge. A canvas text is
+// drawn by the host after layout, when it knows both widths, so the decision
+// is exact on the web, Android and iOS. htmlout's static export has no
+// script, so it shows each label past its tip.
+//
+// What that costs: a canvas text has a fixed size (core.CanvasText's Size is
+// in layout units), so on Android these values no longer grow with the
+// system font size while the category names and ticks beside them do. A
+// drawing's labels must not outgrow the drawing, which is the rule every
+// canvas text already follows.
+//
+// # Geometry
+//
+// Along the value axis a label's anchor is its bar's tip in viewBox units,
+// barValueTips's answer. Across it, the label's y is the centre of its bar,
+// from the same shares barValueCells gives the vertical chart's cells, laid
+// down the 100-unit band axis. That is barRects's arithmetic, so a label
+// centres on its bar exactly. The gap is in layout units, so it reads the
+// same on a phone and a tablet.
+//
+// Each label is clipped to the plot's width. When it fits in neither place,
+// the host draws it past the tip (or before it, for a negative bar), and the
+// clip cuts it at the plot's edge. Otherwise it would run over the category
+// names on one side or out of the chart on the other. The clip runs a
+// whole plot's height past the top and the bottom, so the first and last
+// bands' label lines are never shaved: a band can be shorter than a line of
+// text.
+func (c BarChart) bandValueShapes(t *core.Theme, n int, fill float64, scale valueScale,
+	colors []string, format func(float64) string) []core.Shape {
 	texts, weights := c.barValueCells(n, fill, format)
 	tips := c.barValueTips(n, scale, colors)
 	total := 0.0
@@ -583,94 +593,34 @@ func (c BarChart) bandValueLayer(t *core.Theme, n int, fill float64, scale value
 	if len(texts) == 0 || len(tips) != len(texts) || total <= 0 {
 		return nil
 	}
-	// The gap between a label and its bar's tip is a fixed-width box in a Row,
-	// not a PaddingLeft or PaddingRight. Under RTL the chart mirrors
-	// (core.CanvasMirrorsRTL) and so does every Row. When this was written the
-	// web's padding did not: the natives read Padding.Left as the leading side
-	// and the web wrote a physical padding-left. The web writes padding-inline
-	// now (see core.EdgeInsets), so a padding would also work; the Row is kept
-	// because it is leading-relative by construction rather than by a rule
-	// every target has to restate, and TestHorizontalValuesFollowOrEnterTheBar
-	// pins it.
-	//
-	//	gapLead   [ gap ][ label ]   the gap on the label's leading side
-	//	gapTrail  [ label ][ gap ]   the gap on its trailing side
-	const gap = barValueGap
-	const (
-		gapNone = iota
-		gapLead
-		gapTrail
-	)
-	segment := func(weight float64, text string, align core.Alignment, ink string, side int) core.View {
-		if weight <= 1e-9 {
-			return nil
-		}
-		props := []core.PropsAndChildren{
-			core.Padding(0),
-			core.FlexGrow(weight),
-			core.FlexBasis("0"),
-			core.MinWidth("0px"),
-		}
-		if text != "" {
-			label := core.Column(core.Padding(0), core.FlexGrow(1), core.FlexBasis("0"), core.MinWidth("0px"),
-				chartLabelText(t, text, align, ink))
-			spacer := core.Box(core.Padding(0), core.Width(px(gap)), core.FlexShrink(0))
-			row := []core.PropsAndChildren{core.Padding(0), core.Gap(0), core.Width("100%"),
-				core.AlignItemsProp(core.AlignItemsCenter)}
-			switch side {
-			case gapLead:
-				row = append(row, spacer, label)
-			case gapTrail:
-				row = append(row, label, spacer)
-			default:
-				row = append(row, label)
-			}
-			props = append(props, core.Row(row...))
-		}
-		return core.Column(props...)
-	}
-
-	items := make([]core.PropsAndChildren, 0, len(texts)+5)
-	items = append(items, core.Padding(0), core.Gap(0), core.Width("100%"), core.Height(px(h)),
-		core.AccessibilityHidden())
+	var out []core.Shape
+	run := 0.0 // the band axis consumed before cell k, in weight units
 	for k, text := range texts {
-		row := []core.PropsAndChildren{
-			core.Padding(0),
-			core.Gap(0),
-			core.Height(px(h * weights[k] / total)),
-			core.AlignItemsProp(core.AlignItemsCenter),
-		}
+		mid := (run + weights[k]/2) / total * chartView
+		run += weights[k]
 		tip := tips[k]
 		if !tip.ok || text == "" {
-			items = append(items, core.Row(row...))
 			continue
 		}
-		p, z := tip.at/chartView, tip.zero/chartView
-		outside, inside := t.Colors.TextSecondary, contrastInk(tip.color, t.Colors.TextPrimary, t.Colors.Background)
-		room := barValueRoom(text)
-		switch {
-		case !tip.negative && (1-p >= room || p-z < room):
-			row = append(row,
-				segment(p, "", core.AlignStart, "", gapNone),
-				segment(1-p, text, core.AlignStart, outside, gapLead))
-		case !tip.negative:
-			row = append(row,
-				segment(z, "", core.AlignStart, "", gapNone),
-				segment(p-z, text, core.AlignEnd, inside, gapTrail),
-				segment(1-p, "", core.AlignStart, "", gapNone))
-		case p >= room || z-p < room:
-			row = append(row,
-				segment(p, text, core.AlignEnd, outside, gapTrail),
-				segment(1-p, "", core.AlignStart, "", gapNone))
-		default:
-			row = append(row,
-				segment(p, "", core.AlignStart, "", gapNone),
-				segment(z-p, text, core.AlignStart, inside, gapLead),
-				segment(1-z, "", core.AlignStart, "", gapNone))
+		label := &core.CanvasText{
+			X: tip.at, Y: mid, Content: text, Size: chartLabelSize, Gap: barValueGap,
+			Fallback: &core.CanvasTextFallback{
+				X:     tip.at,
+				Align: core.CanvasAlignEnd,
+				Fill:  contrastInk(tip.color, t.Colors.TextPrimary, t.Colors.Background),
+				From:  tip.zero, To: tip.at,
+			},
 		}
-		items = append(items, core.Row(row...))
+		if tip.negative {
+			label.Align, label.Fallback.Align = core.CanvasAlignEnd, core.CanvasAlignStart
+		}
+		out = append(out, core.Shape{
+			Fill: t.Colors.TextSecondary,
+			Text: label,
+			Clip: core.Rect(0, -chartView, chartView, 3*chartView),
+		})
 	}
-	return core.Column(items...)
+	return out
 }
 
 // chartLabelText is one line of chart label text: the label size, cut with an
@@ -688,8 +638,8 @@ func chartLabelText(t *core.Theme, text string, align core.Alignment, ink string
 
 // horizontalFrame lays out a horizontal bar chart: the name column, the plot
 // over its tick labels, and the value column. See "Horizontal" above.
-func (c BarChart) horizontalFrame(ctx *core.Context, scale valueScale, h float64, n int, fill float64,
-	canvas, legendView core.View, colors []string, format func(float64) string, data core.ChartData) *core.Node {
+func (c BarChart) horizontalFrame(ctx *core.Context, scale valueScale, h float64, n int,
+	canvas, legendView core.View, data core.ChartData) *core.Node {
 	t := ctx.Theme()
 
 	labelWidth := c.LabelWidth
@@ -713,14 +663,9 @@ func (c BarChart) horizontalFrame(ctx *core.Context, scale valueScale, h float64
 		}
 	}
 
-	// The plot, with the values laid over it when shown. The stack is pinned
-	// to the canvas's own size so neither layer decides it (see core.ZStack).
+	// The plot. Its values, when shown, are shapes in the canvas itself
+	// (bandValueShapes, added in Render), not a layer over it.
 	plot := canvas
-	if c.ShowValues {
-		if layer := c.bandValueLayer(t, n, fill, scale, h, colors, format); layer != nil {
-			plot = core.ZStack(core.Padding(0), core.Width("100%"), core.Height(px(h)), canvas, layer)
-		}
-	}
 	row := []core.PropsAndChildren{
 		core.Padding(0),
 		core.Gap(6),

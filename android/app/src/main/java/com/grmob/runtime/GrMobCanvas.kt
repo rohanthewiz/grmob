@@ -185,19 +185,27 @@ private fun canvasPath(ops: List<*>, vp: CanvasViewport): Path {
  *
  * The line's height is the font's ascent to descent, the same edges the web's
  * text-before-edge and text-after-edge name. No fill paints nothing.
+ *
+ * Where along x is canvasTextPlace's answer (GrMobCanvasGeometry.kt): the
+ * anchor less the aligned share of the width, pushed by core.CanvasText.Gap,
+ * or the fallback's place when the text would not fit inside the box at its
+ * own (core.CanvasText.Fallback). The measurement it needs is the one this
+ * function already made, so the decision costs no second layout, and it is
+ * made on every draw, which is every resize. The fallback's colour is given
+ * to drawText rather than to the measured style, so one TextLayoutResult
+ * serves both places.
  */
 private fun DrawScope.drawCanvasText(
     props: Map<String, Any?>, vp: CanvasViewport, reflected: Boolean,
     measurer: TextMeasurer,
 ) {
-    val color = GrMobStyle.parseColor(props["fill"] as? String) ?: return
     val text = props["text"] as? String ?: return
+    val fill = GrMobStyle.parseColor(props["fill"] as? String)
     val at = (props["at"] as? List<*>)?.mapNotNull { (it as? Number)?.toDouble() }?.takeIf { it.size == 2 } ?: listOf(0.0, 0.0)
     val sizeDp = (props["size"] as? Number)?.toFloat()?.takeIf { it > 0f } ?: 12f
     val layout = measurer.measure(
         AnnotatedString(text),
         style = TextStyle(
-            color = color,
             fontSize = sizeDp.dp.toSp(),
             fontWeight = if (props["bold"] == true) FontWeight.Bold else FontWeight.Normal,
         ),
@@ -205,20 +213,19 @@ private fun DrawScope.drawCanvasText(
         softWrap = false,
         maxLines = 1,
     )
-    var share = when (props["align"]) {
-        "middle" -> 0.5f
-        "end" -> 1f
-        else -> 0f
-    }
-    if (reflected) share = 1f - share
+    val place = canvasTextPlace(
+        props, layout.size.width.toDouble(), size.width.toDouble(), vp, reflected, density.toDouble(),
+    )
+    // The fallback's own colour, else the text's; neither paints nothing.
+    val color = if (place.fallback) GrMobStyle.parseColor(props["fallbackFill"] as? String) ?: fill else fill
+    if (color == null) return
     val drop = when (props["valign"]) {
         "top" -> 0f
         "bottom" -> 1f
         else -> 0.5f
     }
-    val x = (at[0] * vp.scaleX + vp.offsetX).toFloat()
     val y = (at[1] * vp.scaleY + vp.offsetY).toFloat()
-    drawText(layout, topLeft = Offset(x - share * layout.size.width, y - drop * layout.size.height))
+    drawText(layout, color = color, topLeft = Offset(place.left.toFloat(), y - drop * layout.size.height))
 }
 
 /** One CanvasShape: its fill, then its stroke. */
