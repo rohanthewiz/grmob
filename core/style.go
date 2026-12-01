@@ -897,9 +897,21 @@ type Style struct {
 	//     Z Fold6 with a USB keyboard: with a Drawer shut, Tab had gone
 	//     through the hidden panel's ✕ and rows, drawing and saying nothing;
 	//     it now goes from the screen's last control to the next one.
-	//   - SwiftUI does not. Its nearest tool, .disabled(true), dims system
-	//     controls, which is not the same claim, so the iPad's gap is recorded
-	//     rather than approximated.
+	//   - SwiftUI reads it for the controls an iPad keyboard reaches. With
+	//     Full Keyboard Access off, as it is by default, Tab and Shift-Tab
+	//     move between UIKit text fields and text views and never reach a
+	//     plain SwiftUI Button, and AccessibilityHidden did not stop them.
+	//     So the gate is on the four text controls (the inputs, CodeEditor
+	//     and RichText), and each refuses both focus and the responder under
+	//     an Inert node. Refusing focus alone leaked through UIKit's own
+	//     text-field traversal. Checked on the iOS 26.5 iPad simulator: with
+	//     the subtree inert, no Tab, Shift-Tab, tap or core.Focus reached its
+	//     fields, and a field already holding the keyboard gave it up. A
+	//     SwiftUI modifier was not used. .focusable(false) leaked as well,
+	//     .focusable(true) is not a neutral "off" state, and .disabled dims.
+	//     Under Full Keyboard Access, SwiftUI's own controls are left to
+	//     AccessibilityHidden, which is unverified. See
+	//     ios/GrMob/Runtime/GrMobInert.swift.
 	//
 	// Set AccessibilityHidden beside it when readers on the phones should be
 	// kept out too, as Drawer does.

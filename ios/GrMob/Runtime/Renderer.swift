@@ -97,6 +97,12 @@ struct RenderNode: View {
             // shape again; see GrMobSwipe.
             .modifier(GrMobSwipe(horizontal: node.stringProp("onSwipe"),
                                  vertical: node.stringProp("onVerticalSwipe")))
+            // core.Inert's keyboard half: opens \.grMobInert for this node
+            // and its subtree, which the UIKit text controls read. The same
+            // unconditional shape once more, and for the same reason:
+            // comps.Drawer flips Inert on both its layers at every open and
+            // close, and a branch would rebuild both. See GrMobInert.swift.
+            .modifier(GrMobInertScope(inert: node.style?.inert ?? false))
     }
 
     @ViewBuilder private var content: some View {

@@ -111,8 +111,8 @@ private struct GrMobLineFieldRepresentable: UIViewRepresentable {
 
     func makeCoordinator() -> GrMobTextInputCoordinator { GrMobTextInputCoordinator() }
 
-    func makeUIView(context: Context) -> UITextField {
-        let field = UITextField()
+    func makeUIView(context: Context) -> GrMobGatedTextField {
+        let field = GrMobGatedTextField()
         field.borderStyle = .none
         field.delegate = context.coordinator
         field.addTarget(context.coordinator, action: #selector(GrMobTextInputCoordinator.editingChanged),
@@ -129,7 +129,7 @@ private struct GrMobLineFieldRepresentable: UIViewRepresentable {
     /// ideal size (a flex Row measuring its children's bases), the width of the
     /// text or the placeholder, whichever is wider. The height is one line of
     /// the field's font.
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: GrMobGatedTextField, context: Context) -> CGSize? {
         let intrinsic = uiView.intrinsicContentSize
         let placeholder = (uiView.attributedPlaceholder?.size().width).map { ceil($0) } ?? 0
         let ideal = max(intrinsic.width, placeholder)
@@ -140,7 +140,7 @@ private struct GrMobLineFieldRepresentable: UIViewRepresentable {
     /// The coordinator's settings first, because the value and the focus
     /// command below call back into it; the value before the focus command,
     /// so the responder arrives at text this pass has already settled.
-    func updateUIView(_ field: UITextField, context: Context) {
+    func updateUIView(_ field: GrMobGatedTextField, context: Context) {
         let coordinator = context.coordinator
         coordinator.configure(node: node, runtime: runtime)
 
@@ -163,6 +163,9 @@ private struct GrMobLineFieldRepresentable: UIViewRepresentable {
         // `.disabled(true)` in grMobBox reaches a representable as the
         // environment's isEnabled, and a UITextField has to be told.
         field.isEnabled = context.environment.isEnabled
+        // core.Inert above: out of Tab's reach and refusing the responder,
+        // set before the focus command below; see GrMobInert.swift.
+        field.inert = context.environment.grMobInert
         applyAccessibility(field, node.style)
 
         coordinator.applyValue(node.stringProp("value"), editSeq: node.intProp("editSeq"),
@@ -213,6 +216,8 @@ private struct GrMobTextAreaRepresentable: UIViewRepresentable {
         // would still select, which is not what core.Style.Disabled means.
         view.isEditable = context.environment.isEnabled
         view.isSelectable = context.environment.isEnabled
+        // core.Inert, as on the line field; see GrMobInert.swift.
+        view.inert = context.environment.grMobInert
         applyAccessibility(view, node.style)
 
         coordinator.applyValue(node.stringProp("value"), editSeq: node.intProp("editSeq"),
@@ -224,7 +229,7 @@ private struct GrMobTextAreaRepresentable: UIViewRepresentable {
 
 /// The TextArea's view: a UITextView with the insets SwiftUI's plain field
 /// had (none), and a placeholder, which UITextView does not draw.
-final class GrMobTextAreaView: UITextView {
+final class GrMobTextAreaView: GrMobGatedTextView {
     let placeholder = UILabel()
     /// The attributes every run of text is drawn with. A UITextView keeps
     /// them on the text itself, so text assigned from Go gets them here and

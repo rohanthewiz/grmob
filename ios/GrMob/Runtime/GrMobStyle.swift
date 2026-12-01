@@ -256,6 +256,10 @@ struct GrMobStyle: Equatable {
     var accessibilityValue: ValueRange = ValueRange()
     /// Platform disabled state; see Go's core.Style.Disabled.
     var disabled: Bool = false
+    /// Go's core.Style.Inert: the keyboard half only. RenderNode opens
+    /// \.grMobInert at this node and the UIKit text controls under it refuse
+    /// focus and the responder; see GrMobInert.swift.
+    var inert: Bool = false
     var transition: String = ""
 
     /// The spacing between items stacked along one axis, resolving the CSS
@@ -363,6 +367,7 @@ struct GrMobStyle: Equatable {
         s.accessibilityKeyShortcuts = str("AccessibilityKeyShortcuts")
         s.accessibilityValue = parseValueRange(obj["AccessibilityValue"] as? [String: Any])
         s.disabled = obj["Disabled"] as? Bool ?? false
+        s.inert = obj["Inert"] as? Bool ?? false
         s.transition = str("Transition")
         return s
     }

@@ -135,6 +135,10 @@ private struct GrMobCodeEditorRepresentable: UIViewRepresentable {
         // difference between read-only and disabled. core.ReadOnly says so.
         view.textView.isEditable = !node.boolProp("readOnly")
         view.showsGutter = node.boolProp("lineNumbers")
+        // core.Inert above, on the buffer, which is what takes focus and the
+        // responder (the box and the gutter take neither); see
+        // GrMobInert.swift.
+        view.textView.inert = context.environment.grMobInert
 
         coordinator.applyValue(node.stringProp("value"),
                                editSeq: node.intProp("editSeq"),
@@ -831,7 +835,7 @@ final class GrMobCodeCoordinator: NSObject, UITextViewDelegate {
 /// So the container is put back on both sides of UIKit's own layout pass, and
 /// after every frame assignment (GrMobCodeEditorView.layoutSubviews). Each is
 /// a size comparison when nothing has changed.
-final class GrMobUnwrappedTextView: UITextView {
+final class GrMobUnwrappedTextView: GrMobGatedTextView {
     override func layoutSubviews() {
         holdContainerUnbounded()
         super.layoutSubviews()

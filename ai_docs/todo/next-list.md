@@ -43,14 +43,6 @@ with each item's `raised` traced back through all session docs.
 - **N-051** · raised `2026-0918-2310-mi-max-3-android-10-force-dark-theme-sweep` · value low
   **Why the decor-view force-dark flag stopped holding after an AndroidView
   attached is undiagnosed.** Moot for this app. (was #68)
-- **N-099** · raised `2026-0919-1254-fold6-talkback-hid-harness-focus-after-navigation-inert-named-controls` · value low
-  **SwiftUI does not read `Inert`.** Compose reads its keyboard half
-  (2026-0919-1254 §5). On iOS a hardware keyboard can still Tab into a
-  Drawer's shut panel. Documented on `core.Style.Inert` and in
-  `comps/drawer.go`. Nobody has hit it on a device. Split out of N-002 on
-  2026-10-10, where it sat as a check whose answer was already known. N-001
-  declines composing the shut panel differently. This item is only the
-  focus gate.
 - **N-113** · raised `2026-1017-2211-gallery-widget` · value low
   **core's paint transforms stop at Rotate and Translate.** A 3-D card flip
   needs rotation about the vertical axis with perspective, and a real zoom
@@ -262,6 +254,13 @@ defect, which then becomes its own Open item.
   - Renamed 2026-10-10 to `testEscapeClosesTheDrawer`, with a doc that says
     why the Dialog is this item's check and not the test's (`421ff1b`). It
     still passes with its expected failure.
+  - 2026-12-01: core.Inert under Full Keyboard Access joins it (N-099).
+    SwiftUI's own controls (Button, Toggle, Slider, the select Menu) are not
+    gated by Inert on iOS. Without Full Keyboard Access, Tab never reaches
+    them. With it on through simctl's preference, the probe could not see
+    where focus went. The check: on a real iPad with Full Keyboard Access
+    on, a shut Drawer's ✕ and rows, and the screen behind an open one, are
+    not reached. AccessibilityHidden is expected to keep them out.
 - **N-005** · raised `2026-0914-2319-next-list-row-hug-box-chords-and-a-strip-that-divides` · value low
   **iOS chords.** Page-global chords were verified once, and the chord gate
   (behind a modal, inside a shut Drawer panel) is unheard. (was #6;
@@ -1000,6 +999,24 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-099** · raised `2026-0919-1254-fold6-talkback-hid-harness-focus-after-navigation-inert-named-controls` · value low
+  · closed 2026-12-01, `2026-1201-1314-n099-ios-inert-keyboard-gate` — the iOS text controls now refuse focus and
+  the keyboard under an Inert node. A scratch probe on the iPad simulator
+  showed that, with Full Keyboard Access off, Tab reaches only UIKit text
+  fields and text views, never a plain SwiftUI Button, and that
+  AccessibilityHidden does not stop it. `\.grMobInert` is opened at every
+  Inert node by an unconditional `GrMobInertScope` in `RenderNode`, so a flip
+  keeps identity. The line field, text area, code buffer and rich-text
+  document are `GrMobGatedTextField` / `GrMobGatedTextView`
+  (`ios/GrMob/Runtime/GrMobInert.swift`). Each refuses `canBecomeFocused`
+  and `canBecomeFirstResponder` while inert, and resigns one runloop turn
+  after turning inert. Refusing focus alone leaked through UIKit's
+  text-field traversal. Seen in a scratch GrMob app on the iPad simulator:
+  with the column inert, Tab went from the field above to the field below,
+  and a tap, a typed key and `core.Focus` all missed the inert fields. With
+  it off, all of them reached the fields, and a focused field gave up the
+  keyboard when Inert turned on. The Full Keyboard Access check went to
+  N-004.
 - **N-098** · raised `2026-0922-0204-n076-logical-insets-hidden-fill-ios-carry-talkback-sweep` · value medium (API decision)
   · closed 2026-12-01, `2026-1201-1130-n098-mirrors-rtl-disclosure-chevron` — new API, the option the item named, chosen by
   the user over a bidi-mirrored "›" or a Canvas chevron. `core.MirrorsRTL()`

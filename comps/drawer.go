@@ -78,9 +78,10 @@ import "github.com/rohanthewiz/grmob/core"
 //     content layer is also core.Inert while the drawer is open: Tab and
 //     Shift-Tab stay in the panel (and the browser's own chrome), and a
 //     pointer cannot reach the screen through a gap in the scrim. Compose
-//     reads Inert too, so a hardware keyboard on Android stays in the panel;
-//     SwiftUI does not, so one on an iPad can still reach the screen, which
-//     Style.Inert records.
+//     reads Inert too, so a hardware keyboard on Android stays in the panel.
+//     On iOS the screen's text fields and editors refuse Tab and the
+//     keyboard, and those are what an iPad keyboard reaches without Full
+//     Keyboard Access (see Style.Inert).
 //   - The Android back button. A Dialog closes on it; a layer does not, so
 //     the panel layer carries core.OnBack(OnDismiss) while open. The panel is
 //     inside the screen and composed after it, so back closes the drawer
@@ -143,12 +144,13 @@ import "github.com/rohanthewiz/grmob/core"
 //   - Readers and Tab. The whole layer is AccessibilityHidden and Inert while
 //     shut, so no reader finds the panel and, on the web, Tab skips it.
 //   - A hardware keyboard on the phones. Compose reads Inert (see
-//     core.Style.Inert), so on Android Tab passes a shut panel by. SwiftUI
-//     does not, so on an iPad a shut panel's rows are composed and reachable
-//     by a keyboard's focus traversal, where a Display none panel was not
-//     composed at all. Disabled would stop that and is not used: it dims the
-//     ✕, a native Button, for the length of the slide out. Recorded rather
-//     than approximated, as Inert's own gap is.
+//     core.Style.Inert), so on Android Tab passes a shut panel by. On iOS a
+//     text field or editor in a shut panel's Body refuses Tab and the
+//     keyboard. The ✕ and the rows are not Tab stops on an iPad without Full
+//     Keyboard Access. With it on, AccessibilityHidden is what is expected to
+//     keep them out, and that is unverified. Disabled would cover the ✕ and is
+//     not used: it dims the ✕, a native Button, for the length of the slide
+//     out.
 //   - Composition. The panel's subtree is composed while shut. A handful of
 //     rows is cheap; a Body holding a long list would pay for it.
 //
@@ -464,8 +466,8 @@ func (d Drawer) scrim() core.View {
 		}
 	}
 	// Open only, and this is load-bearing on the phones: the shut layer is
-	// still displayed over the screen, and neither native reads Inert, so a
-	// tappable full-size scrim left there would swallow every touch meant for
-	// the screen beneath.
+	// still displayed over the screen, and neither native reads Inert's
+	// pointer half (each takes only the keyboard's), so a tappable full-size
+	// scrim left there would swallow every touch meant for the screen beneath.
 	return core.Box(items...)
 }

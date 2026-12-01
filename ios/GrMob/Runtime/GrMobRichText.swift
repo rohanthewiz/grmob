@@ -81,8 +81,8 @@ private struct GrMobRichTextRepresentable: UIViewRepresentable {
 
     func makeCoordinator() -> GrMobRichTextCoordinator { GrMobRichTextCoordinator() }
 
-    func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
+    func makeUIView(context: Context) -> GrMobGatedTextView {
+        let view = GrMobGatedTextView()
         view.delegate = context.coordinator
         view.backgroundColor = .clear
         view.textContainerInset = .zero
@@ -120,7 +120,7 @@ private struct GrMobRichTextRepresentable: UIViewRepresentable {
     /// Unlike a code buffer this text wraps, so the width is the input to the
     /// measurement rather than an output of it. An ideal-size query with no
     /// width measures unwrapped, which is what a SwiftUI Text answers too.
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView,
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: GrMobGatedTextView,
                       context: Context) -> CGSize? {
         if let height = proposal.height, height.isFinite { return nil }
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil }
@@ -129,7 +129,7 @@ private struct GrMobRichTextRepresentable: UIViewRepresentable {
         return CGSize(width: width ?? fitted.width, height: ceil(fitted.height))
     }
 
-    func updateUIView(_ view: UITextView, context: Context) {
+    func updateUIView(_ view: GrMobGatedTextView, context: Context) {
         let coordinator = context.coordinator
         coordinator.runtime = runtime
         coordinator.onChange = node.stringProp("onChange")
@@ -138,6 +138,9 @@ private struct GrMobRichTextRepresentable: UIViewRepresentable {
         // isEditable, not isUserInteractionEnabled: a read-only document is
         // still content the reader is meant to select and copy.
         view.isEditable = !node.boolProp("readOnly")
+        // core.Inert above: out of Tab's reach and refusing the responder,
+        // before the focus command at the end; see GrMobInert.swift.
+        view.inert = context.environment.grMobInert
         coordinator.applyDoc(node.stringProp("doc"),
                              editSeq: node.intProp("editSeq"),
                              editEpoch: node.intProp("editEpoch"),
