@@ -16,6 +16,10 @@ type disclosureShape struct {
 	buttonLabel  string
 	expanded     core.ExpandedState
 	chevron      string
+	// chevronMirrors is whether the glyph carries core.MirrorsRTL, which is
+	// what makes a collapsed "▸" point the reading direction under RTL
+	// (N-098). Part of the shape so every disclosure is held to it at once.
+	chevronMirrors bool
 }
 
 // readDisclosure locates the shape inside a rendered subtree.
@@ -56,6 +60,7 @@ func readDisclosure(t *testing.T, n *core.Node) disclosureShape {
 	}
 
 	var chevron string
+	var mirrors bool
 	if glyph := findFirst(button, func(c *core.Node) bool {
 		if c.Type != "Text" {
 			return false
@@ -64,6 +69,7 @@ func readDisclosure(t *testing.T, n *core.Node) disclosureShape {
 		return s == "▸" || s == "▾"
 	}); glyph != nil {
 		chevron, _ = glyph.Props["content"].(string)
+		mirrors = glyph.Style != nil && glyph.Style.MirrorRTL
 	}
 
 	return disclosureShape{
@@ -72,6 +78,8 @@ func readDisclosure(t *testing.T, n *core.Node) disclosureShape {
 		buttonLabel:  button.Style.AccessibilityLabel,
 		expanded:     button.Style.AccessibilityExpanded,
 		chevron:      chevron,
+
+		chevronMirrors: mirrors,
 	}
 }
 
@@ -117,6 +125,8 @@ func TestBothDisclosuresBuildTheSameShape(t *testing.T) {
 			buttonLabel:  "January 2026",
 			expanded:     state,
 			chevron:      chevron,
+
+			chevronMirrors: true,
 		}
 		if acc != want {
 			t.Errorf("open=%v: Accordion built %+v, want %+v", open, acc, want)

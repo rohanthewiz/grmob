@@ -220,6 +220,11 @@ a `# Theme roles read` table.
   of a row, give a sibling `FlexGrow(1)` instead of using `JustifyBetween`.
 - Physical padding does not mirror under RTL on the web; indent with a leading
   spacer.
+- A directional glyph does not flip under RTL by itself: "▸" and "→" point
+  right in Arabic. Pass `core.MirrorsRTL()` to the Text that draws it. Never
+  pass it to words, to "‹ ›" (already bidi-mirrored, and mirroring them again
+  turns them back), or to a play ▶. It reflects the whole box, so keep the
+  glyph's Text at its own width and put any fixed column on a wrapper.
 
 ## 4. Accessibility
 

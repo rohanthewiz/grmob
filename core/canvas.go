@@ -134,6 +134,18 @@ func Canvas(w, h float64, shapes []Shape, props ...PropsAndChildren) View {
 			"vh":    h,
 			"scale": string(CanvasFit),
 		}, props)
+		// core.MirrorsRTL on a Canvas is the canvas's own reflection. The
+		// Style form would reflect the whole <svg> or view, which mirrors
+		// the CanvasText glyphs into unreadable shapes and leaves a tap
+		// reported in the unreflected frame; CanvasMirrorsRTL handles both.
+		// The field is cleared so no renderer ever sees two reflections of
+		// one canvas (they would cancel), and so the web runtime's style
+		// pass, which writes `transform` on the <svg> itself, has nothing of
+		// this to write there.
+		if n.Style.MirrorRTL {
+			n.Props["mirror"] = true
+			n.Style.MirrorRTL = false
+		}
 		// Decoration unless named; see "Accessibility" above. Written into the
 		// style rather than left for each renderer to infer, so the four
 		// targets share one rule instead of four readings of it.

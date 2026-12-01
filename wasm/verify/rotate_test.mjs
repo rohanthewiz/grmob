@@ -58,6 +58,53 @@ test("returning to zero clears the transform on the live element", () => {
         "the dial stuck at its last angle instead of returning to north");
 });
 
+// core.MirrorsRTL: a function at the head of Rotate's own transform list, the
+// direction rule its --grmob-inline needs, and the same totality rule as
+// Rotate when a node stops mirroring.
+
+test("a mirroring node reflects before it turns and brings the direction rule", () => {
+    const { rt, at } = mount([
+        box({ MirrorRTL: true }),
+        box({ MirrorRTL: true, Rotate: 90 }),
+    ]);
+    assert.equal(at(0).style.transform, "scale(var(--grmob-inline, 1), 1)");
+    // Functions apply right to left: turned, then reflected. The other order
+    // would point an open chevron up under RTL.
+    assert.equal(at(1).style.transform, "scale(var(--grmob-inline, 1), 1) rotate(90deg)");
+    const texts = rt.document.head.children.map((s) => s.textContent);
+    assert.deepEqual(texts, ["[dir=rtl]{--grmob-inline:-1}[dir=ltr]{--grmob-inline:1}"],
+        "the reflection reads --grmob-inline, so the direction rule must be on the page, once");
+});
+
+test("a node that stops mirroring loses the reflection and keeps its turn", () => {
+    const { rt, at } = mount([box({ MirrorRTL: true, Rotate: 30 })]);
+    rt.GrMob.patch(JSON.stringify([
+        { Type: "update-style", TargetID: "root/0", Changes: { Rotate: 30 } },
+    ]));
+    rt.drainFrames();
+    assert.equal(at(0).style.transform, "rotate(30deg)",
+        "the reflection stood on the live element after MirrorRTL was dropped");
+});
+
+test("a mirrored canvas keeps its own scale through a style patch", () => {
+    // CanvasMirrorsRTL owns `scale` on the <svg>, and the <svg> is the
+    // Canvas's own element, so the style pass reaches it. The reflection a
+    // Style asks for is a transform function for this reason: a `scale`
+    // written by the style pass would have erased the canvas's on every
+    // update-style patch.
+    const { rt, at } = mount([{
+        Type: "Canvas", Style: { Width: "10px" },
+        Props: { vw: 10, vh: 10, scale: "fit", mirror: true },
+    }]);
+    assert.equal(at(0).style.scale, "var(--grmob-inline, 1) 1");
+    rt.GrMob.patch(JSON.stringify([
+        { Type: "update-style", TargetID: "root/0", Changes: { Width: "12px" } },
+    ]));
+    rt.drainFrames();
+    assert.equal(at(0).style.scale, "var(--grmob-inline, 1) 1",
+        "a style patch erased the canvas's reflection");
+});
+
 // core.Spin: an animation list entry, the keyframes it names, and the same
 // totality rule as Rotate when it stops.
 

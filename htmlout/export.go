@@ -108,7 +108,8 @@ const exportViewport = "width=device-width, initial-scale=1"
 // core.GlideKeyframes when any node glides, core.ReducedMotionCSS when any
 // node declares a Transition, core.TranslateDirectionCSS when any node
 // translates along x (a glide included, since its keyframes read
-// --grmob-inline). A tree with none of them gets no stylesheet at all.
+// --grmob-inline, and a mirroring node or canvas, whose reflection reads it
+// too). A tree with none of them gets no stylesheet at all.
 //
 // It also carries the one rule that is not about motion, borderBoxCSS, on the
 // same conditional terms (see needsBorderBox): these <style>s are this
@@ -153,6 +154,10 @@ func motionRule(b *element.Builder, wanted bool, rule string) (x any) {
 // motion is what treeMotion found: which of the head's rules the tree needs.
 // borderBox is the odd one out — a sizing rule, not a motion one — and rides
 // here so that one walk answers "is there a head, and what is in it".
+//
+// translatesX is named for its first reader and now means "something reads
+// --grmob-inline": a translate along x, a glide, a CanvasMirrorsRTL canvas
+// and a core.MirrorsRTL node all do, and all need the one direction rule.
 type motion struct {
 	spins, glides, transitions, translatesX bool
 	borderBox                               bool
@@ -218,7 +223,11 @@ func treeMotion(n *core.Node) (m motion) {
 		m.spins = n.Style.Spin != 0
 		m.glides = n.Style.Glide != 0
 		m.transitions = n.Style.Transition != ""
-		m.translatesX = m.glides || translateLength(n.Style.TranslateX) != ""
+		// core.MirrorsRTL's reflection is scale(var(--grmob-inline, 1), 1),
+		// so a mirroring node needs the rule a translate along x does.
+		// Without it the export draws unmirrored, which is right for every
+		// left-to-right document and wrong for every right-to-left one.
+		m.translatesX = m.glides || translateLength(n.Style.TranslateX) != "" || n.Style.MirrorRTL
 		m.borderBox = needsBorderBox(n)
 	}
 	// A core.CanvasMirrorsRTL canvas reads --grmob-inline as well (see
@@ -269,6 +278,51 @@ func translateDecl(s *core.Style) string {
 		y = "0px"
 	}
 	return "calc(var(--grmob-inline, 1) * " + x + ") " + y
+}
+
+// MirrorTransform is core.MirrorsRTL's transform function: a horizontal
+// reflection under dir="rtl" (where core.TranslateDirectionCSS sets
+// --grmob-inline to -1) and the identity everywhere else, including a page
+// with no direction rule at all. Exported so wasm/verify can hold the WASM
+// runtime's restatement to it.
+const MirrorTransform = "scale(var(--grmob-inline, 1), 1)"
+
+// transformDecl is the value of the CSS `transform` property for a style, or
+// "" when the node neither mirrors nor turns. Nothing at all rather than an
+// identity transform, for translateDecl's reason: any transform declaration
+// makes the element a containing block for its fixed-position descendants.
+//
+// # Why one declaration and not the `scale` property
+//
+// The mirror could have been the individual `scale` property, which is how
+// CanvasMirrorsRTL reflects an <svg>. Two things decided against it. That
+// property already belongs to the canvas on the very element the style pass
+// writes (a Canvas's <svg> is its own node's element), so the live runtime
+// would have had to abstain from it on one node type and the totality sweep
+// would have needed an exemption. And CSS applies the individual properties
+// in a fixed order (translate, rotate, scale, then transform), which would
+// have put the reflection outside Rotate's turn and inside Spin's: correct,
+// but only by the accident of a property order nobody reading this file
+// would think of.
+//
+// A transform list states the order itself. Functions apply right to left,
+// so "scale(…) rotate(…)" turns first and reflects the turned node, which is
+// the composition core.MirrorsRTL documents (a "▸" rotated to point down
+// still points down under RTL). Spin's `rotate` and Translate's `translate`
+// stay outside the whole list, as they were.
+//
+// The WASM runtime's styleFromGrMob builds the same string from the same two
+// fields.
+func transformDecl(s *core.Style) string {
+	var parts []string
+	if s.MirrorRTL {
+		parts = append(parts, MirrorTransform)
+	}
+	// %g rather than a rounded form; see the call site.
+	if s.Rotate != 0 {
+		parts = append(parts, fmt.Sprintf("rotate(%gdeg)", s.Rotate))
+	}
+	return strings.Join(parts, " ")
 }
 
 // translateLength normalises one axis of core.Translate: "Npx" or a bare
@@ -2138,8 +2192,11 @@ func styleValue(s *core.Style, nodeType string) string {
 	// to round away. A compass fed 123.4 degrees should export 123.4deg — and
 	// an unwrapped bearing past 360 stays past 360 here, because the winding
 	// is meaningful under a transition (see core.Style.Rotate).
-	if s.Rotate != 0 {
-		styles = append(styles, fmt.Sprintf("transform:rotate(%gdeg)", s.Rotate))
+	//
+	// core.MirrorsRTL shares the declaration; see transformDecl for why it
+	// is a function inside `transform` and not the `scale` property.
+	if decl := transformDecl(s); decl != "" {
+		styles = append(styles, "transform:"+decl)
 	}
 	// core.Opacity, read through OpacityFactor so that the OpacityClear rule
 	// (-1 on the wire is an alpha of zero) is core's statement and not a

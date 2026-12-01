@@ -36,36 +36,13 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-162
+**Next ID:** N-163
 
 ## Open
 
 - **N-051** · raised `2026-0918-2310-mi-max-3-android-10-force-dark-theme-sweep` · value low
   **Why the decor-view force-dark flag stopped holding after an AndroidView
   attached is undiagnosed.** Moot for this app. (was #68)
-- **N-098** · raised `2026-0922-0204-n076-logical-insets-hidden-fill-ios-carry-talkback-sweep` · value medium (API decision)
-  **The disclosure chevron does not mirror under RTL.** A collapsed "▸"
-  points right, against the reading direction, on all three hosts: seen on
-  TreeView in headless Chrome and on the Compose emulator (2026-09-21), and
-  on the iOS simulator (2026-09-22, `testTreeViewUnderArabic`). The glyph
-  is a plain `core.Text` made by the shared `disclosure` helper
-  (`comps/disclosure.go`), so Accordion, Discussion and the grouping
-  widgets draw it too. A Text cannot mirror. The API decision is a
-  mirror-under-RTL prop for Text, like `CanvasMirrorsRTL`. Split out of
-  N-068 on 2026-10-10, where it sat inside a list of device checks.
-  - Looked for a fix within the existing API (2026-10-10), so the decision
-    has its options in front of it. None is free:
-    - A `core.Text` cannot mirror, and "▸" (U+25B8) is not Bidi_Mirrored, so
-      no host's text engine flips it.
-    - A bidi-mirrored glyph does flip by itself under RTL on every host:
-      "›" (U+203A) renders as "‹" in a right-to-left paragraph. But it is an
-      angle quote, not a filled triangle, so every disclosure widget changes
-      its look.
-    - The chevron could be a small Canvas with `CanvasMirrorsRTL`. It needs
-      ChevronStyle's font size turned into a box size, and it changes the
-      node type that four renderers draw for every disclosure.
-    - The prop the item names (mirror-under-RTL for Text) is the general
-      answer, and new API.
 - **N-099** · raised `2026-0919-1254-fold6-talkback-hid-harness-focus-after-navigation-inert-named-controls` · value low
   **SwiftUI does not read `Inert`.** Compose reads its keyboard half
   (2026-0919-1254 §5). On iOS a hardware keyboard can still Tab into a
@@ -208,6 +185,14 @@ with each item's `raised` traced back through all session docs.
   `<svg>`'s width as a number, which a container query unit could give
   inside a wrapper element. That wrapper would change the DOM both web
   targets share.
+- **N-162** · raised `2026-1201-1130-n098-mirrors-rtl-disclosure-chevron` · value low
+  **An AppBar `BackGlyph` of "←" points the wrong way under RTL.** The
+  default "‹" is Bidi_Mirrored and every host's text engine flips it, but
+  `BackGlyph`'s doc offers "←" (U+2190, not Bidi_Mirrored) as the usual
+  swap, and the field is a string, so a caller cannot add
+  `core.MirrorsRTL()` to it. AppBar cannot add it blindly either: on "‹" a
+  second reflection turns the flipped glyph back. A `BackGlyphMirrors bool`,
+  or a Bidi_Mirrored check in comps, would close it. Nobody has hit it.
 
 ## Validate
 
@@ -1015,6 +1000,29 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-098** · raised `2026-0922-0204-n076-logical-insets-hidden-fill-ios-carry-talkback-sweep` · value medium (API decision)
+  · closed 2026-12-01, `2026-1201-1130-n098-mirrors-rtl-disclosure-chevron` — new API, the option the item named, chosen by
+  the user over a bidi-mirrored "›" or a Canvas chevron. `core.MirrorsRTL()`
+  (`Style.MirrorRTL`, `core/mirror.go`) reflects any node about its own
+  centre under a right-to-left layout and is the identity in a left-to-right
+  one. Opt-in, one-way under UseStyle. Order, outside in: Translate, Spin,
+  the reflection, Rotate, so a chevron turned to point down still points
+  down. htmlout and the runtime write it as `scale(var(--grmob-inline, 1), 1)`
+  at the head of Rotate's own `transform` list (not the `scale` property,
+  which `CanvasMirrorsRTL` owns on the very `<svg>` the style pass writes),
+  plus `core.TranslateDirectionCSS`. Compose places a `scaleX = -1` layer
+  from a layout node only when its direction is Rtl, between the spin (moved
+  above the fixed rotation) and the rotation. SwiftUI applies
+  `.flipsForRightToLeftLayoutDirection` between `grMobRotate` and
+  `GrMobMotion`. On a Canvas, core turns it into `CanvasMirrorsRTL`.
+  `disclosure` mirrors its glyph, and gained `ChevronWidth` for TreeView: a
+  20pt glyph box would have carried the reflected "◂" to the column's far
+  end, so the column is a start-aligned Box and the glyph keeps its own
+  width. Seen: lesson 4.35 under Arabic on the iPhone 17 Pro simulator
+  (`testTreeViewUnderArabic`) and the foldable emulator, "◂" on collapsed
+  branches at the outer edge, and a tap on the mirrored glyph opened its
+  branch. Browser check 21 measures a mirrored Text's glyph moving under
+  `dir="rtl"` and a plain one staying put. AppBar's "←" `BackGlyph`: N-162.
 - **N-024** · raised `2026-0916-1557-small-fixes-stroke-gradients-bar-values-alarm-groups` · value low
   · closed 2026-12-01, `2026-1201-1054-n024-canvas-text-fallback-host-placed-bar-values` — the host decides now, with the user's choice of API
   (host-decided over a better estimate or a non-goal). `core.CanvasText`

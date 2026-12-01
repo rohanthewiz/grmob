@@ -173,6 +173,10 @@ type TreeView struct {
 // its sibling branches' labels do. Sized from the glyph: "▸" and "▾" differ
 // in width in most fonts, and a column that took the glyph's width would
 // shift the label by a pixel or two on every toggle.
+//
+// It is disclosure's ChevronWidth, a column around the glyph rather than the
+// glyph's own width, because the glyph mirrors under RTL and a 20pt-wide
+// glyph box would carry the "◂" to the column's far end when reflected.
 const treeChevronWidth = 20
 
 // treeRowMinHeight is the least height of a row, in points: the 44pt target
@@ -328,9 +332,10 @@ func (tv TreeView) branchRow(t *core.Theme, n TreeNode, open bool) core.View {
 		ChevronStyle: []core.StyleProp{
 			core.UseStyle(t.Typography.Body),
 			core.TextColor(t.Colors.TextSecondary),
-			core.Width(strconv.Itoa(treeChevronWidth) + "px"),
-			core.FlexShrink(0),
 		},
+		// The column, on disclosure's wrapper and not on the glyph, which
+		// mirrors under RTL; see disclosure.ChevronWidth.
+		ChevronWidth: treeChevronWidth,
 		ControlStyle: tv.rowStyle(t),
 		Control:      tv.rowContent(t, n, false),
 	}.view()

@@ -6,7 +6,7 @@ package core
 // reflect.DeepEqual would say, without the reflection. reconcile asks it of
 // every node on every pass. Either side may be nil; two nils are equal.
 //
-// Generated from the struct's 70 fields by internal/styleeq, whose test fails
+// Generated from the struct's 71 fields by internal/styleeq, whose test fails
 // when a field is added and this file is not regenerated.
 func (s *Style) Equal(o *Style) bool {
 	if s == o {
@@ -51,6 +51,7 @@ func (s *Style) Equal(o *Style) bool {
 		s.Opacity == o.Opacity &&
 		s.TranslateX == o.TranslateX &&
 		s.TranslateY == o.TranslateY &&
+		s.MirrorRTL == o.MirrorRTL &&
 		s.HoverStyle.Equal(o.HoverStyle) &&
 		s.FocusStyle.Equal(o.FocusStyle) &&
 		equalStyleMap(s.PseudoStates, o.PseudoStates) &&

@@ -8,7 +8,7 @@ Package htmlout exports a rendered core.Node tree as a standalone HTML document.
 
 ## Index
 
-- [Constants](#constants) — `ChartTableStyle`, `OverlayChassis`, `OverlayChildDecl`
+- [Constants](#constants) — `ChartTableStyle`, `MirrorTransform`, `OverlayChassis`, `OverlayChildDecl`
 - [`func AlignFallbackAxes`](#func-alignfallbackaxes)
 - [`func AlignFallbackAxisFor`](#func-alignfallbackaxisfor)
 - [`func AlignFallbackTypes`](#func-alignfallbacktypes)
@@ -85,6 +85,14 @@ const ChartTableStyle = "position:absolute;width:1px;height:1px;padding:0;border
 ```
 
 <small>[htmlout/charttable.go:51](https://github.com/rohanthewiz/grmob/blob/master/htmlout/charttable.go#L51)</small>
+
+MirrorTransform is core.MirrorsRTL's transform function: a horizontal reflection under dir="rtl" (where core.TranslateDirectionCSS sets --grmob-inline to -1) and the identity everywhere else, including a page with no direction rule at all. Exported so wasm/verify can hold the WASM runtime's restatement to it.
+
+```go
+const MirrorTransform = "scale(var(--grmob-inline, 1), 1)"
+```
+
+<small>[htmlout/export.go:288](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L288)</small>
 
 ## Functions
 
@@ -438,7 +446,7 @@ func InputModeFor(kind string) string
 
 InputModeFor maps a core.KeyboardKind to HTML's inputmode: the attribute a mobile browser reads to choose its software keyboard. "" is no attribute, the browser's text keyboard. Exported for the WASM runtime's table to be checked against, as InputTypeFor is.
 
-<small>[htmlout/export.go:975](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L975)</small>
+<small>[htmlout/export.go:1029](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L1029)</small>
 
 ### func InputTypeFor
 
@@ -506,7 +514,7 @@ display and background are deliberately not in it. Both are prop-driven, and the
 
 A copy, not the slice itself, for the reason StackAxes returns one: a package-level slice is reachable and writable by any importer.
 
-<small>[htmlout/export.go:1321](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L1321)</small>
+<small>[htmlout/export.go:1375](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L1375)</small>
 
 ### func ObjectFitFor
 

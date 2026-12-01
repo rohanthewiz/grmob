@@ -7552,6 +7552,11 @@ const GrMob = (() => {
     // one that has to match. wasm/verify holds this string to the Go constant.
     const TRANSLATE_DIRECTION_CSS = "[dir=rtl]{--grmob-inline:-1}[dir=ltr]{--grmob-inline:1}";
 
+    // htmlout.MirrorTransform, restated: core.MirrorsRTL's reflection, the
+    // identity wherever --grmob-inline is 1 or unset. wasm/verify holds this
+    // string to the Go constant.
+    const MIRROR_TRANSFORM = "scale(var(--grmob-inline, 1), 1)";
+
     // translateLength normalises one axis of core.Translate to a CSS length:
     // "Npx" or a bare number to "Npx", "N%" to "N%", and zero or any other
     // form to "", which is "this axis does not move". The natives parse the
@@ -7654,7 +7659,23 @@ const GrMob = (() => {
         // element — the dial would stick one frame short of north and never
         // return. htmlout can omit the declaration instead because it builds a
         // fresh string per export and has no element to leave stale.
-        out.transform = style.Rotate ? `rotate(${style.Rotate}deg)` : "";
+        //
+        // core.MirrorsRTL shares the declaration, as the first function in
+        // the list: functions apply right to left, so the node is turned and
+        // the turned node reflected, which keeps a chevron rotated to point
+        // down pointing down under RTL. A list rather than the individual
+        // `scale` property because a Canvas's <svg> is styled by this same
+        // pass and CanvasMirrorsRTL owns its `scale` (applyCanvasProps);
+        // htmlout's transformDecl argues it in full and builds the same
+        // string. The reflection reads --grmob-inline, so it brings the
+        // direction rule a translate along x brings.
+        const transforms = [];
+        if (style.MirrorRTL) {
+            transforms.push(MIRROR_TRANSFORM);
+            ensureRule(TRANSLATE_DIRECTION_CSS);
+        }
+        if (style.Rotate) transforms.push(`rotate(${style.Rotate}deg)`);
+        out.transform = transforms.join(" ");
         // core.Opacity. core.OpacityClear (-1) is how the Go side spells an
         // alpha of zero, because a plain zero is what an unset field looks
         // like (and `omitzero` would not even send it). Total like transform:

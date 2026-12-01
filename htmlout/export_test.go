@@ -1908,6 +1908,50 @@ func TestTranslateExportsLeadingRelativeWithItsDirectionRule(t *testing.T) {
 	}
 }
 
+// --- MirrorsRTL ---------------------------------------------------------------
+
+// core.MirrorsRTL is a function in Rotate's own transform, written before the
+// turn so the list reflects the turned node, and it brings the direction rule
+// its --grmob-inline needs. Alone it is the reflection and nothing else.
+func TestMirrorExportsAReflectionBeforeTheTurnWithItsDirectionRule(t *testing.T) {
+	out := ExportHTML(&core.Node{
+		Type: "Row",
+		Children: []*core.Node{
+			{Type: "Text", Props: map[string]any{"content": "▸"}, Style: &core.Style{MirrorRTL: true}},
+			{Type: "Text", Props: map[string]any{"content": "▸"}, Style: &core.Style{MirrorRTL: true, Rotate: 90}},
+		},
+	})
+	if !strings.Contains(out, `<span style="transform:`+MirrorTransform+`">`) {
+		t.Errorf("no bare reflection on the first Text:\n%s", out)
+	}
+	// Right to left: rotate first, then reflect. The other order would point
+	// an open chevron up under RTL.
+	if !strings.Contains(out, "transform:"+MirrorTransform+" rotate(90deg)") {
+		t.Errorf("the reflection and the turn are not one list in reflect-then-turn order:\n%s", out)
+	}
+	if !strings.Contains(out, core.TranslateDirectionCSS) {
+		t.Errorf("a mirroring node without the direction rule never reflects:\n%s", out)
+	}
+}
+
+// Opt-in: a node that did not ask keeps exactly the declaration it had, and a
+// tree with no mirroring and no other reader of --grmob-inline gets no rule.
+func TestUnmirroredExportIsUnchanged(t *testing.T) {
+	out := ExportHTML(&core.Node{
+		Type:     "Column",
+		Children: []*core.Node{{Type: "Text", Props: map[string]any{"content": "▸"}, Style: &core.Style{Rotate: 45}}},
+	})
+	if strings.Contains(out, "scale(") {
+		t.Errorf("an unmirrored node carries a reflection:\n%s", out)
+	}
+	if !strings.Contains(out, "transform:rotate(45deg)") {
+		t.Errorf("Rotate's declaration changed for a node that does not mirror:\n%s", out)
+	}
+	if strings.Contains(out, core.TranslateDirectionCSS) {
+		t.Errorf("an unmirrored, untranslated tree gained the direction rule:\n%s", out)
+	}
+}
+
 // A tree with no motion writes no stylesheet, the shape every such export had
 // before the motion rules existed. The head itself is unconditional since
 // N-096 (it carries the charset and viewport metas), so the check is on the

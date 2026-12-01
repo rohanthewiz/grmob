@@ -124,6 +124,14 @@ data class GrMobStyle(
     val translateX: GrMobShift = GrMobShift.Zero,
     val translateY: GrMobShift = GrMobShift.Zero,
     /**
+     * core.MirrorsRTL: reflect the painted box about its own vertical centre
+     * line when this node is laid out right to left. Applied by
+     * [MirrorElement], between the spin and the fixed rotation; see
+     * core.MirrorsRTL for the order and why a Text needs it at all. Defaulted
+     * for the reason [glideMs] is.
+     */
+    val mirrorRTL: Boolean = false,
+    /**
      * core.Opacity, already resolved to the alpha to draw with: 1 when the
      * node declared nothing. NOT the wire value, which spells an alpha of zero
      * as core.OpacityClear (-1) because its plain zero means "unset"; see
@@ -443,6 +451,7 @@ data class GrMobStyle(
                 glideMs = obj.optInt("Glide", 0),
                 translateX = GrMobShift.parse(obj.optString("TranslateX")),
                 translateY = GrMobShift.parse(obj.optString("TranslateY")),
+                mirrorRTL = obj.optBoolean("MirrorRTL", false),
                 opacity = alphaOf(obj.optDouble("Opacity", 0.0).toFloat()),
                 overflow = obj.optString("Overflow"),
                 align = obj.optString("Align"),
@@ -871,13 +880,26 @@ fun GrMobStyle?.boxModifier(extra: Modifier = Modifier, gestures: Modifier = Mod
     // squared off at the buffer's edge (N-104, 2026-10-10).
     val alphaOnShadow = shadow > 0f && layerAlpha < 1f
     if (layerAlpha < 1f && !alphaOnShadow) m = m.alpha(layerAlpha)
-    if (rotate != 0f) m = m.rotate(rotate)
     // core.Spin, at the same layer position as the fixed angle and for the
     // same reasons: it must turn the whole painted box and the touch target
-    // with it. Directly inside the fixed rotation; both turn about the layout
-    // bounds' centre, so the order between the two draws the same pixels.
-    // Guarded like rotate, so a still node gains no layout node.
+    // with it. Directly outside the fixed rotation; both turn about the
+    // layout bounds' centre, so the order between the two alone draws the
+    // same pixels. Guarded like rotate, so a still node gains no layout node.
     if (spinMs != 0) m = m.then(SpinElement(spinMs))
+    // core.MirrorsRTL, between the two rotations, and there the order stops
+    // being free: a reflection does not commute with a turn. Outside the
+    // fixed angle, so the node is turned first and the turned node reflected
+    // (a chevron rotated to point down still points down under RTL); inside
+    // the spin, so a spinner keeps the direction it was asked for. That is
+    // the order core.MirrorsRTL fixes for every target, and the one the web
+    // gets from `transform: scale(…) rotate(…)` with Spin on `rotate`.
+    //
+    // Earlier in a Compose chain is further out, which is why the spin moved
+    // above the fixed rotation when this arrived: the reflection had to fit
+    // between them. Guarded like the rest, so a node that does not mirror
+    // gains no layout node.
+    if (mirrorRTL) m = m.then(MirrorElement)
+    if (rotate != 0f) m = m.rotate(rotate)
 
     val shape = grMobShape(this)
     if (alphaOnShadow) {
@@ -1639,6 +1661,43 @@ private class SpinNode(var periodMs: Int) : Modifier.Node(), LayoutModifierNode 
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
             placeable.placeWithLayer(0, 0) { rotationZ = angle }
+        }
+    }
+}
+
+/**
+ * core.MirrorsRTL on Compose: a graphics layer with scaleX = -1 about the
+ * layer's default origin, its centre, placed only when this node is laid out
+ * right to left. A left-to-right node is placed with no layer at all.
+ *
+ * A layout modifier node rather than Modifier.graphicsLayer, because the
+ * reflection depends on the layout direction and a graphics layer's block
+ * cannot read it; [MeasureScope.layoutDirection] can, and a direction change
+ * re-measures the node, so the reflection follows it with no recomposition.
+ * Layout-transparent like [SpinNode]: measured and sized exactly as without
+ * it. A layer transforms pointer input as well as pixels, so the touch target
+ * is reflected with the picture, as CSS's transform and SwiftUI's
+ * flipsForRightToLeftLayoutDirection reflect theirs.
+ *
+ * `place`, not `placeRelative`: the child is exactly this node's size, so
+ * there is no offset for RTL to mirror, and the reflection is this node's
+ * whole job.
+ *
+ * A data object because it carries no state: every mirroring node gets an
+ * equal element, so a recomposition never replaces the node.
+ */
+private data object MirrorElement : ModifierNodeElement<MirrorNode>() {
+    override fun create() = MirrorNode()
+
+    override fun update(node: MirrorNode) {}
+}
+
+private class MirrorNode : Modifier.Node(), LayoutModifierNode {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        return layout(placeable.width, placeable.height) {
+            if (rtl) placeable.placeWithLayer(0, 0) { scaleX = -1f } else placeable.place(0, 0)
         }
     }
 }

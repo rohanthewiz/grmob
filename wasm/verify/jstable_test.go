@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/rohanthewiz/grmob/core"
+	"github.com/rohanthewiz/grmob/htmlout"
 )
 
 // Shared machinery for the tests that pin the WASM runtime's lookup tables to
@@ -108,6 +109,18 @@ func TestRuntimeTranslateDirectionRuleMatchesCore(t *testing.T) {
 	if !strings.Contains(runtimeSource(t), want) {
 		t.Errorf("grmob-runtime.js: no %s — the live page's direction rule has "+
 			"drifted from core.TranslateDirectionCSS, which htmlout writes into exports", want)
+	}
+}
+
+// The runtime's MIRROR_TRANSFORM is htmlout.MirrorTransform, restated. A drift
+// turns core.MirrorsRTL into something else on the live page only: a
+// disclosure chevron that points right in an exported Arabic document and
+// left, or nowhere, in the same page served live.
+func TestRuntimeMirrorTransformMatchesHTMLOut(t *testing.T) {
+	want := `const MIRROR_TRANSFORM = "` + htmlout.MirrorTransform + `";`
+	if !strings.Contains(runtimeSource(t), want) {
+		t.Errorf("grmob-runtime.js: no %s — the live page's reflection has "+
+			"drifted from htmlout.MirrorTransform, which the exporter writes", want)
 	}
 }
 

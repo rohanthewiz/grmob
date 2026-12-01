@@ -112,6 +112,11 @@ struct GrMobStyle: Equatable {
     /// by GrMobTranslate just outside the two rotations.
     var translateX: GrMobShift = .zero
     var translateY: GrMobShift = .zero
+    /// core.MirrorsRTL: reflect the painted box about its own vertical centre
+    /// line under a right-to-left layout. Applied in grMobBox as
+    /// `.flipsForRightToLeftLayoutDirection`, between the fixed rotation and
+    /// the spin; see core.MirrorsRTL for the order.
+    var mirrorRTL: Bool = false
     /// core.Overflow. Only "hidden" is read, as a clip to the box (see
     /// grMobShape): it keeps a child translated out of its parent
     /// (a Drawer's shut panel) from drawing over what sits beside the parent.
@@ -321,6 +326,7 @@ struct GrMobStyle: Equatable {
         s.opacity = num("Opacity")
         s.translateX = GrMobShift.parse(str("TranslateX"))
         s.translateY = GrMobShift.parse(str("TranslateY"))
+        s.mirrorRTL = obj["MirrorRTL"] as? Bool ?? false
         s.overflow = str("Overflow")
         s.align = str("Align")
         s.display = str("Display")
@@ -1016,6 +1022,22 @@ struct GrMobBoxModifier: ViewModifier {
             // modifier further in keeps a touch target that turns with the
             // pixels rather than staying square.
             .grMobRotate(s?.rotate ?? 0)
+            // core.MirrorsRTL, directly outside the fixed angle and inside
+            // the spin, and here the order is not free: a reflection does not
+            // commute with a turn. Turned first and the turned node reflected,
+            // so a chevron rotated to point down still points down under RTL;
+            // reflected before the spin, so a spinner keeps the direction it
+            // was asked for. The same order core.MirrorsRTL fixes for every
+            // target.
+            //
+            // SwiftUI's own modifier, and the reason this target needs no
+            // direction check: it reflects only when the environment's
+            // layoutDirection is .rightToLeft and is the identity otherwise.
+            // Always applied, for grMobRotate's reason: a false is the
+            // identity, and a conditional would wrap every node that does not
+            // mirror in a _ConditionalContent layer. Like rotationEffect it is
+            // a geometry effect, so hit-testing follows the reflected pixels.
+            .flipsForRightToLeftLayoutDirection(s?.mirrorRTL ?? false)
             // core.Spin, just outside the fixed angle and inside the margin,
             // for the same reasons. Rotations about one centre commute, so
             // the order against grMobRotate does not change the pixels.

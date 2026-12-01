@@ -1356,7 +1356,7 @@ func (tv TreeView) Render(ctx *core.Context) *core.Node
 
 Render builds the nested lists. It takes no hook slot.
 
-<small>[comps/tree_view.go:184](https://github.com/rohanthewiz/grmob/blob/master/comps/tree_view.go#L184)</small>
+<small>[comps/tree_view.go:188](https://github.com/rohanthewiz/grmob/blob/master/comps/tree_view.go#L188)</small>
 
 ### type TwoPane
 

@@ -1,13 +1,17 @@
 package comps
 
-import "github.com/rohanthewiz/grmob/core"
+import (
+	"strconv"
+
+	"github.com/rohanthewiz/grmob/core"
+)
 
 // disclosure is ARIA's disclosure shape, built once for the widgets that need
 // it: a heading wrapping a button that carries aria-expanded.
 //
 //	Box    role=heading, aria-level=N, aria-label=<Label>
 //	  Row  role=button,  aria-expanded=<Expanded>, aria-label=<Label>
-//	    Text "▸"        presentational, inside the button
+//	    Text "▸"        presentational, inside the button; mirrors under RTL
 //	    <Control>
 //
 // # Why a shared shape rather than two copies
@@ -77,6 +81,21 @@ type disclosure struct {
 	// two callers sit at different tiers of the type scale, and a chevron
 	// that does not match the words beside it reads as a bullet.
 	ChevronStyle []core.StyleProp
+	// ChevronWidth, in points, gives the glyph a fixed column to sit at the
+	// start of, so labels beside it line up across rows whatever the glyph's
+	// own width. Zero leaves the glyph its own width, which is what every
+	// caller but TreeView wants.
+	//
+	// # Why a field and not a Width in ChevronStyle
+	//
+	// The glyph mirrors under RTL (see view), and core.MirrorsRTL reflects
+	// the node's whole box. A Text 20pt wide holding an 8pt glyph at its
+	// start would have the glyph reflected to the far end of the column,
+	// against the label it introduces, so the RTL row would not be the LTR
+	// row's mirror image. So the width goes on a wrapper and the reflection
+	// on a Text that is exactly the glyph's width: it turns in place, and
+	// the column around it lays out like any other under RTL.
+	ChevronWidth int
 
 	// ControlStyle is applied to the button row, and Control holds its
 	// children in order after the chevron.
@@ -117,7 +136,39 @@ func (d disclosure) view() core.View {
 	for _, sp := range d.ControlStyle {
 		button = append(button, sp)
 	}
-	button = append(button, core.Text(chevron, d.ChevronStyle...))
+	// The chevron points the way the reading goes, so a collapsed "▸" is a
+	// "◂" in a right-to-left layout. The text engine will not do that by
+	// itself: U+25B8 is not Bidi_Mirrored (only paired punctuation is), so
+	// before core.MirrorsRTL it pointed right in Arabic on every host
+	// (N-098). The open "▾" is symmetric and reflects onto itself.
+	//
+	// Mirrored rather than swapped for a bidi-mirrored glyph such as "›",
+	// which every host would flip unasked: that is an angle quote, not a
+	// filled triangle, and it would have changed every disclosure widget's
+	// look to fix their direction.
+	//
+	// Appended after the caller's ChevronStyle, though the order is moot:
+	// the prop only ever turns mirroring on.
+	chevronStyle := make([]core.StyleProp, 0, len(d.ChevronStyle)+1)
+	chevronStyle = append(chevronStyle, d.ChevronStyle...)
+	chevronStyle = append(chevronStyle, core.MirrorsRTL())
+	glyph := core.Text(chevron, chevronStyle...)
+	if d.ChevronWidth > 0 {
+		// The column, with the glyph at its start: the right-hand end under
+		// RTL, as a Text's own alignment would have put it. AlignItemsStart
+		// is stated because a Box's cross axis otherwise stretches its child
+		// on the web, which would hand the glyph the whole column again and
+		// undo the point of the wrapper. core.Box rather than core.Column, as
+		// for the heading wrapper below: no theme inset.
+		button = append(button, core.Box(
+			core.Width(strconv.Itoa(d.ChevronWidth)+"px"),
+			core.FlexShrink(0),
+			core.AlignItemsProp(core.AlignItemsStart),
+			glyph,
+		))
+	} else {
+		button = append(button, glyph)
+	}
 	for _, child := range d.Control {
 		button = append(button, child)
 	}

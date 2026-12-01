@@ -46,7 +46,7 @@ difference is structural rather than an oversight:
 
 | group | Android | iOS | WASM DOM | `htmlout` |
 |---|---|---|---|---|
-| typography, color, box model, borders, `Shadow`, `Gap`, `RowGap`/`ColumnGap`, `Justify`, `AlignItems`, `AlignSelf`, `FlexWrap`, `StackAlign`, `Transition`, `Rotate`, `Spin`, `Translate`, `Glide`, `Opacity`, accessibility, `Disabled` | yes | yes | yes | yes |
+| typography, color, box model, borders, `Shadow`, `Gap`, `RowGap`/`ColumnGap`, `Justify`, `AlignItems`, `AlignSelf`, `FlexWrap`, `StackAlign`, `Transition`, `Rotate`, `Spin`, `Translate`, `Glide`, `Opacity`, `MirrorsRTL`, accessibility, `Disabled` | yes | yes | yes | yes |
 | `Position` + `Top`/`Right`/`Bottom`/`Left`/`ZIndex`, `MaxHeight`, `WhiteSpace`, `FlexBasis`, `FlexDirection`, `Inert` | — | — | yes | yes |
 | `MinWidth`, `MinHeight` | px, % | px, % | yes | yes |
 | `Overflow` | `hidden` only | `hidden` only | yes | yes |
@@ -1711,6 +1711,46 @@ screen's axes, which is CSS's fixed order (translate, then rotate).
 **Clip what leaves its parent.** A translated node overflows its parent like any
 paint. `Overflow("hidden")` on the parent clips it, and it is the one `Overflow`
 value both natives read.
+
+## Mirroring under RTL
+
+`MirrorsRTL()` reflects a node about its own vertical centre line when the layout
+is right-to-left, and does nothing in a left-to-right one. It exists for
+directional glyphs, which a text engine does not flip:
+
+```go
+core.Text("▸", core.MirrorsRTL()) // ▸ in English, ◂ in Arabic
+```
+
+A Row, padding's leading side and `Translate` all mirror by themselves. The
+characters in a Text flip only if Unicode marks them Bidi_Mirrored, which is the
+paired punctuation (`( ) [ ] « » ‹ ›`). The filled triangles and the arrows are
+not on that list, so `"▸"` and `"→"` point right in Arabic too. Every disclosure
+widget (Accordion, TreeView, Discussion, the grouping bands) mirrors its chevron
+this way.
+
+**Opt-in, and only for icons.** Never put it on words (a reflected word is
+unreadable), on a Bidi_Mirrored character (it is already flipped, and a second
+reflection turns it back), or on something that points at the physical world or
+at time, such as a play `▶`, a clock face or a check mark.
+
+**It reflects the whole box.** A Text wider than its glyph has the glyph carried
+to the box's far end. Give the mirrored Text its own width and put a fixed column
+on a wrapper, as TreeView does for its chevron.
+
+**Turned first, then reflected.** With `Rotate` as well, the node is turned and
+the turned node reflected, so a "▸" rotated to point down still points down under
+RTL. `Spin` turns the reflected node in the direction it was asked for, and
+`Translate` moves it as before.
+
+| target | mapping |
+|---|---|
+| htmlout / WASM | `transform: scale(var(--grmob-inline, 1), 1)`, ahead of any `rotate(…)` in the same list, plus `core.TranslateDirectionCSS` |
+| Compose | a layout modifier node that places the box in a graphics layer with `scaleX = -1` when its layout direction is Rtl |
+| SwiftUI | `.flipsForRightToLeftLayoutDirection(true)` |
+
+On a `Canvas` it becomes the canvas's own `CanvasMirrorsRTL`, which also reflects
+taps back into the drawing and keeps `CanvasText` readable.
 
 ## Transitions
 

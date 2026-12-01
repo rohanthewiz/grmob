@@ -224,6 +224,12 @@
 //      (padding(start = left), EdgeInsets(leading: left)), and the runtime
 //      writes padding-inline for it; whether a browser resolves that pair by
 //      the inherited direction is layout, which dom.mjs does not have.
+//      And core.MirrorsRTL on a Text (N-098): two 100px Texts holding "▸",
+//      one mirrored. The glyph's own box, read through a Range, is where the
+//      ink is: under rtl the plain glyph sits at its span's right end and the
+//      mirrored one is reflected to the left; under ltr both at the left. A
+//      transform is ignored on an inline box, so this is also the proof that
+//      a Text's <span> is laid out as a flex item and takes it.
 //  22. a scheduled notification is shown when it is due, and a sweep stops
 //      the rest.
 //      notifications_test.mjs runs the runtime's timers against a stub
@@ -10502,7 +10508,14 @@ async function main() {
                 Props: {},
                 Children: [],
             };
-            await mount({ Type: "Column", Children: [canvas(false), canvas(true), inset] });
+            // core.MirrorsRTL's witnesses: a start-aligned glyph in a box
+            // wider than it, so the reflection moves it visibly.
+            const glyph = (mirror) => ({
+                Type: "Text",
+                Style: { Width: "100px", FontSize: 16, ...(mirror ? { MirrorRTL: true } : {}) },
+                Props: { content: "▸" },
+            });
+            await mount({ Type: "Column", Children: [canvas(false), canvas(true), inset, glyph(false), glyph(true)] });
             const read = (dir) => evaluate(`(() => {
                 document.documentElement.setAttribute("dir", ${JSON.stringify(dir)});
                 const marks = [...document.querySelectorAll('#app svg[data-node-type="Canvas"]')].map((svg) => {
@@ -10513,8 +10526,17 @@ async function main() {
                 const box = document.querySelector('#app [data-node-type="Box"]');
                 const cs = box && getComputedStyle(box);
                 marks.inset = cs && { pl: cs.paddingLeft, pr: cs.paddingRight, ml: cs.marginLeft, mr: cs.marginRight };
-                return { marks, inset: marks.inset };
-            })()`).then((r) => Object.assign(r.marks, { inset: r.inset }));
+                // The glyph's centre as a fraction of its span's width. A
+                // Range's rect is the text's painted box, transforms included.
+                const glyphs = [...document.querySelectorAll('#app [data-node-type="Text"]')].map((span) => {
+                    const box = span.getBoundingClientRect();
+                    const range = document.createRange();
+                    range.selectNodeContents(span);
+                    const ink = range.getBoundingClientRect();
+                    return ((ink.left + ink.right) / 2 - box.left) / box.width;
+                });
+                return { marks, inset: marks.inset, glyphs };
+            })()`).then((r) => Object.assign(r.marks, { inset: r.inset, glyphs: r.glyphs }));
             const near = (a, b) => Math.abs(a - b) < 0.02;
             const at = (r, from, to) => r && near(r.from, from) && near(r.to, to);
             const rtl = await read("rtl");
@@ -10545,6 +10567,21 @@ async function main() {
             };
             side("the inset under rtl", rtl.inset, "r", "l");
             side("the inset under ltr", ltr.inset, "l", "r");
+            // "left" is a centre in the span's left half, "right" in its
+            // right half: the glyph is a few px wide in a 100px box, so the
+            // halves are far apart and font metrics do not matter.
+            const glyphAt = (label, got, half) => {
+                const ok = typeof got === "number" && (half === "left" ? got < 0.5 : got > 0.5);
+                if (!ok) {
+                    problems.push(`check 21: ${label}: the "▸" is centred at ` +
+                        `${typeof got === "number" ? got.toFixed(3) : "missing"} of its Text, want the ${half} half`);
+                    held = false;
+                }
+            };
+            glyphAt("plain Text under rtl", rtl.glyphs?.[0], "right");
+            glyphAt("mirrored Text under rtl", rtl.glyphs?.[1], "left");
+            glyphAt("plain Text under ltr", ltr.glyphs?.[0], "left");
+            glyphAt("mirrored Text under ltr", ltr.glyphs?.[1], "left");
             if (held) asked.canvasMirror = true;
         }
 
@@ -11053,7 +11090,7 @@ async function main() {
         : "the thread unscrolled,"} ${asked.themeSwitch
         ? "the site page's panes and the app's palette switch scheme together, with no flash for a remembered pick,"
         : "the theme switch untried,"} ${asked.canvasMirror
-        ? "a mirrored canvas reflects under dir=\"rtl\" and a plain one does not, and a Left inset lands on the leading side,"
+        ? "a mirrored canvas and a mirrored Text reflect under dir=\"rtl\" and plain ones do not, and a Left inset lands on the leading side,"
         : "the canvas mirror and the leading inset unmeasured,"} ${asked.notifications
         ? "a scheduled notification shows when it is due and a sweep stops the rest of its prefix,"
         : "the scheduled notification unseen,"} ${asked.fold

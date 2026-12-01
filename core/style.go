@@ -204,6 +204,15 @@ type Style struct {
 	TranslateX string `json:",omitzero"`
 	TranslateY string `json:",omitzero"`
 
+	// MirrorRTL reflects the node's painted box about its own vertical centre
+	// line when the layout is right-to-left, and does nothing in a
+	// left-to-right one. A paint-time property like Rotate: the box keeps its
+	// size and place. Written through core.MirrorsRTL, which says what it is
+	// for, what it must not be put on, how it composes with Rotate and Spin,
+	// and each renderer's mapping. A Canvas never carries it on the wire:
+	// core.Canvas turns it into the canvas's own CanvasMirrorsRTL.
+	MirrorRTL bool `json:",omitzero"`
+
 	HoverStyle   *Style           `json:",omitzero"`
 	FocusStyle   *Style           `json:",omitzero"`
 	PseudoStates map[string]Style `json:",omitzero"` // ":hover", ":focus"
@@ -1255,6 +1264,13 @@ func (s Style) applyTo(target *Style) {
 	}
 	if s.TranslateY != "" {
 		target.TranslateY = s.TranslateY
+	}
+	// MirrorRTL merges one way, like AccessibilityHidden: a false means "this
+	// Style did not say", so a role style can make a node mirror and cannot
+	// make one stop. A glyph that has to follow the reading direction should
+	// not be un-mirrored by a theme it never heard of.
+	if s.MirrorRTL {
+		target.MirrorRTL = true
 	}
 
 	// Accessibility semantics.

@@ -356,3 +356,45 @@ func TestTreeViewOpeningABranchMovesNoHookSlot(t *testing.T) {
 		t.Errorf("concerns raised:\n%s", dump)
 	}
 }
+
+// The chevron mirrors under RTL (N-098) at its own width, inside the fixed
+// column that lines the labels up. Were the 20pt width on the glyph itself,
+// the reflection would carry a "◂" to the column's far end, against the
+// label, and an Arabic tree would not be the English one's mirror image.
+func TestTreeViewChevronMirrorsInsideItsColumn(t *testing.T) {
+	_, n := renderDebug(t, TreeView{Nodes: treeFiles, OnToggle: func(string) {}})
+	isGlyph := func(c *core.Node) bool {
+		s, _ := c.Props["content"].(string)
+		return c.Type == "Text" && (s == "▸" || s == "▾")
+	}
+	column := findFirst(n, func(c *core.Node) bool {
+		for _, k := range c.Children {
+			if isGlyph(k) {
+				return true
+			}
+		}
+		return false
+	})
+	if column == nil {
+		t.Fatal("no node holds a chevron glyph")
+	}
+	glyph := findFirst(column, isGlyph)
+	if glyph.Style == nil || !glyph.Style.MirrorRTL {
+		t.Error("the chevron does not mirror, so a collapsed branch points right in Arabic")
+	}
+	if glyph.Style != nil && glyph.Style.Width != "" {
+		t.Errorf("the mirrored glyph is %s wide; the width belongs on its column, "+
+			"or the reflection moves the glyph across it", glyph.Style.Width)
+	}
+	want := strconv.Itoa(treeChevronWidth) + "px"
+	if column.Type != "Box" || column.Style == nil || column.Style.Width != want {
+		t.Fatalf("the glyph's parent is %s %+v, want a Box %s wide", column.Type, column.Style, want)
+	}
+	if column.Style.AlignItems != core.AlignItemsStart {
+		t.Errorf("the column's AlignItems is %q; without start the web stretches the "+
+			"glyph to the column's width and the reflection moves it again", column.Style.AlignItems)
+	}
+	if column.Style.MirrorRTL {
+		t.Error("the column mirrors as well as the glyph; the two reflections cancel")
+	}
+}
