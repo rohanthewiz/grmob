@@ -115,7 +115,8 @@ internal fun GrMobRichTextEditor(node: GrMobNode, extra: Modifier) {
             // a document this pass has already settled.
             state.applyFocus(node.intProp("focusEpoch"), node.stringProp("focusAction"))
         },
-        modifier = node.style.boxModifier(extra),
+        // animatedStyle, as every box reads it (N-166; Renderer.kt).
+        modifier = animatedStyle(node.style).boxModifier(extra),
     )
 }
 

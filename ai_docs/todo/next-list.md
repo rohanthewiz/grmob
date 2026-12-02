@@ -170,16 +170,6 @@ with each item's `raised` traced back through all session docs.
   definite size. The 100% uses seen in comps (Drawer, Screen) have content
   and are not known to be affected.
 
-- **N-166** · raised `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` · value medium
-  **Compose's `core.Scroll` ignores a Transition's translate, opacity and
-  fill.** `GrMobScroll` builds its modifier from `node.style` directly,
-  where every container composable first runs `animatedStyle`, so a Scroll
-  with a Transition snaps its Translate, Opacity and BackgroundColor (its
-  size half, `animateContentSize`, still eases). Found by N-111: Gallery's
-  back face is a Scroll, so on Compose the Rise flip and the back's half of
-  the Fade flip snap (4.41 at `animator_duration_scale` 10, no frame
-  between). The Image, CameraView, TabView and RichText arms build theirs
-  the same way.
 - **N-167** · raised `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` · value medium
   **Compose: Gallery's in-place zoom draws the card displaced while it
   grows.** Mid-zoom on 4.41 (`animator_duration_scale` 50, uiautomator
@@ -707,10 +697,12 @@ defect, which then becomes its own Open item.
     but on the way in the card is drawn displaced inside the growing stage,
     the top of the stage blank and the picture a strip at its bottom. Raised
     as N-167;
-  - the rise flip clipped by the frame's Overflow: on Compose there is no
-    rise to clip. The back face snaps in and out, under Rise and Fade alike,
-    because the back is a `core.Scroll` and Compose's Scroll never runs
-    `animatedStyle`. Raised as N-166;
+  - the rise flip clipped by the frame's Overflow: on Compose there was no
+    rise to clip. The back face snapped in and out, under Rise and Fade
+    alike, because the back is a `core.Scroll` and Compose's Scroll never
+    ran `animatedStyle`. Raised and fixed as N-166 the same day: the back now
+    rises over the picture and, going back down, is cut by the frame's
+    Overflow at the card's bottom edge;
   - the back face's Scroll at a pinned height: seen the same day, with
     `font_scale` 2.0 and `wm size 945x2208` so River valley's back overflows
     (both put back): a swipe up inside the back scrolls its Details into
@@ -1039,6 +1031,19 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-166** · raised `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` · value medium
+  · closed 2026-12-01 — `GrMobScroll` (both arms), `GrMobGrowStrip`, the
+  Image, CameraView and unknown-node arms, `GrMobTabView` and the rich text
+  editor now build their boxes from `animatedStyle(node.style)`, as every
+  container composable did; `animatedStyle` is `internal` so GrMobRichText.kt
+  can reach it. Seen on the GrMob_Foldable emulator at
+  `animator_duration_scale` 10: 4.41's Rise flip slides the back up over the
+  picture and back down, cut by the frame's Overflow on the way out, where it
+  snapped before. `TestComposeBoxesReadTheAnimatedStyle` (mobile/verify)
+  forbids a box built from the raw `node.style` and pins each arm
+  (break-tested on the Scroll). Buttons, text fields and the code editor
+  still read the raw style, which their doc records; none has been asked to
+  fade or move. android/verify passed, lint included.
 - **N-157** · raised `2026-1130-1223-ci-check-ios-runner-not-acquired-lint-never-runs-in-ci` · value medium
   · closed 2026-12-01, `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` — seen in CI. Run 46787604462 (`4798870`,
   2026-12-02 UTC), job "Android AAR and Compose renderer": the "Run

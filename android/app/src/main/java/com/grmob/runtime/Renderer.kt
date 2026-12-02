@@ -929,7 +929,9 @@ private fun RenderNodeContent(node: GrMobNode, extra: Modifier) {
                 // paths setting contentDescription would double-announce.
                 contentDescription = (style?.accessibilityLabel ?: "")
                     .ifEmpty { node.stringProp("alt") }.ifEmpty { null },
-                modifier = style?.copy(accessibilityLabel = "", accessibilityHint = "")
+                // animatedStyle first, as every box does (N-166): an Image
+                // under core.Transition fades and moves with its siblings.
+                modifier = animatedStyle(style)?.copy(accessibilityLabel = "", accessibilityHint = "")
                     // clipContent: CSS trims a replaced element's picture to
                     // its corners, so a rounded Image (an Avatar) is cut to
                     // its shape whatever its Overflow. See clipsToShape.
@@ -939,7 +941,7 @@ private fun RenderNodeContent(node: GrMobNode, extra: Modifier) {
 
         // Camera capture needs a CameraX integration pass of its own; until
         // then render the styled surface and any overlay so layouts hold up.
-        "CameraView" -> Box(style.boxModifier(extra)) { RenderChildren(node) }
+        "CameraView" -> Box(animatedStyle(style).boxModifier(extra)) { RenderChildren(node) }
 
         // The live map (core.MapView). Its Marker children are data rather than
         // composables — GrMobMapView reads them off node.children itself and
@@ -969,7 +971,7 @@ private fun RenderNodeContent(node: GrMobNode, extra: Modifier) {
 
         // Unknown node type (newer Go core than this runtime): render the
         // children so the subtree isn't a dead end.
-        else -> Column(style.boxModifier(extra)) { ColumnChildren(node) }
+        else -> Column(animatedStyle(style).boxModifier(extra)) { ColumnChildren(node) }
     }
 }
 
@@ -1070,7 +1072,7 @@ private fun GrMobGridRow(node: GrMobNode, base: TextStyle) {
  * reconciler's intent (replace = a different thing, not a changed one).
  */
 @Composable
-private fun animatedStyle(s: GrMobStyle?): GrMobStyle? {
+internal fun animatedStyle(s: GrMobStyle?): GrMobStyle? {
     if (s == null || s.transitionMs <= 0) return s
 
     // Driven by hand (Animatable rather than animateColorAsState) because a
@@ -3141,7 +3143,7 @@ private fun GrMobScroll(node: GrMobNode, extra: Modifier) {
             return
         }
         Row(
-            node.style.boxModifier(extra).horizontalScrollWhenBounded(rememberScrollState()),
+            animatedStyle(node.style).boxModifier(extra).horizontalScrollWhenBounded(rememberScrollState()),
             horizontalArrangement = packedHorizontally(node.style),
         ) {
             // The content is measured with no maximum width; see
@@ -3152,7 +3154,12 @@ private fun GrMobScroll(node: GrMobNode, extra: Modifier) {
         }
         return
     }
-    BoxWithConstraints(node.style.boxModifier(extra)) {
+    // animatedStyle, as every container composable reads it: a Scroll under
+    // core.Transition eases its Translate, Opacity and fill like a Column
+    // does. Without it a Scroll snapped them (N-166), and comps.Gallery's
+    // back face, which is a Scroll, rose and faded on the web and SwiftUI
+    // and jumped here.
+    BoxWithConstraints(animatedStyle(node.style).boxModifier(extra)) {
         val viewport = if (constraints.hasBoundedHeight) maxHeight else null
         // packedVertically, not a bare Column: a Scroll is a flex column on
         // both web targets (it is in the runtime's STACK_CONTAINERS and
@@ -3288,7 +3295,8 @@ private fun answersIntrinsicWidth(node: GrMobNode): Boolean {
  */
 @Composable
 private fun GrMobGrowStrip(node: GrMobNode, extra: Modifier) {
-    val s = node.style
+    // Animated for the reason GrMobScroll gives (N-166).
+    val s = animatedStyle(node.style)
     val viewport = remember { StripViewport() }
     val stretch = isStretch(s)
     Layout(
@@ -4157,7 +4165,7 @@ private fun GrMobTabView(node: GrMobNode, extra: Modifier) {
     @Suppress("UNCHECKED_CAST")
     val tabs = node.props["tabs"] as? List<Map<String, Any?>> ?: emptyList()
 
-    Column(node.style.boxModifier(extra)) {
+    Column(animatedStyle(node.style).boxModifier(extra)) {
         TabRow(selectedTabIndex = selected.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))) {
             tabs.forEachIndexed { i, tab ->
                 Tab(

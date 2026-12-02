@@ -136,7 +136,7 @@ func TestComposeHidesTheWholePaintedBox(t *testing.T) {
 // by hand, and without it a fade is the one thing core.Opacity was added for
 // and the one thing this target would not do.
 func TestComposeEasesOpacityUnderATransition(t *testing.T) {
-	body := codeOf(t, kotlinRenderer, "private fun animatedStyle(")
+	body := codeOf(t, kotlinRenderer, "internal fun animatedStyle(")
 	for _, want := range []string{
 		"remember { FloatAnimatable(s.opacity) }",
 		"alpha.animateTo(s.opacity, s.transitionTween())",
@@ -149,4 +149,51 @@ func TestComposeEasesOpacityUnderATransition(t *testing.T) {
 				"other three targets fade", kotlinRenderer, want)
 		}
 	}
+}
+
+// animatedStyle only eases what reaches it, and a composable reaches it only
+// by calling it on its node's style before building the box. Every
+// container composable did, and core.Scroll did not: its Translate, Opacity
+// and fill snapped under a Transition while the size half
+// (animateContentSize, in boxModifier) still eased. That was comps.Gallery's
+// whole back face on Compose, a Scroll whose Rise and Fade flips jumped where
+// the web and SwiftUI animate them (N-166). Image, CameraView, TabView, the
+// rich text editor and the unknown-node fallback built their boxes the same
+// way.
+//
+// So the rule is a spelling: no runtime file builds a box from the raw
+// node.style, and each arm that used to is pinned to the animated form.
+// Buttons, text fields and the code editor still read the raw style: they
+// hand it to material3's own container or to a View, and none of them has
+// been asked to fade or move yet.
+func TestComposeBoxesReadTheAnimatedStyle(t *testing.T) {
+	for _, file := range []string{kotlinRenderer, kotlinRichText} {
+		src := codeIn(t, file)
+		for _, raw := range []string{"node.style.boxModifier(", "node.style?.boxModifier("} {
+			if strings.Contains(src, raw) {
+				t.Errorf("%s: a box built with %s skips animatedStyle, so its Translate, "+
+					"Opacity and fill snap under core.Transition", file, raw)
+			}
+		}
+	}
+	pinExprs(t, kotlinRenderer, []struct{ expr, why string }{
+		{"BoxWithConstraints(animatedStyle(node.style).boxModifier(extra))",
+			"a vertical Scroll must ease its own style; Gallery's back face is one"},
+		{"animatedStyle(node.style).boxModifier(extra).horizontalScrollWhenBounded(",
+			"a horizontal Scroll must ease its own style"},
+		{"val s = animatedStyle(node.style)\n    val viewport = remember { StripViewport() }",
+			"a strip with a grower is a Scroll too"},
+		{"modifier = animatedStyle(style)?.copy(accessibilityLabel = \"\", accessibilityHint = \"\")",
+			"an Image under a Transition must fade and move with its siblings"},
+		{"\"CameraView\" -> Box(animatedStyle(style).boxModifier(extra))",
+			"a CameraView is a styled box like any other"},
+		{"else -> Column(animatedStyle(style).boxModifier(extra))",
+			"the unknown-node fallback is a styled box like any other"},
+		{"Column(animatedStyle(node.style).boxModifier(extra)) {\n        TabRow(",
+			"a TabView's outer box must ease its own style"},
+	})
+	pinExprs(t, kotlinRichText, []struct{ expr, why string }{
+		{"modifier = animatedStyle(node.style).boxModifier(extra)",
+			"the rich text editor's box must ease its own style"},
+	})
 }
