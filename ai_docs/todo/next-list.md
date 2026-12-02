@@ -1155,7 +1155,7 @@ defect, which then becomes its own Open item.
 ## Closed
 
 - **N-173** · raised `2026-1202-1024-n129-move-children-keyed-reorder` · value low
-  · closed 2026-12-02, `2026-1202-HHMM-work-next-list-2` — React's rule: `diff`
+  · closed 2026-12-02, `2026-1202-1410-n139-p6a-n173-n170-create-path-styles-key-replace-ios-percent-height` — React's rule: `diff`
   replaces a node whenever its key differs, a key on one side only
   included, so the replace carries the node with its new key. Before, only
   two different non-empty keys did. No host changed: hosts already take a
