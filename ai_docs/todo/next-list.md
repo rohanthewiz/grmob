@@ -757,46 +757,19 @@ defect, which then becomes its own Open item.
     the emulator has none signed in.
   - the web in a phone browser (Chrome on Android, Safari on iOS), where
     the tap's user activation must reach `navigator.share` through the
-    wasm callback;
+    wasm callback. Done 2026-12-02 with the tutorial's wasm build served
+    from the Mac and routed to 4.41: in Chrome 156 on the GrMob_Foldable
+    emulator (`adb reverse`, a real tap) Share opened the system chooser as
+    "Sharing text", "High peaks https://picsum.photos/id/1018/900/600"; in
+    Safari on the iOS 26.5 simulator (a temporary XCUITest driving
+    `com.apple.mobilesafari`, deleted) it opened the share sheet with the
+    picsum.photos preview, Copy and Add to Reading List;
   - a desktop browser without the Web Share API (Firefox) falling back to
-    the clipboard toast;
-  - the iPad popover anchor.
-- **N-122** · raised `2026-1020-1933-core-swipe-gesture` · value medium
-  **`core.OnSwipe` / `OnVerticalSwipe` on the natives and under real touch.**
-  Checked so far: the Go tests and the DOM shim's tests. In headless Chrome
-  with CDP mouse input, a drag across Gallery's middle zone stepped both ways
-  without flipping the card, and a 5px press still flipped it. The Kotlin
-  (`GrMobSwipe.kt`) passed kotlinc's type check against the cached Compose
-  1.7.6 jars, but not a gradle build: there was no NDK for the gomobile AAR.
-  The Swift passed `ios/verify` (typecheck plus whole-module optimisation),
-  with no simulator run. Still to check:
-  - Compose: a swipe that starts on a clickable tap zone steps and does
-    not also tap; a vertical drag over a swipeable card still scrolls the
-    page; a long press in the middle zone still zooms: done 2026-12-01 on
-    the GrMob_Foldable emulator (`adb input swipe` over 4.41, read from the
-    "OnChange saw" readout): a swipe from the middle zone stepped without
-    flipping, one from the trailing zone stepped once, a vertical drag over
-    the card scrolled the page without stepping, and a long press zoomed;
-  - SwiftUI, done the same day on the iOS 26.5 simulator by
-    `TutorialGallerySwipeUITests` (new): a swipe from a tap zone steps once
-    and fires no tap (the tap child does fail once the finger travels); a
-    swipe that starts on the back face's ⟲ Button steps, and the Button
-    still takes a plain tap; a long press zooms. **A vertical drag that
-    starts on the stage did not scroll the page** (0pt, against 90pt for
-    the same drag on the prose); with GrMobSwipe's DragGesture switched off
-    it scrolled. Raised and fixed as N-168 (a UIKit pan that recognizes
-    simultaneously, on iOS 18 and later); the test now passes;
-  - RTL on both natives: done the same day: a finger moving right is
-    the next card on the emulator (per-app Arabic) and on the simulator
-    (forced RTL), so iOS's global-space reading is physical;
-  - the web under real touch. Done in emulation the same day: headless
-    Chrome at 390 × 844, `mobile` and touch emulation on, CDP
-    `Input.dispatchTouchEvent` drags over 4.41 (a scratch probe). In LTR
-    and RTL a horizontal swipe steps the right way, once, and a vertical
-    drag on the stage scrolls the page as far as one on the prose (249 and
-    243px), so `touch-action: pan-y pinch-zoom` hands the pan over; a tap
-    in the middle still flips. A phone browser (Chrome on Android, Safari)
-    is still unswiped.
+    the clipboard toast. Firefox is not installed on this Mac;
+  - the iPad popover anchor. Done 2026-12-02: `TutorialShareSheetUITests`
+    on the iPad Pro 11-inch (M5) simulator passes, and the sheet is a
+    popover in the middle of the window with no arrow, as Share.swift
+    anchors it (core.Share does not say which control asked). No exception.
 - **N-123** · raised `2026-1021-1113-shopping-cart-library` · value medium
   **The cart widgets on the natives and with a screen reader.** Checked so
   far: Go tests (cart, cartdb with a relaunch, UseCart, every widget, lesson
@@ -1043,6 +1016,53 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-122** · raised `2026-1020-1933-core-swipe-gesture` · value medium
+  · closed 2026-12-02 — every check it lists is done. Compose and SwiftUI:
+  a swipe from a tap zone steps once and fires no tap, a vertical drag over
+  the card scrolls the page (SwiftUI only after N-168), a long press zooms,
+  a swipe from a child Button steps and the Button still taps, and a finger
+  moving right is the next card under RTL; `TutorialGallerySwipeUITests`
+  holds the SwiftUI half. The web: CDP touch emulation, then Chrome on the
+  emulator and Safari on the simulator. The record as it stood:
+  **`core.OnSwipe` / `OnVerticalSwipe` on the natives and under real touch.**
+  Checked so far: the Go tests and the DOM shim's tests. In headless Chrome
+  with CDP mouse input, a drag across Gallery's middle zone stepped both ways
+  without flipping the card, and a 5px press still flipped it. The Kotlin
+  (`GrMobSwipe.kt`) passed kotlinc's type check against the cached Compose
+  1.7.6 jars, but not a gradle build: there was no NDK for the gomobile AAR.
+  The Swift passed `ios/verify` (typecheck plus whole-module optimisation),
+  with no simulator run. Still to check:
+  - Compose: a swipe that starts on a clickable tap zone steps and does
+    not also tap; a vertical drag over a swipeable card still scrolls the
+    page; a long press in the middle zone still zooms: done 2026-12-01 on
+    the GrMob_Foldable emulator (`adb input swipe` over 4.41, read from the
+    "OnChange saw" readout): a swipe from the middle zone stepped without
+    flipping, one from the trailing zone stepped once, a vertical drag over
+    the card scrolled the page without stepping, and a long press zoomed;
+  - SwiftUI, done the same day on the iOS 26.5 simulator by
+    `TutorialGallerySwipeUITests` (new): a swipe from a tap zone steps once
+    and fires no tap (the tap child does fail once the finger travels); a
+    swipe that starts on the back face's ⟲ Button steps, and the Button
+    still takes a plain tap; a long press zooms. **A vertical drag that
+    starts on the stage did not scroll the page** (0pt, against 90pt for
+    the same drag on the prose); with GrMobSwipe's DragGesture switched off
+    it scrolled. Raised and fixed as N-168 (a UIKit pan that recognizes
+    simultaneously, on iOS 18 and later); the test now passes;
+  - RTL on both natives: done the same day: a finger moving right is
+    the next card on the emulator (per-app Arabic) and on the simulator
+    (forced RTL), so iOS's global-space reading is physical;
+  - the web under real touch. Done in emulation the same day: headless
+    Chrome at 390 × 844, `mobile` and touch emulation on, CDP
+    `Input.dispatchTouchEvent` drags over 4.41 (a scratch probe). In LTR
+    and RTL a horizontal swipe steps the right way, once, and a vertical
+    drag on the stage scrolls the page as far as one on the prose (249 and
+    243px), so `touch-action: pan-y pinch-zoom` hands the pan over; a tap
+    in the middle still flips. Phone browsers done 2026-12-02 (served from
+    the Mac, routed to 4.41): Chrome 156 on the emulator, with `adb input`
+    touches, stepped once each way, scrolled the page from a vertical drag
+    on the stage (the readout moved from y 1858 to 1294) and flipped on a
+    tap; Safari on the iOS 26.5 simulator, driven by a temporary XCUITest,
+    stepped both ways and scrolled 110pt from a drag on the stage.
 - **N-168** · raised `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` · value medium
   · closed 2026-12-02, `2026-1202-0011-n166-n167-n168-compose-scroll-transition-ios-swipe-scroll` — on iOS 18 and later GrMobSwipe watches the press
   with a UIPanGestureRecognizer (`GrMobSwipePan`, a
