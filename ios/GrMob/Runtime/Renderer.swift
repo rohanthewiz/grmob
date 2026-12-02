@@ -1061,7 +1061,7 @@ private struct FlexChildren: View {
             // A percentage floor along this stack's axis, resolved by the
             // layout against its own extent (GrMobFlexSolver.percentFloors).
             //
-            // In a Column a percentage Height is one too (N-165). The
+            // In a Column a percentage Height is one too (N-165, N-170). The
             // child's own frame cannot resolve it: "100%" is
             // frame(maxHeight: .infinity), and the layout measures a base
             // with no main-axis proposal, which a flexible frame answers with
@@ -1072,14 +1072,21 @@ private struct FlexChildren: View {
             // and is unchanged when it is not (in a ScrollView), as CSS's
             // percentage of an indefinite height is.
             //
-            // "100%" only. It is the one percentage whose frame takes the
-            // slot it is given (a fill); every other percentage is
-            // containerRelativeFrame, a fraction of the nearest container
-            // (grMobDimension's documented approximation), which a floor here
-            // would not move. A Row's percentage Width is left alone too: as
-            // a floor it could not shrink, where CSS lets a 100% flex base
-            // shrink with its siblings.
-            let percentHeight: CGFloat = axis == .vertical && child.style?.height == "100%" ? 1 : 0
+            // Every percentage, not only "100%" (N-170). Any other was
+            // containerRelativeFrame, a fraction of the nearest container (a
+            // ScrollView's viewport, or the window): a Box(Height("50%")) in
+            // a 60pt Box was drawn about half the screen tall, where CSS gives
+            // it 30. Floored here and marked percentHeightResolved, the child
+            // draws its Height as a fill (grMobBox), which takes the floored
+            // slot. Like "100%", it is a floor and not an exact size: content
+            // taller than the fraction makes the child taller, where CSS
+            // would let it overflow.
+            //
+            // A Row's percentage Width is left alone: as a floor it could not
+            // shrink, where CSS lets a percentage flex base shrink with its
+            // siblings.
+            let percentHeight: CGFloat = axis == .vertical
+                ? GrMobMinSize.fraction(child.style?.height ?? "") ?? 0 : 0
             let floor = max(GrMobMinSize.fraction(axis == .horizontal ? (child.style?.minWidth ?? "")
                                                                       : (child.style?.minHeight ?? "")) ?? 0,
                             percentHeight)
@@ -1089,7 +1096,8 @@ private struct FlexChildren: View {
                 ? GrMobMinSize.fraction(child.style?.maxWidth ?? "") ?? 0 : 0
             RenderNode(node: child, grow: fill(weight: weight, floored: floor > 0, stretches: stretches && !hugs,
                                                squeezable: axis == .horizontal
-                                                   && GrMobMinContent.isReplacedImage(child)))
+                                                   && GrMobMinContent.isReplacedImage(child),
+                                               percentHeight: percentHeight > 0))
                 // Tells the child's GrMobMaxWidthModifier to stand down; set
                 // only where the layout below will apply the cap instead.
                 .environment(\.grMobPercentCapResolved, cap > 0)
@@ -1155,9 +1163,14 @@ private struct FlexChildren: View {
     ///
     /// `squeezable` is a Row's image child, whose Width the solver may narrow
     /// to its natural-size floor; see GrMobGrow.squeezesWidth.
-    private func fill(weight: CGFloat, floored: Bool, stretches: Bool, squeezable: Bool = false) -> GrMobGrow {
+    ///
+    /// `percentHeight` is a Column child whose percentage Height that floor
+    /// resolves; see GrMobGrow.percentHeightResolved.
+    private func fill(weight: CGFloat, floored: Bool, stretches: Bool, squeezable: Bool = false,
+                      percentHeight: Bool = false) -> GrMobGrow {
         var g = GrMobGrow()
         g.squeezesWidth = squeezable
+        g.percentHeightResolved = percentHeight
         if weight > 0 || floored {
             if axis == .horizontal { g.fillWidth = true } else { g.fillHeight = true }
         }

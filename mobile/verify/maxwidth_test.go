@@ -235,7 +235,10 @@ func TestBothNativesApplyMinWidthAndMinHeight(t *testing.T) {
 	// and the border cover the floored box.
 	// valuesIn, not codeIn: the anchors hold string literals ("").
 	swift := valuesIn(t, swiftStyle)
-	dim := strings.Index(swift, `.grMobDimension(s?.height ?? "", axis: .vertical, alignment: alignment)`)
+	// The height dimension's value is s?.height, or "100%" where a Column
+	// resolves a percentage Height itself (N-170; percentheight_test.go).
+	dim := strings.Index(swift, `.grMobDimension(grow.percentHeightResolved ? "100%" : (s?.height ?? ""),
+                            axis: .vertical, alignment: alignment)`)
 	floor := strings.Index(swift, `.grMobMinimum(width: s?.minWidth ?? "", height: s?.minHeight ?? "", alignment: alignment)`)
 	bg := strings.Index(swift, `.modifier(GrMobFill(color: s?.background, shape: shape))`)
 	if dim < 0 || floor < 0 || bg < 0 {

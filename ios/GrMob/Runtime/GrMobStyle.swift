@@ -500,6 +500,15 @@ struct GrMobGrow: Equatable {
     /// its own size (Canvas, and Image until its bitmap arrives) or at 0,
     /// and making those squeezable would move rows no check has looked at.
     var squeezesWidth = false
+    /// A Column's child whose percentage Height the Column's layout resolves
+    /// against its own extent, as a floor (GrMobFlexSolver.percentFloors), as
+    /// CSS resolves a percentage height against the parent's definite height
+    /// (N-170). grMobBox then draws that Height as a fill, which takes the
+    /// slot the layout gives it, in place of containerRelativeFrame, which
+    /// took a fraction of the nearest container (a ScrollView's viewport, or
+    /// the window) rather than of the parent. "100%" has always been a fill,
+    /// and since N-165 had the floor; this carries the same to "50%".
+    var percentHeightResolved = false
 
     static let none = GrMobGrow()
     static let horizontal = GrMobGrow(fillWidth: true)
@@ -511,7 +520,8 @@ struct GrMobGrow: Equatable {
         GrMobGrow(fillWidth: fillWidth || other.fillWidth,
                   fillHeight: fillHeight || other.fillHeight,
                   minHeight: max(minHeight, other.minHeight),
-                  squeezesWidth: squeezesWidth || other.squeezesWidth)
+                  squeezesWidth: squeezesWidth || other.squeezesWidth,
+                  percentHeightResolved: percentHeightResolved || other.percentHeightResolved)
     }
 }
 
@@ -1111,7 +1121,13 @@ struct GrMobBoxModifier: ViewModifier {
                             cap: GrMobMaxWidth.fixedLimit(s?.maxWidth ?? ""),
                             relativeCap: (s?.maxWidth ?? "").hasSuffix("%"),
                             squeezable: grow.squeezesWidth)
-            .grMobDimension(s?.height ?? "", axis: .vertical, alignment: alignment)
+            // A percentage Height its Column resolves (grow.percentHeightResolved)
+            // is drawn as "100%", a fill: the Column's layout has already
+            // floored the slot at the fraction of its own extent, and the fill
+            // takes that slot. Its own containerRelativeFrame would take the
+            // fraction of the nearest container instead (N-170).
+            .grMobDimension(grow.percentHeightResolved ? "100%" : (s?.height ?? ""),
+                            axis: .vertical, alignment: alignment)
             // core.MinWidth and core.MinHeight, right outside the declared
             // size and inside the background, so the fill, the border and the
             // touch target cover the whole floored box, as CSS's border box

@@ -178,6 +178,23 @@ with each item's `raised` traced back through all session docs.
   serve any main-axis percentage in a Column if grMobDimension gave a
   percentage child a fill frame there instead of containerRelativeFrame.
   Nothing in comps uses a percentage size other than 100%.
+  - A Column's percentage Height landed 2026-12-02 (`/work-next-list`), by
+    that route. FlexChildren floors any percentage Height in a vertical
+    stack (`GrMobMinSize.fraction`, not only "100%") and marks the child
+    `GrMobGrow.percentHeightResolved`. grMobBox then draws that Height as a
+    fill, which takes the floored slot. On the iPhone 17 Pro simulator, in
+    the probe app over a copy of the runtime, children in a 120 × 60 Box:
+    50% 375 → 30, 25% 188 → 15, 100% 60 → 60, two 50% halves 375 each → 30
+    each. A 50% child in a Column of no definite height went from 375 to its
+    text's height, CSS's auto for a percentage of an indefinite height. Like
+    "100%", it is a floor: content taller than the fraction makes the child
+    taller, where CSS lets it overflow. Pinned by
+    `TestAColumnResolvesEveryPercentageHeightOfItsChild` (mobile/verify).
+    ios/verify passed, Release build included, and so did eight layout
+    tutorial UI suites.
+    Still on containerRelativeFrame: a percentage Width (a Row's main axis,
+    where a floor could not shrink as CSS's percentage flex base does, and a
+    Column's cross axis), and a percentage under a ZStack or a Scroll.
 - **N-172** · raised `2026-1202-0231-n113-scale-rotatey-backface-gallery-turn` · value low
   **core has no pinch or pan gesture, so `core.Scale` cannot make a
   magnifying zoom.** N-113 added the scale; Gallery's in-place zoom is still
@@ -267,6 +284,13 @@ with each item's `raised` traced back through all session docs.
   reading-order quirk of the same kind. Check the group's bounds against
   star 1's in uiautomator, and whether `traversalIndex` or
   `isTraversalGroup` on the group fixes the order.
+  - Bounds checked the same day (uiautomator, TalkBack off, unfolded
+    GrMob_Foldable): the group "Your rating" is [123,406][1645,484], and star
+    1 "1 of 5" is [123,406][174,484], the same top-left corner. The
+    Stepper's group "Guests" ([1232,227][1603,353]) does not share its corner
+    with its Decrease button, and reads first. So it is positional ordering
+    breaking a tie. `isTraversalGroup` on a labelled group's semantics
+    (GrMobStyle.kt's boxModifier) is the first thing to try.
 
 ## Validate
 
