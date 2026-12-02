@@ -295,68 +295,167 @@ private let grMobSwipeMinDistance: CGFloat = 40
 /// as a direction word on the text channel ("leading", "trailing", "up",
 /// "down").
 ///
-/// A DragGesture attached with `simultaneousGesture`, for two reasons:
+/// # Two recognizers, one rule
 ///
-/// - It was meant never to block the gestures around and under it: a
-///   swipeable card in a vertical ScrollView should still scroll, because
-///   the ScrollView's pan and this drag both run, and a vertical drag simply
-///   reports nothing here. Plain `.gesture` on content inside a ScrollView is
-///   the arrangement iOS 18 broke scrolling for. `highPriorityGesture` would
-///   also starve a child's tap, because the child has to wait for the drag
-///   to fail. Measured on the iOS 26.5 simulator (2026-12-01,
-///   TutorialGallerySwipeUITests), the simultaneous drag holds the pan too:
-///   a vertical drag that starts on 4.41's Gallery scrolls the page by 0pt,
-///   and by 90pt with this gesture switched off. That is N-168.
-/// - A child's tap still lands on a press that did not travel. One that did
-///   travel should be no tap: UIKit's tap recognizer fails once the finger
-///   moves about 10pt, and SwiftUI's tap does the same, so a swipe across
-///   Gallery's tap zones does not also step or flip. Seen on the iOS 26.5
-///   simulator: a swipe from the middle zone steps without flipping, and
-///   one from the trailing zone steps once. A swipe that starts on a child
-///   Button (the back face's ⟲) steps too, and the Button still takes a
-///   plain tap (TutorialGallerySwipeUITests).
+/// The press has to be watched without taking it from anyone: a swipeable
+/// card inside a vertical ScrollView must still scroll the page, and a tap
+/// zone or Button inside the card must still take a press that did not
+/// travel. Which SwiftUI arrangement allows both changed with iOS 18:
 ///
-/// The axis is decided at release by core's rule: at least the minimum along
-/// a claimed axis, and strictly further along it than across. So unlike
-/// Compose and the web, iOS never *claims* an axis before release. It
-/// reports and leaves the ScrollView to do as it would.
+///	iOS 18 and later   GrMobSwipePan: a UIPanGestureRecognizer through
+///	                   UIGestureRecognizerRepresentable, whose delegate
+///	                   recognizes simultaneously with every other recognizer,
+///	                   the ScrollView's pan included
+///	iOS 17             a DragGesture attached with `simultaneousGesture`
 ///
-/// `minimumDistance` is 10pt, UIKit's long-press allowableMovement and the
-/// web runtime's SWIPE_SLOP, so a resting finger never starts the drag.
+/// The DragGesture was the only arrangement here until N-168, and on iOS 18
+/// and later it holds the ScrollView's pan. Measured on the iOS 26.5
+/// simulator (TutorialGallerySwipeUITests): a vertical drag that starts on
+/// 4.41's Gallery scrolled the page by 0pt, against 90pt for the same drag on
+/// the prose under it, and by 90pt with the DragGesture switched off.
+/// Plain `.gesture` is worse there, and `highPriorityGesture` would also
+/// starve a child's tap, because the child has to wait for the drag to fail.
+/// A UIKit recognizer is the arrangement that says "simultaneous" to UIKit
+/// itself, which is where the ScrollView's pan lives. On iOS 17 the
+/// simultaneous DragGesture is the documented way to watch a drag without
+/// blocking a ScrollView, and it is kept there.
 ///
-/// The translation is read in the global space. That space is the window's,
-/// whose x always grows to the right. A local space would have to be checked
-/// against how SwiftUI mirrors a right-to-left layout, so the horizontal word
-/// is resolved here from the environment's layoutDirection instead: leading
-/// is left in LTR and right in RTL. Seen under forced RTL on the iOS 26.5
-/// simulator: a finger moving right goes to the next card.
+/// Either recognizer hands the press-to-release travel, in window points, to
+/// `report`, so the rule cannot drift between them:
 ///
-/// `including:` keeps the view's type the same whether or not a swipe is
-/// claimed (see GrMobEscapeClaim for why that matters). `.subviews` leaves
-/// the gesture off this view and the content's own gestures as they were.
+/// - The axis is decided at release by core's rule: at least
+///   core.SwipeMinDistance along a claimed axis, and strictly further along
+///   it than across. So unlike Compose and the web, iOS never *claims* an
+///   axis before release. It reports and leaves the ScrollView to do as it
+///   would.
+/// - The travel is in the window's space, whose x always grows to the right.
+///   A local space would have to be checked against how SwiftUI mirrors a
+///   right-to-left layout, so the horizontal word is resolved from the
+///   environment's layoutDirection instead: leading is left in LTR and right
+///   in RTL. Seen under forced RTL on the iOS 26.5 simulator: a finger moving
+///   right goes to the next card.
+///
+/// A press that does not travel never begins either recognizer: the
+/// DragGesture's `minimumDistance` is 10pt (UIKit's long-press
+/// allowableMovement and the web runtime's SWIPE_SLOP), and a pan has its own
+/// hysteresis of about the same. One that travels is no tap: UIKit's tap
+/// recognizer fails once the finger moves about 10pt, and SwiftUI's does the
+/// same. Seen on the iOS 26.5 simulator: a swipe from Gallery's middle zone
+/// steps without flipping, one from the trailing zone steps once, and a
+/// swipe that starts on a child Button (the back face's ⟲) steps while the
+/// Button still takes a plain tap.
+///
+/// # A node that claims no swipe
+///
+/// On iOS 17 the DragGesture is attached to every node and its `including:`
+/// is `.subviews` when nothing is claimed, which leaves the gesture off this
+/// view and the content's own gestures as they were, in one view type
+/// whether or not a swipe is claimed (see GrMobEscapeClaim for why that
+/// matters).
+///
+/// On iOS 18 and later the pan is attached only to a node that claims a
+/// swipe. Attaching a disabled pan to every node would keep the one type,
+/// but at a UIKit recognizer for every Text and Box on every screen, for a
+/// prop two widgets use (comps.Gallery's stage and comps.CartLine's
+/// SwipeToRemove). The cost of the branch instead is that a node whose claim
+/// comes or goes is rebuilt, its SwiftUI state with it. Neither user flips
+/// it in practice: a Gallery claims from its second item on, and a CartLine
+/// for as long as it has OnRemove.
 private struct GrMobSwipe: ViewModifier {
     let horizontal: String
     let vertical: String
     @Environment(\.grMobRuntime) private var runtime
     @Environment(\.layoutDirection) private var layoutDirection
 
+    private var claimed: Bool { !horizontal.isEmpty || !vertical.isEmpty }
+
     func body(content: Content) -> some View {
+        #if canImport(UIKit)
+        if #available(iOS 18.0, *) {
+            // See "A node that claims no swipe" for the branch.
+            if claimed {
+                content.gesture(GrMobSwipePan(onEnded: report))
+            } else {
+                content
+            }
+        } else {
+            dragged(content)
+        }
+        #else
+        // ios/verify typechecks this file for macOS, where there is no UIKit
+        // recognizer to represent; the DragGesture is what it checks.
+        dragged(content)
+        #endif
+    }
+
+    /// The iOS 17 arrangement; see "Two recognizers, one rule".
+    private func dragged(_ content: Content) -> some View {
         content.simultaneousGesture(
             DragGesture(minimumDistance: 10, coordinateSpace: .global).onEnded { value in
-                let dx = value.translation.width, dy = value.translation.height
-                let ax = abs(dx), ay = abs(dy)
-                if !horizontal.isEmpty, ax >= grMobSwipeMinDistance, ax > ay {
-                    let towardLeft = dx < 0
-                    let leading = layoutDirection == .rightToLeft ? !towardLeft : towardLeft
-                    runtime?.textChanged(horizontal, leading ? "leading" : "trailing")
-                } else if !vertical.isEmpty, ay >= grMobSwipeMinDistance, ay > ax {
-                    runtime?.textChanged(vertical, dy < 0 ? "up" : "down")
-                }
+                report(value.translation)
             },
-            including: horizontal.isEmpty && vertical.isEmpty ? .subviews : .all
+            including: claimed ? .all : .subviews
         )
     }
+
+    /// core's swipe rule over one press's travel, in window points.
+    private func report(_ travel: CGSize) {
+        let dx = travel.width, dy = travel.height
+        let ax = abs(dx), ay = abs(dy)
+        if !horizontal.isEmpty, ax >= grMobSwipeMinDistance, ax > ay {
+            let towardLeft = dx < 0
+            let leading = layoutDirection == .rightToLeft ? !towardLeft : towardLeft
+            runtime?.textChanged(horizontal, leading ? "leading" : "trailing")
+        } else if !vertical.isEmpty, ay >= grMobSwipeMinDistance, ay > ax {
+            runtime?.textChanged(vertical, dy < 0 ? "up" : "down")
+        }
+    }
 }
+
+#if canImport(UIKit)
+/// GrMobSwipe's recognizer on iOS 18 and later: a pan that watches the press
+/// and gives it up to nobody.
+///
+/// - The delegate answers true to `shouldRecognizeSimultaneouslyWith` for
+///   every other recognizer, so the enclosing ScrollView's pan scrolls while
+///   this one tracks. That is the whole reason it exists (N-168).
+/// - `cancelsTouchesInView` is false, so a child that is tracking the same
+///   touch (a Button, a tap zone) is not sent touchesCancelled when the pan
+///   begins. The child's own recognizer still fails on travel, as it would
+///   with no pan here.
+/// - Only `.ended` reports: a pan the system cancels (an incoming call, the
+///   app leaving the foreground) is no swipe.
+/// - The translation is read in the window (`translation(in: nil)`), the
+///   space GrMobSwipe's rule is written for.
+///
+/// Attached only to a node that claims a swipe; see GrMobSwipe.
+@available(iOS 18.0, *)
+private struct GrMobSwipePan: UIGestureRecognizerRepresentable {
+    let onEnded: (CGSize) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        pan.cancelsTouchesInView = false
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        guard recognizer.state == .ended else { return }
+        let t = recognizer.translation(in: nil)
+        onEnded(CGSize(width: t.x, height: t.y))
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            true
+        }
+    }
+}
+#endif
 
 /// core.Image's bitmap, placed in the box grMobBox sizes.
 ///

@@ -2,14 +2,15 @@ import XCTest
 
 /// core.OnSwipe on SwiftUI (N-122), through lesson 4.41's Gallery.
 ///
-/// The stage carries the swipe (a DragGesture attached with
-/// `simultaneousGesture`, GrMobSwipe in Renderer.swift) and, over the cards,
+/// The stage carries the swipe (GrMobSwipe in Renderer.swift: a UIKit pan
+/// that recognizes simultaneously, on iOS 18 and later) and, over the cards,
 /// three hidden tap zones: the leading quarter steps back, the trailing
 /// quarter steps forward, and the middle flips, with a long press there
 /// zooming. What GrMobSwipe's doc could only reason about is measured here:
 ///
 ///	  a swipe that starts on a zone       steps once and is not also a tap
 ///	  a vertical drag over the card       scrolls the page, steps nothing
+///	                                      (it did not before N-168)
 ///	  a long press in the middle zone     still zooms
 ///	  a swipe that starts on a Button     steps; the Button's tap is not fired
 ///	  (the back face's ⟲ "Show picture")  and a plain tap on it still works
@@ -143,20 +144,15 @@ final class TutorialGallerySwipeUITests: XCTestCase {
         expectReadout(app, "card 2 of 5, flipped", "a tap in the middle zone should still flip")
     }
 
-    /// Fails on the iOS 26.5 simulator (N-168): the same 100pt drag that
-    /// scrolls the page by 90pt from the prose under the gallery scrolls it
-    /// by 0 from anywhere on the stage, up or down. With GrMobSwipe's
-    /// DragGesture switched off (a temporary probe), drags on the stage
-    /// scrolled the page like the prose, so it is the swipe's
-    /// simultaneousGesture that holds the ScrollView's pan, against what
-    /// GrMobSwipe's doc expected. Pinned as an expected failure until N-168
-    /// lands, so the class stays green and a fix shows up as an unexpected
-    /// pass.
+    /// N-168's regression test. Before GrMobSwipePan, the same 100pt drag
+    /// that scrolled the page by 90pt from the prose under the gallery
+    /// scrolled it by 0 from anywhere on the stage, up or down: the swipe's
+    /// simultaneous DragGesture held the ScrollView's pan on iOS 18 and
+    /// later. The pan recognizes simultaneously with it instead.
     func testAVerticalDragOverTheCardScrollsThePage() throws {
         let app = XCUIApplication()
         app.launch()
         let stage = openGallery(app, "vertical")
-        XCTExpectFailure("N-168: a vertical drag that starts on a core.OnSwipe view does not scroll the page on SwiftUI")
         let before = readout(app).frame.minY
         shot(app, "i_4.41_vertical_before")
 

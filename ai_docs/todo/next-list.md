@@ -202,17 +202,6 @@ with each item's `raised` traced back through all session docs.
     from a lookahead pass (`LookaheadScope` with `animateBounds`), closer to
     SwiftUI's transaction model, at the cost of an experimental API and a
     scope around every screen. (c) Leave the 240ms glitch.
-- **N-168** · raised `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` · value medium
-  **SwiftUI: a vertical drag that starts on a `core.OnSwipe` view does not
-  scroll the page.** On the iOS 26.5 simulator a 100pt drag from anywhere on
-  4.41's Gallery stage, up or down, scrolls the lesson by 0pt; the same drag
-  on the prose under it scrolls 90pt, and with GrMobSwipe's
-  `simultaneousGesture(DragGesture…)` switched off (a temporary probe) the
-  stage scrolls too. GrMobSwipe's doc expected the ScrollView's pan to keep
-  running. `TutorialGallerySwipeUITests.testAVerticalDragOverTheCardScrollsThePage`
-  holds it as an expected failure. Compose and the web scroll. On a phone
-  the gallery is most of a screen that cannot be scrolled from.
-
 ## Validate
 
 Items whose remaining work is purely testing: run, look, hear, measure, or
@@ -793,9 +782,10 @@ defect, which then becomes its own Open item.
     and fires no tap (the tap child does fail once the finger travels); a
     swipe that starts on the back face's ⟲ Button steps, and the Button
     still takes a plain tap; a long press zooms. **A vertical drag that
-    starts on the stage does not scroll the page** (0pt, against 90pt for
+    starts on the stage did not scroll the page** (0pt, against 90pt for
     the same drag on the prose); with GrMobSwipe's DragGesture switched off
-    it scrolls. Raised as N-168; the test holds it as an expected failure;
+    it scrolled. Raised and fixed as N-168 (a UIKit pan that recognizes
+    simultaneously, on iOS 18 and later); the test now passes;
   - RTL on both natives: done the same day: a finger moving right is
     the next card on the emulator (per-app Arabic) and on the simulator
     (forced RTL), so iOS's global-space reading is physical;
@@ -1053,6 +1043,22 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-168** · raised `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` · value medium
+  · closed 2026-12-02 — on iOS 18 and later GrMobSwipe watches the press
+  with a UIPanGestureRecognizer (`GrMobSwipePan`, a
+  UIGestureRecognizerRepresentable) whose delegate recognizes
+  simultaneously with every other recognizer, the ScrollView's pan
+  included, and does not cancel touches in view. iOS 17 keeps the
+  simultaneous DragGesture, and both hand their travel to one `report`, so
+  core's rule cannot drift between them. The pan is attached only to a node
+  that claims a swipe (Gallery's stage, CartLine), not as a disabled
+  recognizer on every node, at the cost of a rebuild if a claim flips; the
+  doc records the trade. `testAVerticalDragOverTheCardScrollsThePage` went
+  from an expected failure to "expected failure but none recorded", lost its
+  `XCTExpectFailure`, and the whole class passes: swipes still step once
+  with no tap, the Button still taps, RTL, long press. ios/verify passed,
+  the Release build for the simulator succeeded, and TutorialScrollUITests
+  and TutorialShareSheetUITests still pass.
 - **N-166** · raised `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` · value medium
   · closed 2026-12-01 — `GrMobScroll` (both arms), `GrMobGrowStrip`, the
   Image, CameraView and unknown-node arms, `GrMobTabView` and the rich text
