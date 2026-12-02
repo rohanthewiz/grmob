@@ -1044,7 +1044,7 @@ defect, which then becomes its own Open item.
 ## Closed
 
 - **N-168** · raised `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` · value medium
-  · closed 2026-12-02 — on iOS 18 and later GrMobSwipe watches the press
+  · closed 2026-12-02, `2026-1202-0011-n166-n167-n168-compose-scroll-transition-ios-swipe-scroll` — on iOS 18 and later GrMobSwipe watches the press
   with a UIPanGestureRecognizer (`GrMobSwipePan`, a
   UIGestureRecognizerRepresentable) whose delegate recognizes
   simultaneously with every other recognizer, the ScrollView's pan
@@ -1060,7 +1060,7 @@ defect, which then becomes its own Open item.
   the Release build for the simulator succeeded, and TutorialScrollUITests
   and TutorialShareSheetUITests still pass.
 - **N-166** · raised `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` · value medium
-  · closed 2026-12-01 — `GrMobScroll` (both arms), `GrMobGrowStrip`, the
+  · closed 2026-12-01, `2026-1202-0011-n166-n167-n168-compose-scroll-transition-ios-swipe-scroll` — `GrMobScroll` (both arms), `GrMobGrowStrip`, the
   Image, CameraView and unknown-node arms, `GrMobTabView` and the rich text
   editor now build their boxes from `animatedStyle(node.style)`, as every
   container composable did; `animatedStyle` is `internal` so GrMobRichText.kt
