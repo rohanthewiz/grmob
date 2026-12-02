@@ -392,8 +392,8 @@ func run() -> Int32 {
     // move sibling indices, and is named as that.
     let structuralProblems = checkStructural(transcript.structural) + checkAdd()
     if structuralProblems.isEmpty {
-        print("OK: \(transcript.structural.steps.count) reconciler diffs that add, remove and "
-            + "replace nodes, the root included, match Go's tree after every step")
+        print("OK: \(transcript.structural.steps.count) reconciler diffs that add, remove, replace "
+            + "and move nodes, the root included, match Go's tree after every step")
     } else {
         print("FAIL: TreeStore disagrees with Go's structural diffs")
         for p in structuralProblems { print("  " + p) }

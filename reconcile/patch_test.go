@@ -226,7 +226,10 @@ func TestDiffChildrenRemovedHighestIndexFirst(t *testing.T) {
 	}
 }
 
-func TestDiffKeyedMismatchReplacesSlot(t *testing.T) {
+// A swapped pair is a move now (N-129): one move-children on the parent, and
+// nothing else, since neither item changed. It was two replaces, each
+// rebuilding an item the host already had.
+func TestDiffKeyedSwapIsOneMove(t *testing.T) {
 	old := node("Column", nil, nil,
 		keyed(node("Text", map[string]any{"content": "a"}, nil), "a"),
 		keyed(node("Text", map[string]any{"content": "b"}, nil), "b"),
@@ -236,9 +239,27 @@ func TestDiffKeyedMismatchReplacesSlot(t *testing.T) {
 		keyed(node("Text", map[string]any{"content": "a"}, nil), "a"),
 	)
 	patches := Diff(old, new, "root")
-	requirePatchTypes(t, patches, "replace", "replace")
-	if patches[0].TargetID != "root/0" || patches[1].TargetID != "root/1" {
-		t.Errorf("unexpected replace targets: %+v", patches)
+	requirePatchTypes(t, patches, "move-children")
+	requireSlots(t, patches[0], "root", 1, 0)
+}
+
+// A keyed slot whose occupant is a different item, with no key moving, is
+// still a replace: nothing on the old side is the new item, so there is
+// nothing to keep, and diffing one item into the other is the bug keys exist
+// to prevent.
+func TestDiffKeyedMismatchReplacesSlot(t *testing.T) {
+	old := node("Column", nil, nil,
+		keyed(node("Text", map[string]any{"content": "a"}, nil), "a"),
+		keyed(node("Text", map[string]any{"content": "b"}, nil), "b"),
+	)
+	new := node("Column", nil, nil,
+		keyed(node("Text", map[string]any{"content": "a"}, nil), "a"),
+		keyed(node("Text", map[string]any{"content": "c"}, nil), "c"),
+	)
+	patches := Diff(old, new, "root")
+	requirePatchTypes(t, patches, "replace")
+	if patches[0].TargetID != "root/1" {
+		t.Errorf("replace target = %q, want root/1", patches[0].TargetID)
 	}
 }
 

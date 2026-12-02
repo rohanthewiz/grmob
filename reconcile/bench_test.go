@@ -78,3 +78,23 @@ func BenchmarkDiffOneChange(b *testing.B) {
 		})
 	}
 }
+
+// The keyed list turned by one, the first row moving to the end: a ticker's
+// step, or a feed whose top item was archived and re-sent last. Every key
+// changes index, so the diff matches the list by key (arrangeByKey) and emits
+// one move-children carrying 250 or 2,500 indices, where it used to emit a
+// replace carrying every row's subtree.
+func BenchmarkDiffRotated(b *testing.B) {
+	for _, rows := range benchRows {
+		old, cur := benchTree(rows, -1), benchTree(rows, -1)
+		cur.Children = append(cur.Children[1:], cur.Children[0])
+		b.Run(fmt.Sprintf("nodes=%d", nodeCount(old)), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if p := Diff(old, cur, "root"); len(p) != 1 || p[0].Type != "move-children" {
+					b.Fatalf("a rotation produced %d patches, want one move-children", len(p))
+				}
+			}
+		})
+	}
+}

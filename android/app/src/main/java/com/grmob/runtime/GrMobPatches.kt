@@ -51,10 +51,10 @@ interface GrMobNodeCodec<N, S> {
 }
 
 /**
- * One reconciler.Patch, decoded. Which of [node], [props] and [style] is set
- * follows [type]: a node for "add", "add-child" and "replace", props for
- * "update-props", a style for "update-style" (null being a style removed), and
- * none for the removals.
+ * One reconciler.Patch, decoded. Which of [node], [props], [style] and [slots]
+ * is set follows [type]: a node for "add", "add-child" and "replace", props
+ * for "update-props", a style for "update-style" (null being a style removed),
+ * the new child list for "move-children", and none for the removals.
  */
 class GrMobPatch<N, S>(
     val type: String,
@@ -62,7 +62,15 @@ class GrMobPatch<N, S>(
     val node: N? = null,
     val props: Map<String, Any?>? = null,
     val style: S? = null,
+    val slots: List<GrMobSlot<N>>? = null,
 )
+
+/**
+ * One entry of a move-children patch (reconcile.Slot): keep the child the
+ * target has now at index [from], or, when [node] is set, put that new node
+ * here. On the wire the first is a bare number and the second a node object.
+ */
+class GrMobSlot<N>(val from: Int, val node: N?)
 
 /** Decodes Go's payloads. Any thread; throws GrMobJsonException on one that is not the expected shape. */
 object GrMobPatches {
@@ -98,6 +106,7 @@ object GrMobPatches {
         var node: N? = null
         var props: Map<String, Any?>? = null
         var style: S? = null
+        var slots: List<GrMobSlot<N>>? = null
         r.readObject { name ->
             when (name) {
                 "Type" -> type = r.readString()
@@ -110,6 +119,7 @@ object GrMobPatches {
                     // return`); Go never sends one.
                     "add", "add-child", "replace" ->
                         if (r.peek() == '{') node = readNode(r, codec) else r.skipValue()
+                    "move-children" -> slots = readSlots(r, codec)
                     else -> r.skipValue()
                 }
                 else -> r.skipValue()
@@ -122,7 +132,34 @@ object GrMobPatches {
             node = node,
             props = props,
             style = style,
+            slots = slots,
         )
+    }
+
+    /**
+     * A move-children patch's Changes: an array whose entries are each an
+     * index (a child to keep) or a node object (a child to build). Anything
+     * else in it is not something Go writes, and throws, so the batch is
+     * refused whole and the tree is resynced rather than rearranged by a
+     * guess. A Changes that is not an array at all decodes as no slots, which
+     * the applier reports as drift.
+     */
+    private fun <N, S> readSlots(r: GrMobJsonReader, codec: GrMobNodeCodec<N, S>): List<GrMobSlot<N>>? {
+        if (r.peek() != '[') {
+            r.skipValue()
+            return null
+        }
+        val out = ArrayList<GrMobSlot<N>>()
+        r.readArray {
+            if (r.peek() == '{') {
+                out.add(GrMobSlot(-1, readNode(r, codec)))
+            } else {
+                val from = r.readValue() as? Int
+                    ?: throw GrMobJsonException("a move-children slot that is neither an index nor a node", 0)
+                out.add(GrMobSlot(from, null))
+            }
+        }
+        return out
     }
 
     /**
@@ -186,8 +223,9 @@ object GrMobPatches {
  * Patches are resolved against the *current* tree at apply time by walking the
  * positional path, so there is no stale path→node cache to drift after a
  * structural change. The ordering Go documents (patches applied in emitted
- * order; sibling removals arrive highest-index-first) is what makes the walk
- * safe within a batch.
+ * order; sibling removals arrive highest-index-first; a move-children comes
+ * before every patch inside the children it rearranges, which address them
+ * by their new index) is what makes the walk safe within a batch.
  *
  * Subclasses say where the root lives and how a node is edited; for the app
  * that is TreeStore, whose root and node fields are Compose snapshot state.
@@ -304,6 +342,39 @@ abstract class GrMobPatchApplier<N, S> {
                 val children = childrenOf(parent)
                 if (index in children.indices) children.removeAt(index)
                 else warn(type, path)
+            }
+
+            // The target's new child list, whole: each slot keeps a child
+            // it has now (by index into the list as it stands) or brings a
+            // new node, and a child no slot keeps is gone. Every patch after
+            // this one that reaches into these children is addressed by the
+            // new list, which is why it is assigned in one step.
+            //
+            // A kept child is the same N instance, so its Compose state (the
+            // snapshot fields, and the composition under key(child.key))
+            // moves with it rather than being rebuilt as a replace would.
+            //
+            // The slots are checked before the list changes: an index out of
+            // range, or one kept twice, means the trees disagree, and the
+            // list is left as it was for the resync to replace.
+            "move-children" -> {
+                val slots = p.slots ?: return warn(type, path)
+                val parent = resolve(path) ?: return warn(type, path)
+                val children = childrenOf(parent)
+                val kept = BooleanArray(children.size)
+                val next = ArrayList<N>(slots.size)
+                for (s in slots) {
+                    val built = s.node
+                    if (built != null) {
+                        next.add(built)
+                        continue
+                    }
+                    if (s.from !in children.indices || kept[s.from]) return warn(type, path)
+                    kept[s.from] = true
+                    next.add(children[s.from])
+                }
+                children.clear()
+                children.addAll(next)
             }
 
             else -> warn(type, path)

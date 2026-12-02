@@ -68,6 +68,7 @@ import (
 	"github.com/rohanthewiz/grmob/internal/menufixture"
 	"github.com/rohanthewiz/grmob/internal/palette"
 	"github.com/rohanthewiz/grmob/internal/pinfixture"
+	"github.com/rohanthewiz/grmob/internal/transcriptfixture"
 	"github.com/rohanthewiz/grmob/jsonout"
 	"github.com/rohanthewiz/grmob/render"
 )
@@ -162,6 +163,14 @@ type transcript struct {
 	// else, and a list the check kept by hand is how a lesson goes
 	// unswept.
 	Lessons []string `json:"lessons"`
+
+	// Structural is internal/transcriptfixture's sequence of hand-built
+	// trees diffed by reconcile.Diff: the patches that change a tree's shape
+	// (add-child, remove-child, replace, move-children), which the demo and
+	// signup scenarios never produce. Both natives replay the same sequence
+	// (android/verify, ios/verify); move_test.mjs replays it through this
+	// runtime and compares the page with Go's tree after every step.
+	Structural transcriptfixture.Transcript `json:"structural"`
 }
 
 // node mirrors just enough of core.Node's JSON to hunt down callback IDs.
@@ -381,6 +390,10 @@ func main() {
 		fatal("the pinned-Row fixture is vacuous: %v", err)
 	}
 	renders, probes, ligatures := bandRenders()
+	structural, err := transcriptfixture.Structural()
+	if err != nil {
+		fatal("build the structural transcript: %v", err)
+	}
 	out, err := json.Marshal(transcript{
 		Scenarios:    []scenario{demoScenario(), signupScenario()},
 		MenuCases:    menufixture.Cases(),
@@ -394,6 +407,7 @@ func main() {
 		CanvasTexts:  canvasTextCases(),
 		Charts:       chartCases(),
 		Lessons:      lessonIDs(),
+		Structural:   structural,
 	})
 	if err != nil {
 		fatal("marshal transcript: %v", err)

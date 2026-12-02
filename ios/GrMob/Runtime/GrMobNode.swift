@@ -13,8 +13,9 @@ import Observation
 ///   update-props  →  node.props      →  only views reading this node's props
 ///   update-style  →  node.style      →  only this node's box/text styling
 ///   add/remove/   →  parent.children →  only the parent's children loop
-///   replace                             (siblings keep their view identity —
-///                                       ForEach ids are the node instances)
+///   replace/                            (siblings keep their view identity —
+///   move-children                       ForEach ids are the node instances,
+///                                       and a moved child is the same one)
 ///
 /// `type` and `key` are immutable by design: the Go reconciler never mutates
 /// a node across those axes — it emits `replace`, which swaps in a fresh

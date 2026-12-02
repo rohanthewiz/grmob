@@ -1,9 +1,11 @@
 package comps
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/rohanthewiz/grmob/core"
+	"github.com/rohanthewiz/grmob/reconcile"
 )
 
 func tickerQuotes() []StockQuote {
@@ -120,6 +122,39 @@ func TestStockTickerStartWrapsAndKeepsKeys(t *testing.T) {
 				break
 			}
 		}
+	}
+}
+
+// A step arrives as a move (N-129): the tape's quotes are keyed by symbol, so
+// the reconciler rearranges the quotes the host already has, one
+// move-children keeping every one of them, rather than replacing each slot
+// whose quote changed. On the web that keeps each quote's element, and with it
+// focus on a quote, across a tick. This is N-121's "a step arrives as moves"
+// check, which a scratch CDP probe found failing before the patch existed.
+func TestStockTickerStepIsAMoveOfEveryQuote(t *testing.T) {
+	_, before := renderDebug(t, StockTicker{Quotes: tickerQuotes(), Start: 0})
+	_, after := renderDebug(t, StockTicker{Quotes: tickerQuotes(), Start: 1})
+	var moves []reconcile.Patch
+	for _, p := range reconcile.Diff(before, after, "root") {
+		switch p.Type {
+		case "move-children":
+			moves = append(moves, p)
+		case "replace", "add-child", "remove-child":
+			t.Errorf("a step %s %s; it should only move the quotes and update them", p.Type, p.TargetID)
+		}
+	}
+	if len(moves) != 1 {
+		t.Fatalf("a step made %d move-children patches, want one on the tape", len(moves))
+	}
+	var from []int
+	for _, s := range moves[0].Changes.([]reconcile.Slot) {
+		if s.Node != nil {
+			t.Fatalf("the step built a quote anew (%s); every quote is already on the tape", s.Node.Key)
+		}
+		from = append(from, s.From)
+	}
+	if fmt.Sprint(from) != "[1 2 0]" {
+		t.Errorf("the step keeps the quotes in the order %v, want [1 2 0] (AAPL to the end)", from)
 	}
 }
 

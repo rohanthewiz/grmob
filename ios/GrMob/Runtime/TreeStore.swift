@@ -8,7 +8,9 @@ import os
 /// the positional path, so there is no stale-path cache to drift out of sync
 /// after structural changes. The ordering guarantees the Go side documents
 /// (patches applied in emitted order; sibling removals arrive
-/// highest-index-first) are exactly what makes this walk safe within a batch.
+/// highest-index-first; a move-children comes before every patch inside the
+/// children it rearranges, which address them by their new index) are exactly
+/// what makes this walk safe within a batch.
 ///
 /// Threading: @MainActor — every mutation happens on the main thread.
 /// GrMobRuntime funnels both delivery paths (synchronous event returns and
@@ -124,6 +126,37 @@ final class TreeStore {
             } else {
                 warn(type, path)
             }
+
+        // The target's new child list, whole (reconcile.Slot): a number keeps
+        // the child now at that index, an object is a new node, and a child
+        // no slot keeps is gone. Every patch after this one that reaches into
+        // these children is addressed by the new list, which is why it is
+        // assigned in one step.
+        //
+        // A kept child is the same GrMobNode instance, so an unkeyed one keeps
+        // its ForEach identity (object identity, viewID) and a keyed one keeps
+        // its observed fields; a replace would have swapped in a fresh one.
+        //
+        // The slots are checked before the list changes: an index out of
+        // range, or one kept twice, means the trees disagree, and the list is
+        // left as it was for the resync to replace.
+        case "move-children":
+            guard let slots = changes as? [Any], let parent = resolve(path) else { return warn(type, path) }
+            var kept = Set<Int>()
+            var next: [GrMobNode] = []
+            next.reserveCapacity(slots.count)
+            for slot in slots {
+                if let obj = slot as? [String: Any] {
+                    next.append(GrMobNode.parse(obj))
+                    continue
+                }
+                guard let from = slot as? Int,
+                      parent.children.indices.contains(from),
+                      kept.insert(from).inserted
+                else { return warn(type, path) }
+                next.append(parent.children[from])
+            }
+            parent.children = next
 
         default:
             warn(type, path)

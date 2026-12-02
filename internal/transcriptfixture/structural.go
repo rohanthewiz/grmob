@@ -15,8 +15,8 @@ import (
 // The demo app composes every tab up front and switches between them by
 // props, so Record's nine events produce update-props and update-style and
 // nothing else. A host replaying it proves its updates, and says nothing about
-// add-child, remove-child or replace, which are the patches that move sibling
-// indices and so the ones a positional applier gets wrong. (Both natives had
+// add-child, remove-child, replace or move-children, which are the patches
+// that move sibling indices and so the ones a positional applier gets wrong. (Both natives had
 // replayed only Record; a mutation that inserted every added node one slot
 // late passed android/verify's replay until this existed.)
 //
@@ -57,29 +57,34 @@ func Structural() (Transcript, error) {
 			row("r", &core.Style{Gap: 4}, text("r1", "1"), text("r2", "2"), text("r3", "3")),
 			text("d", "D"), text("e", "E"),
 		),
-		// A middle item removed from a keyed list: each later slot's key
-		// changes, so each becomes a replace, and the tail is removed
-		// highest index first (remove-child root/5, then root/4).
+		// Keyed items moving (N-129): one move-children on the root, whose
+		// slots build a new item at the front ({x}), keep a, c, r and d, and
+		// leave out b and e, which removes them. Then, addressed by where
+		// they now stand, a's props shrink (update-props root/1) and the Row
+		// rearranges its own children (move-children root/3, r3 before r1),
+		// inside which r1 changes (update-props root/3/1).
 		col("", nil,
-			text("a", "A!"), text("c", "C"),
-			row("r", &core.Style{Gap: 4}, text("r1", "1"), text("r3", "3")),
+			text("x", "X"), text("a", "A!"), text("c", "C"),
+			row("r", &core.Style{Gap: 4}, text("r3", "3"), text("r1", "1*")),
 			text("d", "D"),
 		),
 		// A type change under the same key (replace), a style removed
-		// (update-style carrying {}, which wireStyle sends for "none"), and
-		// unkeyed children shrinking inside the replaced Row's sibling.
+		// (update-style carrying {}, which wireStyle sends for "none"), and a
+		// keyed tail removed inside the Row (remove-child root/3/1). No key
+		// changes index, so this is the index walk.
 		col("", nil,
-			text("a", "A!"),
+			text("x", "X"), text("a", "A!"),
 			col("c", nil, text("", "c1"), text("", "c2"), text("", "c3")),
-			row("r", nil, text("r1", "1")),
+			row("r", nil, text("r3", "3")),
 			text("d", "D"),
 		),
-		// Deeper edits in one pass: a grandchild's props, an unkeyed
-		// remove-child, and an add-child two levels down.
+		// Deeper edits in one pass: a grandchild's props, two unkeyed
+		// siblings removed highest index first (remove-child root/2/2, then
+		// root/2/1), and an add-child two levels down.
 		col("", nil,
-			text("a", "A!"),
-			col("c", nil, text("", "c1*"), text("", "c2")),
-			row("r", nil, text("r1", "1"), col("", nil, text("", "deep"))),
+			text("x", "X"), text("a", "A!"),
+			col("c", nil, text("", "c1*")),
+			row("r", nil, text("r3", "3"), col("", nil, text("", "deep"))),
 			text("d", "D"),
 		),
 		// The root itself changes type: one replace of "root", the patch a

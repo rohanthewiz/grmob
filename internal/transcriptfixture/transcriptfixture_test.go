@@ -67,9 +67,25 @@ func TestStructuralCoversEveryShapeChange(t *testing.T) {
 					seen["update-style {}"] = true
 				}
 			}
+			// A move's two kinds of slot are two code paths in every
+			// host: a number keeps a child, an object builds one.
+			if p.Type == "move-children" {
+				slots, _ := p.Changes.([]any)
+				for _, s := range slots {
+					switch s.(type) {
+					case float64:
+						seen["move-children keep"] = true
+					case map[string]any:
+						seen["move-children build"] = true
+					}
+				}
+			}
 		}
 	}
-	for _, want := range []string{"add-child", "remove-child", "replace", "update-props", "update-style", "update-style {}"} {
+	for _, want := range []string{
+		"add-child", "remove-child", "replace", "update-props", "update-style", "update-style {}",
+		"move-children keep", "move-children build",
+	} {
 		if !seen[want] {
 			t.Errorf("no step produces %s", want)
 		}

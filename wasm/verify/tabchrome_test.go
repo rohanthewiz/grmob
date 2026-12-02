@@ -116,7 +116,9 @@ func TestRuntimeWiresTabsToPanels(t *testing.T) {
 			"and the role removed on every sync — but only when the standing value is the " +
 				"wiring's own, since core.AccessibilityRole can now write \"tabpanel\" too " +
 				"and that value is the author's (see canBeTabPanel)"},
-		{`if (id !== null && id.startsWith(scope + "-panel-")) {`,
+		{`if (mintedPanelId(page)) {
+            page.removeAttribute("id");
+        }`,
 			"the id taken back only when it is one this wiring minted. It used to be " +
 				"cleared unconditionally, which deleted the core.Style.AccessibilityID of " +
 				"the very page the wiring was standing down for"},

@@ -792,6 +792,14 @@ const GrMob = (() => {
     // So a page keeps its own id and goes unwired. Comparing against this
     // wiring's own value is what tells an author's id from one this function
     // wrote a sync ago — the same discrimination the role does one line up.
+    //
+    // "This wiring's own value" means any panel id it minted, not only the one
+    // for the page's present slot and path. A page can move: a tab reorder
+    // brings page i the id minted for slot j, and a move-children patch can
+    // move the TabView itself, which renames its path and so its scope
+    // (N-129). Accepting only the present slot's id read each of those as an
+    // author's, and the page went unwired; after a TabView moved, for good,
+    // since the stale id matched no scope it would ever have again.
     function canBeTabPanel(page, scope, i) {
         const role = page.getAttribute("role");
         const id = page.getAttribute("id");
@@ -800,8 +808,20 @@ const GrMob = (() => {
             GENERIC_TAGS.has(page.tagName.toLowerCase()) &&
             page.getAttribute("aria-hidden") !== "true" &&
             (role === null || role === "group" || (role === "tabpanel" && mine)) &&
-            (id === null || id === panelId(scope, i))
+            (id === null || id === panelId(scope, i) || mintedPanelId(page))
         );
+    }
+
+    // Whether a page's id is one wireTabPanel wrote, for whatever slot and
+    // path the page had then: the page carries the wiring's marker, and the id
+    // has the panel shape under the "grmob-" prefix, which is reserved for
+    // ids the framework mints (see core.Style.AccessibilityID), so a string
+    // that matches cannot be an author's. An author's AccessibilityID written
+    // over a wired page later fails the prefix, and is kept.
+    function mintedPanelId(page) {
+        const id = page.getAttribute("id");
+        return page.dataset.grmobPanel !== undefined && id !== null &&
+            id.startsWith("grmob-") && id.includes("-panel-");
     }
 
     // The panel half of the wiring, applied to one page element.
@@ -846,16 +866,15 @@ const GrMob = (() => {
         if (!mine) {
             return;
         }
-        delete page.dataset.grmobPanel;
-        // By prefix rather than by equality, because a page can move: a tab
+        // By shape rather than by equality, because a page can move: a tab
         // reorder leaves page i holding the id this wiring minted for slot j,
-        // which is still this wiring's to clear. The "grmob-" prefix is
-        // reserved for exactly this (see core.Style.AccessibilityID), so a
-        // string that matches cannot be an author's.
-        const id = page.getAttribute("id");
-        if (id !== null && id.startsWith(scope + "-panel-")) {
+        // and a moved TabView leaves it holding one minted under its old path
+        // (mintedPanelId), and either is still this wiring's to clear. Read
+        // before the marker comes off, since the marker is half the test.
+        if (mintedPanelId(page)) {
             page.removeAttribute("id");
         }
+        delete page.dataset.grmobPanel;
         // The role is the one attribute here this function does not own
         // outright: applyAccessibility writes the author's core.Role — or the
         // group it supplies to a named container — into the same slot. So the
@@ -906,6 +925,157 @@ const GrMob = (() => {
             if (child.getAttribute("data-node-path") !== null) n++;
         }
         return n;
+    }
+
+    // --- move-children: a keyed reorder keeps its elements ---------------------
+    //
+    // The patch carries an element's new child list whole (reconcile.Slot in
+    // reconcile/patch.go): a number keeps the node child the element has now at
+    // that index, an object is a new node built in that place, and a node child
+    // no slot keeps is removed. Go sends it when a keyed child changed index,
+    // where it used to replace every slot whose key changed, which rebuilt each
+    // moved item's element and dropped what the page held on it: focus, a
+    // scroll offset, a running transition (N-129).
+    //
+    // Every patch after this one that reaches into these children is addressed
+    // by the new list. So when this returns the children stand in the new order
+    // and answer to their new paths: each moved subtree's data-node-path
+    // attributes are rewritten, since every patch is resolved against them.
+    //
+    //	before   div root/2 ─ A root/2/0   B root/2/1   C root/2/2
+    //	slots    [2, {X}, 0]                (B left out: removed)
+    //	after    div root/2 ─ C root/2/0   X root/2/1   A root/2/2
+    //	         (C and A are the same elements, renamed; X is built)
+    //
+    // # Moving as little as it can
+    //
+    // An element moved by insertBefore is taken out of the document and put
+    // back, and the browser blurs it on the way out. So the elements whose old
+    // order already agrees with the new one, the longest run of kept indices
+    // that only increases, stay where they are, and only the rest are moved
+    // around them (the approach Vue 3 and Inferno take). A ticker's step, the
+    // first quote going to the end, moves one element. Where the browser has
+    // Node.moveBefore, a move keeps focus and state by itself; where it has
+    // not, focus that was inside a moved element is put back after the move.
+    // The blur and the refocus are inside the batch, so neither reaches Go
+    // (applyingTree, dispatchFromElement).
+    //
+    // Returns false, having changed nothing, when the slots do not fit the
+    // element: an index out of range or kept twice means the page's tree is
+    // not the one Go diffed, and the caller asks for Go's (requestResync).
+    function moveChildren(el, path, slots, touched) {
+        if (!Array.isArray(slots)) return false;
+        // Node children only. Chrome (a TabView's bar, a CodeEditor's filler
+        // rows) carries no path, is never counted by an index, and stays put.
+        const current = [];
+        for (const child of el.children) {
+            if (child.getAttribute("data-node-path") !== null) current.push(child);
+        }
+        const kept = new Set();
+        for (const s of slots) {
+            if (typeof s === "number") {
+                if (!Number.isInteger(s) || s < 0 || s >= current.length || kept.has(s)) return false;
+                kept.add(s);
+            } else if (!s || typeof s !== "object") {
+                return false;
+            }
+        }
+
+        // Read before anything moves: the element after the node children
+        // (trailing chrome, or nothing), which the last child goes in front
+        // of, and the focus a move may take away.
+        const end = current.length ? current[current.length - 1].nextSibling : null;
+        const focused = document.activeElement;
+        const hadFocus = !!(focused && focused !== document.body && el.contains && el.contains(focused));
+
+        current.forEach((child, i) => {
+            if (!kept.has(i)) child.remove();
+        });
+        const next = slots.map((s, j) => typeof s === "number" ? current[s] : renderNode(s, `${path}/${j}`));
+
+        // Placed from the last slot back, each in front of the one after it,
+        // which is already where it belongs. An element in the increasing run
+        // is already in front of it.
+        const stay = increasingRun(slots.map((s) => typeof s === "number" ? s : -1));
+        let ref = end;
+        for (let j = next.length - 1; j >= 0; j--) {
+            if (!stay.has(j)) placeChild(el, next[j], ref);
+            ref = next[j];
+        }
+
+        next.forEach((child, j) => {
+            const was = child.getAttribute("data-node-path");
+            const now = `${path}/${j}`;
+            if (was !== now) renamePaths(child, was, now, touched);
+            touched.push(child);
+        });
+
+        if (hadFocus && focused.isConnected !== false && document.activeElement !== focused) {
+            focused.focus({ preventScroll: true });
+        }
+        return true;
+    }
+
+    // Moves child in front of ref (null: to the end) inside parent, with
+    // moveBefore where the browser has it: that keeps focus, a scroll offset
+    // and running animations, which a remove-and-insert loses. moveBefore
+    // throws for a node it cannot move atomically (one not yet connected, or
+    // across documents), and insertBefore does the move then.
+    function placeChild(parent, child, ref) {
+        if (child.parentNode === parent && typeof parent.moveBefore === "function") {
+            try {
+                parent.moveBefore(child, ref);
+                return;
+            } catch (err) {
+                // Not movable atomically; inserted below.
+            }
+        }
+        parent.insertBefore(child, ref);
+    }
+
+    // The positions of the longest strictly increasing run in sources, skipping
+    // -1 (a slot built new, which has no old position). Patience sorting with
+    // predecessor links, O(n log n): tails[k] is the position ending the best
+    // run of length k+1 found so far.
+    function increasingRun(sources) {
+        const tails = [];
+        const prev = new Array(sources.length).fill(-1);
+        for (let j = 0; j < sources.length; j++) {
+            const v = sources[j];
+            if (v < 0) continue;
+            let lo = 0, hi = tails.length;
+            while (lo < hi) {
+                const mid = (lo + hi) >> 1;
+                if (sources[tails[mid]] < v) lo = mid + 1; else hi = mid;
+            }
+            if (lo > 0) prev[j] = tails[lo - 1];
+            tails[lo] = j;
+        }
+        const run = new Set();
+        for (let j = tails.length ? tails[tails.length - 1] : -1; j >= 0; j = prev[j]) run.add(j);
+        return run;
+    }
+
+    // Rewrites the path prefix `from` to `to` on an element and every node
+    // element under it. Chrome under it carries no path and is skipped.
+    //
+    // Ids derived from a path are stale after it: a TabView's tab and panel
+    // ids (tabScope) and a canvas's gradient ids (canvasGradientId). Both are
+    // rewritten by the end-of-batch passes for what the batch touched, so each
+    // renamed TabView and Canvas is added to touched, wherever it sits in the
+    // moved subtree (the TabView pass walks up from what it is given, and so
+    // would never reach one below).
+    function renamePaths(root, from, to, touched) {
+        const walk = (node) => {
+            const p = node.getAttribute("data-node-path");
+            if (p !== null && (p === from || p.startsWith(from + "/"))) {
+                node.setAttribute("data-node-path", to + p.slice(from.length));
+                const t = node.dataset && node.dataset.nodeType;
+                if (t === "TabView" || t === "Canvas") touched.push(node);
+            }
+            for (const c of node.children) walk(c);
+        };
+        walk(root);
     }
 
     // Builds (or refreshes) a TabView's bar. Called after the props loop on
@@ -9866,6 +10036,12 @@ const GrMob = (() => {
                     case "remove-child":
                     case "remove":
                         el.remove();
+                        break;
+
+                    case "move-children":
+                        if (!moveChildren(el, p.TargetID, p.Changes, touched)) {
+                            requestResync(`patch move-children ${p.TargetID} does not fit the children on the page`);
+                        }
                         break;
 
                     case "add-child":

@@ -376,7 +376,7 @@ fun runReplayChecks() {
     if (structuralSteps.size < 5) fail("only ${structuralSteps.size} structural steps were generated")
     val structuralProblems = checkReplay(structuralInitial, structuralSteps, structuralFinal, structuralAfter) + checkAdd()
     if (structuralProblems.isNotEmpty()) fail("the Kotlin patch applier disagrees with Go's diffs:", structuralProblems)
-    println("OK: ${structuralSteps.size} reconciler diffs that add, remove and replace nodes, the root included, arrive at Go's tree")
+    println("OK: ${structuralSteps.size} reconciler diffs that add, remove, replace and move nodes, the root included, arrive at Go's tree")
 
     val (resyncProblems, hole) = checkResync(transcriptInitial, transcriptSteps, transcriptFinal)
     if (resyncProblems.isNotEmpty()) fail("the Kotlin store's resync is wrong:", resyncProblems)

@@ -15,11 +15,18 @@
 // one never shifts the index of a removal still to come — and a renderer that
 // reorders or parallelises the list will corrupt the tree.
 //
-// # What it does not do yet
+// # Keyed children move
 //
-// There are no move patches. A keyed child whose key changed is replaced rather
-// than moved, because a positional path cannot express "this moved from 3 to 1"
-// without invalidating every path after it. The result is visually correct and
-// costs the replaced subtree its transient native state — focus, scroll offset.
-// Identity-based node IDs are the prerequisite for fixing it.
+// When a keyed child changes index, the parent gets one "move-children" patch
+// carrying its whole new child list as [Slot]s: each keeps a child the parent
+// has now, by index, or builds a new one. The host rearranges in one step, so
+// the moved child keeps its native node and with it focus, scroll offset and
+// anything else the host holds on it, and every later patch inside the
+// children is addressed by the new list. "Move child 3 to 1" patches would
+// each shift the siblings between, leaving every later path to be read against
+// a list half rearranged; one patch for the whole list leaves no such moment,
+// which is why positional paths were enough and node IDs were not needed
+// (N-129). It applies only when a key in both lists changed index; how the
+// children pair is in docs/concepts/reconciliation.md and on arrangeByKey in
+// patch.go.
 package reconcile

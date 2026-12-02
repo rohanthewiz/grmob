@@ -469,10 +469,10 @@ core.MaybeProp(compact, core.Padding(4))   // a conditional prop
 ```
 
 **Key children of a dynamic list.** Positional diffing means an unkeyed
-insertion at the top re-props every row below it. Keys also have a limit worth
-knowing: there are no move patches yet, so a key that changes slot is
-*replaced*, which is visually right but costs that subtree its transient native
-state (focus, scroll offset).
+insertion at the top re-props every row below it. A keyed child that changes
+slot is *moved* (one `move-children` patch on the parent), so it keeps its
+native state (focus, scroll offset); keep keys unique among siblings, since a
+repeated key makes that parent fall back to the index walk.
 
 ## Navigation
 

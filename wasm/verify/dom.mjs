@@ -5,8 +5,9 @@
 // textContent, value, placeholder, src, disabled, checked, rows, children,
 // parentNode, setAttribute, removeAttribute, appendChild, insertBefore,
 // replaceWith, remove, addEventListener, focus, blur, tagName, innerHTML,
-// getElementById), plus document.head for core.Spin's one stylesheet and
-// isConnected for the runtime's teardown. That is
+// getElementById), plus document.head for core.Spin's one stylesheet,
+// isConnected for the runtime's teardown, and contains and nextSibling for
+// move-children. That is
 // small enough to
 // implement rather than approximate, which is why this file exists instead of
 // a jsdom dependency — the same trade ios/verify makes with its hand-written
@@ -219,7 +220,34 @@ class Element {
         const i = this.children.indexOf(child);
         if (i >= 0) this.children.splice(i, 1);
         child.parentNode = null;
+        // A browser takes focus away from an element leaving the document,
+        // and from one whose ancestor is leaving it, which includes the first
+        // half of a move by insertBefore or appendChild. move-children keeps
+        // a moved element's focus by putting it back (or by moveBefore, which
+        // this shim deliberately lacks, as some browsers do), so the loss has
+        // to happen here for that to be tested.
+        const active = this.ownerDocument && this.ownerDocument.activeElement;
+        if (active && child.contains(active)) {
+            this.ownerDocument.activeElement = null;
+        }
         return child;
+    }
+
+    // Whether other is this element or under it.
+    contains(other) {
+        for (let n = other; n; n = n.parentNode) {
+            if (n === this) return true;
+        }
+        return false;
+    }
+
+    // The next element under the same parent, or null. A browser's
+    // nextSibling can be a text node; the runtime's containers hold elements
+    // only, so the two agree on every tree it builds.
+    get nextSibling() {
+        if (!this.parentNode) return null;
+        const i = this.parentNode.children.indexOf(this);
+        return this.parentNode.children[i + 1] || null;
     }
 
     replaceWith(next) {

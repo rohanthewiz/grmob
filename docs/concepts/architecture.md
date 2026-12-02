@@ -128,9 +128,10 @@ Patch targets are slash-delimited positional paths (`"root/0/2"`), and
 callback IDs are per-pass sequence numbers (`"cb_3"`). Both share the same
 stability granularity: an unchanged UI produces identical paths and IDs each
 pass, while a structural change shifts later siblings — and the same nodes
-get patches the positional differ would emit anyway. Identity-based node IDs
-(enabling true move patches) are planned; see
-[Reconciliation](reconciliation.md) for the current keyed-slot semantics.
+get patches the positional differ would emit anyway. A keyed child that moves
+is rearranged by one `move-children` patch on its parent, after which every
+path is the new list's; see [Reconciliation](reconciliation.md) for the
+keyed semantics.
 
 ## Lifecycle and cleanup
 

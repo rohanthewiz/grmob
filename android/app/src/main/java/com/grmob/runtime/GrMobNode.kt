@@ -21,8 +21,9 @@ import org.json.JSONObject
  *                                         node's props
  *   update-style  →  node.style        →  only this node's box/text styling
  *   add/remove/   →  parent.children   →  only the parent's children loop
- *   replace          (SnapshotStateList)  (siblings keep their composition
- *                                         state thanks to key())
+ *   replace/         (SnapshotStateList)  (siblings keep their composition
+ *   move-children                         state thanks to key(); a moved
+ *                                         child is the same instance)
  *
  * `type` and `key` are immutable by design: the Go reconciler never mutates
  * a node across those axes — it emits `replace`, which swaps in a fresh

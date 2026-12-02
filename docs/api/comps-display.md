@@ -3086,7 +3086,7 @@ Prices are the caller's, and so is the motion. The widget holds no state and sta
 
 #### Stepping the tape, or gliding it
 
-By default the tape pans under the reader's finger, and a caller who wants it to move steps it with Start: the quote drawn first, wrapping round the end. Each quote is keyed by its symbol, so a step never patches one quote's figures into another's slot; today it arrives as a replace of each slot whose quote changed, since the reconciler has no move patch yet (reconcile's "What it does not do yet"), which draws the same and costs a quote nothing, as it holds no transient state.
+By default the tape pans under the reader's finger, and a caller who wants it to move steps it with Start: the quote drawn first, wrapping round the end. Each quote is keyed by its symbol, so a step never patches one quote's figures into another's slot: it arrives as one move-children patch that rearranges the quotes the host already has (reconcile's "Keyed children move"), so on the web each quote keeps its element, and focus on a quote stays with it across a tick.
 
 	off := core.NewState(ctx, 0)
 	hooks.UseIntervalWhile(ctx, !paused.Get(), func() { off.Set(off.Get() + 1) }, 3*time.Second)

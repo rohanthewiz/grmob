@@ -384,9 +384,16 @@ func TestRuntimeSharesTheRoleAndIDSlotsWithTheTabWiring(t *testing.T) {
 				"puts the wiring's own value in the slot — and applyAccessibility is the " +
 				"only place this target has the Style in hand, which is where htmlout's " +
 				"tabPanelBox reads it from"},
-		{`(id === null || id === panelId(scope, i))`,
+		{`(id === null || id === panelId(scope, i) || mintedPanelId(page))`,
 			"a page carrying its own AccessibilityID is left unwired rather than having the " +
-				"id taken from under an aria-controls that points at it"},
+				"id taken from under an aria-controls that points at it. The third arm is a " +
+				"panel id this wiring minted for another slot or path, which a move leaves " +
+				"behind (N-129), and which no author can spell"},
+		{`return page.dataset.grmobPanel !== undefined && id !== null &&
+            id.startsWith("grmob-") && id.includes("-panel-");`,
+			"what makes an id the wiring's own: its marker, and the reserved grmob- prefix " +
+				"in the panel shape. An author's AccessibilityID fails the prefix, so it is " +
+				"never taken for one"},
 		{`setOrRemove(page, "role", named ? "group" : "");`,
 			"unwiring restores what applyAccessibility would have left — a named page keeps " +
 				"the group that makes its name audible instead of falling back into silence"},
