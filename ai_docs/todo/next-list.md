@@ -910,14 +910,6 @@ defect, which then becomes its own Open item.
   queued polite announcement only because TTS is off. Hear it with TTS on (a
   person, or the Fold6's Display speech output). If it is real, the live
   region needs to stop changing on each phase step.
-- **N-158** · raised `2026-1130-1349-n141-go-tool-grmob-dev-doctor-fast-bind-shell-upgrade` · value low
-  **`grmob ios -fast -run`, seen on a simulator.** `-fast` binds only
-  `iossimulator/<this Mac's arch>` and passes `ARCHS=` to xcodebuild. The
-  build linked on an M3 (18 s with a bind, 2 s skipped), but nothing was
-  launched. Check: in an app made by `grmob new`, boot a simulator,
-  `go tool grmob ios -fast -run`, and see the counter draw and respond. Then
-  run `go tool grmob ios -run` without `-fast` and check it rebinds (the
-  target changed) and still runs.
 - **N-160** · raised `2026-1130-1429-n134-process-runtime-off-main-decode-patch-replay` · value low
   **N-134's shell, the paths not driven on the emulator.** Seen there:
   cold launch, deep link then back then rotation (stays put; the old shell
@@ -1092,6 +1084,24 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-158** · raised `2026-1130-1349-n141-go-tool-grmob-dev-doctor-fast-bind-shell-upgrade` · value low
+  · closed 2026-12-02 — both checks done on the iOS 26.5 simulator (iPhone
+  17 Pro, booted). An app from `go run ./cmd/grmob new <scratch> -replace
+  <this checkout> -no-build`: `go tool grmob ios -fast -run` copied the
+  shell, built gomobile, bound `-target=iossimulator/arm64`, ran xcodebuild
+  with `ARCHS=arm64`, installed and launched in 19.6 s, and the screen drew
+  "N158app", "Count: 0", − and +. A temporary XCUITest (deleted) on
+  `com.example.n158app` tapped +, +, − and read "Count: 1". Then
+  `go tool grmob ios -run` rebound with `-target=ios,iossimulator`, built
+  without `ARCHS=`, launched in 17.7 s, and the same taps answered again.
+  The scratch app was uninstalled after. The item as it stood:
+  **`grmob ios -fast -run`, seen on a simulator.** `-fast` binds only
+  `iossimulator/<this Mac's arch>` and passes `ARCHS=` to xcodebuild. The
+  build linked on an M3 (18 s with a bind, 2 s skipped), but nothing was
+  launched. Check: in an app made by `grmob new`, boot a simulator,
+  `go tool grmob ios -fast -run`, and see the counter draw and respond. Then
+  run `go tool grmob ios -run` without `-fast` and check it rebinds (the
+  target changed) and still runs.
 - **N-147** · raised 2026-11-13 (split from N-101) · value low
   · closed 2026-12-02, `2026-1202-0033-n139-n147-n149-applyswipe-early-return-discussion-tree` — the item's second route, done. On the iOS 26.5
   simulator a temporary XCUITest (deleted) dumped 4.40's tree. Each header
