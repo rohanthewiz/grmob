@@ -147,17 +147,30 @@ func (d *differ) diff(old, new *core.Node) {
 		d.emit("remove", d.path(), nil)
 		return
 	}
-	// Both keyed, keys differ: a logically different node now occupies this
+	// The keys differ: a logically different node now occupies this
 	// position, so rebuild rather than diff. Diffing across different keys
 	// would leak state between logically distinct items (the classic
 	// un-keyed-list bug this guards against).
+	//
+	// "Differ" includes a key on one side only (N-173), which is React's
+	// rule. No patch carries a key: update-props and update-style describe
+	// Props and Style, and a key reaches a host only inside a whole node (add,
+	// replace, add-child, move-children). So a node that gained or lost a key
+	// in place, diffed as if nothing had changed, left the host holding the
+	// key it had, or lacking the one it now has. Hosts read it as the child's
+	// identity (SwiftUI's ForEach id, Compose's key(), the web's data-key), so
+	// a later pass that added a sibling with the stale key could give a host
+	// two children with one id. A replace carries the node with its new key.
+	// The cost is a view that toggles core.Keyed on a node in place: its host
+	// state (focus, scroll, a running transition) is rebuilt on that pass,
+	// which is what a change of identity means anywhere else.
 	//
 	// The check lives here rather than only in the child loop below so that it
 	// also covers the node Diff is first called with. core.Navigator keys each
 	// route's root by its stack frame and is usually the whole tree, so its
 	// root is exactly the node that must be replaced on navigation — see
 	// core.withFrameKey.
-	if old.Key != "" && new.Key != "" && old.Key != new.Key {
+	if old.Key != new.Key {
 		d.emit("replace", d.path(), new)
 		return
 	}
@@ -182,8 +195,8 @@ func (d *differ) diff(old, new *core.Node) {
 	// Recurse into the children both trees have, pairwise by index.
 	minLen := min(len(old.Children), len(new.Children))
 	for i := range minLen {
-		// A keyed slot whose occupant changed becomes a replace inside the
-		// recursive call (the key check at the top of diff).
+		// A slot whose key changed (including gained or lost) becomes a
+		// replace inside the recursive call (the key check at the top of diff).
 		d.idx = append(d.idx, i)
 		d.diff(old.Children[i], new.Children[i])
 		d.idx = d.idx[:len(d.idx)-1]

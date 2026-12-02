@@ -263,6 +263,38 @@ func TestDiffKeyedMismatchReplacesSlot(t *testing.T) {
 	}
 }
 
+// A node that gains or loses a key in place, same type and nothing moving, is
+// a replace carrying the new node, key and all (N-173). No patch carries a key
+// on its own, so the in-place diff it used to get left the host holding the old
+// key (or none), while hosts read the key as the child's identity.
+func TestDiffAKeyGainedOrLostInPlaceIsAReplace(t *testing.T) {
+	plain := node("Text", map[string]any{"content": "a"}, nil)
+	withKey := keyed(node("Text", map[string]any{"content": "a"}, nil), "a")
+	for _, c := range []struct {
+		name     string
+		old, new *core.Node
+		wantKey  string
+	}{
+		{"gained", plain, withKey, "a"},
+		{"lost", withKey, plain, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			patches := Diff(node("Column", nil, nil, c.old), node("Column", nil, nil, c.new), "root")
+			requirePatchTypes(t, patches, "replace")
+			if patches[0].TargetID != "root/0" {
+				t.Errorf("replace target = %q, want root/0", patches[0].TargetID)
+			}
+			if got, ok := patches[0].Changes.(*core.Node); !ok || got.Key != c.wantKey {
+				t.Errorf("the replace carries %#v, want the new node with key %q", patches[0].Changes, c.wantKey)
+			}
+		})
+	}
+	// The root Diff is called with is held to the same rule.
+	if patches := Diff(plain, withKey, "root"); len(patches) != 1 || patches[0].Type != "replace" {
+		t.Errorf("a root that gained a key: %v, want one replace", patches)
+	}
+}
+
 func TestDiffKeyedSameKeyDiffsInPlace(t *testing.T) {
 	// Matching keys must update in place (state-preserving), not replace.
 	old := node("Column", nil, nil,

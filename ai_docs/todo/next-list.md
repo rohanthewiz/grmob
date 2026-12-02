@@ -185,20 +185,6 @@ with each item's `raised` traced back through all session docs.
   would hide its edges with no way to reach them. A pinch (scale and focal
   point) and a pan on one node, mapped on all four targets, is the missing
   half. Nobody has asked for a magnifying zoom.
-- **N-173** · raised `2026-1202-1024-n129-move-children-keyed-reorder` · value low
-  **A node that gains or loses a key in place is diffed as if nothing
-  changed, so the host keeps its old key.** `diff` replaces a slot only when
-  both sides are keyed and the keys differ; keyed on one side and unkeyed on
-  the other, under the same type and with nothing moving, it is diffed in
-  place, and no patch carries a key, so the host's node keeps the key it had
-  (or lacks the one it now has). Found by N-129's randomised check
-  (reconcile/move_test.go strips keys from its tree comparison for this
-  reason). Hosts read the key: SwiftUI's ForEach id (`viewID`), Compose's
-  `key(child.key)`, the web's `data-key` (captureListAnchors). A later pass
-  that adds a sibling with the stale key could give a host two children
-  with one id. The likely fix is React's rule, any key difference is a
-  replace, which changes behaviour for a view that toggles core.Keyed on a
-  node in place. Nobody has hit it.
 - **N-174** · raised `2026-1202-1145-n171-ios-accessibility-hidden-outer-false` · value medium
   **On iOS a labelled element beside hidden text reports a frame that takes
   the text in.** With AccessibilityHidden working (N-171), StockTicker's
@@ -1144,6 +1130,32 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-173** · raised `2026-1202-1024-n129-move-children-keyed-reorder` · value low
+  · closed 2026-12-02, `2026-1202-HHMM-work-next-list-2` — React's rule: `diff`
+  replaces a node whenever its key differs, a key on one side only
+  included, so the replace carries the node with its new key. Before, only
+  two different non-empty keys did. No host changed: hosts already take a
+  key from whole nodes. The cost, written at the check in reconcile/patch.go,
+  is a view that toggles core.Keyed on a node in place: that node's host
+  state is rebuilt on the pass. Checked by
+  `TestDiffAKeyGainedOrLostInPlaceIsAReplace` (both directions, and the root)
+  and by N-129's randomised `TestApplyingTheDiffGivesTheNewTree`, which now
+  compares keys (`canon` no longer strips them) and fails on the old rule.
+  `go test ./...`, ios/verify and android/verify passed. The item as it
+  stood:
+  **A node that gains or loses a key in place is diffed as if nothing
+  changed, so the host keeps its old key.** `diff` replaces a slot only when
+  both sides are keyed and the keys differ; keyed on one side and unkeyed on
+  the other, under the same type and with nothing moving, it is diffed in
+  place, and no patch carries a key, so the host's node keeps the key it had
+  (or lacks the one it now has). Found by N-129's randomised check
+  (reconcile/move_test.go strips keys from its tree comparison for this
+  reason). Hosts read the key: SwiftUI's ForEach id (`viewID`), Compose's
+  `key(child.key)`, the web's `data-key` (captureListAnchors). A later pass
+  that adds a sibling with the stale key could give a host two children
+  with one id. The likely fix is React's rule, any key difference is a
+  replace, which changes behaviour for a view that toggles core.Keyed on a
+  node in place. Nobody has hit it.
 - **N-161** · raised `2026-1201-1054-n024-canvas-text-fallback-host-placed-bar-values` · value low
   · closed 2026-12-02, `2026-1202-1236-n161-static-export-canvas-text-container-units` — the scale half landed
   with no wrapper: the `<svg>` itself is the size container. A canvas

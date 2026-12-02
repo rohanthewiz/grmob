@@ -441,20 +441,19 @@ func requireKeyedItemsKept(t *testing.T, round int, old, new, got *core.Node, or
 	}
 }
 
-// canon is a tree with every empty child list spelled nil, and no keys.
+// canon is a tree with every empty child list spelled nil.
 //
 // nil and [] are alike to the diff (both are no children), and their
-// encodings differ. Keys are left out because no patch carries a key change
-// on its own: a slot whose node gains or loses a key under the same type, on
-// the index walk, is diffed in place and the host keeps the key it had (N-173).
-// That predates the move patch and is not what this test is about; that a
-// keyed item is kept as itself is requireKeyedItemsKept's question.
+// encodings differ. Keys are compared: since N-173 a slot whose node gains or
+// loses a key is a replace, which carries the node with its new key, so the
+// host's tree ends with the new tree's keys. Before it, keys were left out
+// here, because a key gained or lost in place was diffed as unchanged and the
+// host kept the key it had.
 func canon(n *core.Node) *core.Node {
 	if n == nil {
 		return nil
 	}
 	c := *n
-	c.Key = ""
 	c.Children = nil
 	for _, k := range n.Children {
 		c.Children = append(c.Children, canon(k))
