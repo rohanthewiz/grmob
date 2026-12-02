@@ -150,6 +150,24 @@ with each item's `raised` traced back through all session docs.
   2" holding a TextView "Food"). The move to row 2 also scrolls the grid
   sideways (N-072), so the scroll may be what drops it. Find whether it is
   the scroll, and whether a Tab walk skips it too.
+  - Both answered 2026-12-02 on GrMob_Foldable unfolded (1768px, where the
+    grid fits and never scrolls sideways), with a rebuilt harness (TTS off,
+    TalkBack on, a `hid` boot keyboard: Alt+Right, Alt+Left, Tab):
+    - Not the scroll: row 2's Category is skipped with no sideways scroll,
+      walking forwards (Item → Amount) and backwards (Amount → Item).
+    - A Tab walk reaches it: "Category, row 2, Food", in place between Item
+      and Amount. So Compose's focus order has the cell and TalkBack's
+      reading order drops it.
+    - It follows the value. With row 2 picked to Home (TalkBack off for the
+      pick), Alt+Right reads "Category, row 2, Home". Picked back to Food,
+      it is skipped again. Row 4 also holds Food and is read every time.
+    - uiautomator shows rows 2–4 the same shape: a View named "Category, row
+      N", neither clickable nor focusable, holding a TextView with the
+      choice.
+    Next: see what TalkBack is handed for that node (a temporary
+    AccessibilityDelegate on the ComposeView logging each
+    AccessibilityNodeInfo's traversalBefore/After and visibility), and try
+    the other values in row 2 (Travel, Fun) to see which are dropped.
 - **N-161** · raised `2026-1201-1054-n024-canvas-text-fallback-host-placed-bar-values` · value low
   **A static htmlout export draws horizontal bar values at the drawing's
   scale, and always past the tip.** Since N-024 they are `core.CanvasText`,
@@ -755,7 +773,15 @@ defect, which then becomes its own Open item.
     the emulator in night mode (put back): Polaroid stays a white print with
     dark ink, its Details list legible; Cinema stays dark on its black
     stage;
-  - TalkBack and VoiceOver reaching only the current card.
+  - TalkBack and VoiceOver reaching only the current card. TalkBack done
+    2026-12-02 (emulator, Alt+Right both ways over 4.41): the current card
+    is one stop, "1 of 5, River valley, A river winding through a green
+    valley under cliffs, Morning, late summer, A slow river cuts…", then
+    "Gallery", Previous, the five dots as buttons, Next, Details, Zoom,
+    Share, Learn more, the readout. No other card is reached. (One first
+    pass visited the controls twice while the page scrolled; two later
+    walks did not, which is the harness's known scroll artifact.) VoiceOver
+    remains.
 - **N-114** · raised `2026-1017-2211-gallery-widget` · value medium
   **`core.Share`, the system share sheet, seen on iOS only.** Added
   2026-10-21 (`2026-1021-1132-work-next-list-n110-n109`): `core.Share(text,
@@ -816,6 +842,9 @@ defect, which then becomes its own Open item.
     Quantity, Pour-over kettle", "Remove Pour-over kettle, Button", "Cart,
     3 items, Button", and the promo field and summary rows each once. The
     refusal alert was not triggered. VoiceOver remains.
+    The refusal alert heard 2026-12-02: with "NOPE5" typed into the promo
+    field (TalkBack off for the typing), Tab spoke "Apply, Button" and Enter
+    gave "That code isn't valid".
   - SwipeToRemove under real touch, with N-122's checks. Done 2026-12-02:
     on the emulator (`adb input`) a vertical drag over the Filters line
     scrolled the page and removed nothing, and a leftward swipe removed it
