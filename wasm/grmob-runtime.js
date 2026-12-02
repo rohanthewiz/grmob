@@ -3573,7 +3573,24 @@ const GrMob = (() => {
     // is written only when it changes, and cleared only if this code wrote
     // it (the swipeTouchAction mark), so an element that never swiped keeps
     // whatever its CSS says.
+    //
+    // # The node that never swiped
+    //
+    // Almost every element is one: the create path calls this for every node
+    // that has props, and a profile of the tutorial put 16 to 19 ms of 603 on
+    // it, spent clearing two dataset keys that were never set and reading a
+    // third (plan P6c, N-139). So it returns at once when the node claims
+    // neither axis and the element carries none of this function's marks:
+    // with no listener_ slot and no swipeTouchAction, the loop below would
+    // delete nothing, compute no action and leave on the same early return.
+    // An element that did swipe still has its marks, so the pass that drops
+    // its last prop takes the full path and clears them.
     function applySwipe(el, props) {
+        if (!props.onSwipe && !props.onVerticalSwipe
+            && !el.dataset.listener_onSwipe && !el.dataset.listener_onVerticalSwipe
+            && !el.dataset.swipeTouchAction) {
+            return;
+        }
         for (const key of SWIPE_PROPS) {
             const id = props[key];
             if (typeof id === "string" && id) {

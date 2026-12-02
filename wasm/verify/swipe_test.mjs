@@ -187,6 +187,31 @@ test("the swipe follows its prop through patches", () => {
     assert.deepEqual(rt.dispatched.map((d) => d.id), ["txt_cb_4", "txt_cb_7"]);
 });
 
+test("a node that never swipes gets no swipe marks, and a vertical claim still clears", () => {
+    // applySwipe returns at once for a node with no swipe prop and no mark
+    // (plan P6c): the common case, and the one the create path pays for on
+    // every node with props. What has to hold either way is that such an
+    // element is left as it was, and that the early return does not catch
+    // an element that is losing a claim.
+    const { rt, at } = mount([box({ onClick: "btn_cb_0" }), box({ onVerticalSwipe: "txt_cb_1" })]);
+    const plain = at(0), vertical = at(1);
+
+    assert.equal(plain.dataset.listener_onSwipe, undefined);
+    assert.equal(plain.dataset.listener_onVerticalSwipe, undefined);
+    assert.equal(plain.dataset.swipeTouchAction, undefined);
+    assert.equal(plain.dataset.has_listener_swipe, undefined);
+    // Never written: the shim answers undefined where a browser says "".
+    assert.ok(!plain.style.touchAction);
+
+    assert.equal(vertical.style.touchAction, "pan-x pinch-zoom");
+    rt.GrMob.patch(JSON.stringify([{ Type: "update-props", TargetID: "root/1", Changes: { onClick: "btn_cb_2" } }]));
+    assert.equal(vertical.style.touchAction, "");
+    assert.equal(vertical.dataset.listener_onVerticalSwipe, undefined);
+    assert.equal(vertical.dataset.swipeTouchAction, undefined);
+    drag(vertical, 100, 200, 100, 100);
+    assert.deepEqual(rt.dispatched, []);
+});
+
 test("a style patch keeps the swipe's touch-action", () => {
     // styleFromGrMob restates every property it manages and clears the rest
     // of those; touch-action is not one of them, so a restyle (a Gallery

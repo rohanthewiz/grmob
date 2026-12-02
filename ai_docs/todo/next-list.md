@@ -99,6 +99,22 @@ with each item's `raised` traced back through all session docs.
       40 fields: 41 reads make 40 rule calls, a SetValue is seen, and a
       plain variable read by a rule still reaches `Valid`.
     P6 (web runtime), P8b (the decision above) and P9 (iOS) remain.
+  - P6c landed 2026-12-02. `applySwipe` returns at once for a node with no
+    swipe prop whose element carries none of its marks (`listener_onSwipe`,
+    `listener_onVerticalSwipe`, `swipeTouchAction`), which is nearly every
+    node with props. An element losing a claim still has its marks, so it
+    takes the full path. New test in `swipe_test.mjs`; an early return
+    without the mark checks fails it and the props-through-patches test.
+    wasm/verify passed. P6a and P6b remain:
+    - P6a is not "assign only non-empty values on create" as the plan says.
+      `styleFromGrMob` writes `overflow` before `overflowX` and `overflowY`,
+      so the total path's empty longhand after a non-empty shorthand clears
+      that axis of the clip. A create path that skipped empties would keep
+      it, and an element would style differently on create than after an
+      update. Skipping empties is equivalent only if those two are written
+      whenever `overflow` is non-empty. Prove that in a browser (dom.mjs has
+      no shorthands) before landing it.
+    - P6b (one ancestor walk instead of six) is untouched.
 - **N-142** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value low (user's decision)
   **Release builds, a web `dist`, dev conveniences and the larger bets (plan
   C6-C10, P4).** Signed AAB and iOS archive, with `targetSdk` raised from 34;
