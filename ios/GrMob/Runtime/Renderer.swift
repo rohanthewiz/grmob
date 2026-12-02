@@ -297,18 +297,24 @@ private let grMobSwipeMinDistance: CGFloat = 40
 ///
 /// A DragGesture attached with `simultaneousGesture`, for two reasons:
 ///
-/// - It never blocks the gestures around and under it. A swipeable card in a
-///   vertical ScrollView still scrolls, because the ScrollView's pan and this
-///   drag both run, and a vertical drag simply reports nothing here. Plain
-///   `.gesture` on content inside a ScrollView is the arrangement iOS 18
-///   broke scrolling for. `highPriorityGesture` would also starve a child's
-///   tap, because the child has to wait for the drag to fail.
+/// - It was meant never to block the gestures around and under it: a
+///   swipeable card in a vertical ScrollView should still scroll, because
+///   the ScrollView's pan and this drag both run, and a vertical drag simply
+///   reports nothing here. Plain `.gesture` on content inside a ScrollView is
+///   the arrangement iOS 18 broke scrolling for. `highPriorityGesture` would
+///   also starve a child's tap, because the child has to wait for the drag
+///   to fail. Measured on the iOS 26.5 simulator (2026-12-01,
+///   TutorialGallerySwipeUITests), the simultaneous drag holds the pan too:
+///   a vertical drag that starts on 4.41's Gallery scrolls the page by 0pt,
+///   and by 90pt with this gesture switched off. That is N-168.
 /// - A child's tap still lands on a press that did not travel. One that did
 ///   travel should be no tap: UIKit's tap recognizer fails once the finger
-///   moves about 10pt, and SwiftUI's tap is expected to do the same, so a
-///   swipe across Gallery's tap zones does not also step or flip. Not yet
-///   checked on a simulator; a child Button tracks its own touch and fires
-///   if the release is still inside it.
+///   moves about 10pt, and SwiftUI's tap does the same, so a swipe across
+///   Gallery's tap zones does not also step or flip. Seen on the iOS 26.5
+///   simulator: a swipe from the middle zone steps without flipping, and
+///   one from the trailing zone steps once. A swipe that starts on a child
+///   Button (the back face's ⟲) steps too, and the Button still takes a
+///   plain tap (TutorialGallerySwipeUITests).
 ///
 /// The axis is decided at release by core's rule: at least the minimum along
 /// a claimed axis, and strictly further along it than across. So unlike
@@ -322,7 +328,8 @@ private let grMobSwipeMinDistance: CGFloat = 40
 /// whose x always grows to the right. A local space would have to be checked
 /// against how SwiftUI mirrors a right-to-left layout, so the horizontal word
 /// is resolved here from the environment's layoutDirection instead: leading
-/// is left in LTR and right in RTL. Not yet verified on a simulator in RTL.
+/// is left in LTR and right in RTL. Seen under forced RTL on the iOS 26.5
+/// simulator: a finger moving right goes to the next card.
 ///
 /// `including:` keeps the view's type the same whether or not a swipe is
 /// claimed (see GrMobEscapeClaim for why that matters). `.subviews` leaves

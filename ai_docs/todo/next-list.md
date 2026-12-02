@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-166
+**Next ID:** N-169
 
 ## Open
 
@@ -169,6 +169,37 @@ with each item's `raised` traced back through all session docs.
   empty view, where CSS resolves the percentage against the parent's
   definite size. The 100% uses seen in comps (Drawer, Screen) have content
   and are not known to be affected.
+
+- **N-166** · raised `SESSSTEM1` · value medium
+  **Compose's `core.Scroll` ignores a Transition's translate, opacity and
+  fill.** `GrMobScroll` builds its modifier from `node.style` directly,
+  where every container composable first runs `animatedStyle`, so a Scroll
+  with a Transition snaps its Translate, Opacity and BackgroundColor (its
+  size half, `animateContentSize`, still eases). Found by N-111: Gallery's
+  back face is a Scroll, so on Compose the Rise flip and the back's half of
+  the Fade flip snap (4.41 at `animator_duration_scale` 10, no frame
+  between). The Image, CameraView, TabView and RichText arms build theirs
+  the same way.
+- **N-167** · raised `SESSSTEM1` · value medium
+  **Compose: Gallery's in-place zoom draws the card displaced while it
+  grows.** Mid-zoom on 4.41 (`animator_duration_scale` 50, uiautomator
+  bounds): the gallery's top is at y 902, the card group at 1068 and the
+  picture at 1452 of a 1800 bottom, so the stage shows a blank band over a
+  strip of the picture's top. The stage, the frame, the image's box and the
+  image each carry `r.motion.zoom`, and on Compose each is its own
+  `animateContentSize` whose content measures at the target height while its
+  own size animates. The way back and the end state are right. The web and
+  SwiftUI are unwatched mid-zoom.
+- **N-168** · raised `SESSSTEM1` · value medium
+  **SwiftUI: a vertical drag that starts on a `core.OnSwipe` view does not
+  scroll the page.** On the iOS 26.5 simulator a 100pt drag from anywhere on
+  4.41's Gallery stage, up or down, scrolls the lesson by 0pt; the same drag
+  on the prose under it scrolls 90pt, and with GrMobSwipe's
+  `simultaneousGesture(DragGesture…)` switched off (a temporary probe) the
+  stage scrolls too. GrMobSwipe's doc expected the ScrollView's pan to keep
+  running. `TutorialGallerySwipeUITests.testAVerticalDragOverTheCardScrollsThePage`
+  holds it as an expected failure. Compose and the web scroll. On a phone
+  the gallery is most of a screen that cannot be scrolled from.
 
 ## Validate
 
@@ -663,18 +694,40 @@ defect, which then becomes its own Open item.
   once N-118 stopped a filled picture widening its box. Before that the whole
   screen was about 693pt wide. Nothing was tapped there (simctl cannot tap).
   Still to check on Compose unless noted:
-  - the card layers' Translate, Opacity and Rotate transitions;
-  - deck paint order: the natives use child order, while the web needed
-    `ZIndex`;
-  - the in-place zoom's height, padding and radius transitions;
-  - the rise flip clipped by the frame's Overflow;
-  - the back face's Scroll at a pinned height;
+  - the card layers' Translate, Opacity and Rotate transitions: seen
+    2026-12-01 on the GrMob_Foldable emulator, lesson 4.41 with
+    `animator_duration_scale` 10 and screencaps between frames (scale put
+    back to 1): the slide moves the outgoing card off left as it fades and
+    the next one in from the right; the deck flies the current card off
+    left, tilted and fading, and Previous brings it back the same way;
+  - deck paint order: seen the same day: the current card draws over the
+    fanned ones behind it on Compose, with child order alone;
+  - the in-place zoom's height, padding and radius transitions: the end
+    state is right (edge to edge, square, no shadow) and so is the way back,
+    but on the way in the card is drawn displaced inside the growing stage,
+    the top of the stage blank and the picture a strip at its bottom. Raised
+    as N-167;
+  - the rise flip clipped by the frame's Overflow: on Compose there is no
+    rise to clip. The back face snaps in and out, under Rise and Fade alike,
+    because the back is a `core.Scroll` and Compose's Scroll never runs
+    `animatedStyle`. Raised as N-166;
+  - the back face's Scroll at a pinned height: seen the same day, with
+    `font_scale` 2.0 and `wm size 945x2208` so River valley's back overflows
+    (both put back): a swipe up inside the back scrolls its Details into
+    view and the page stays put. With a back that fits, the same swipe
+    scrolls the page;
   - the hidden tap-zone Row taking taps, and long press zooming. On the
     web the zones never took a tap until N-115 (the 4.41 shots never
     tapped the photo). On Compose a tap in the middle zone flipped the card
-    (Fold6, 2026-10-19); the edge zones, long press and SwiftUI are
-    untapped;
-  - the `core.WithTheme` wrapper around a card;
+    (Fold6, 2026-10-19). Done 2026-12-01: on the emulator both edge quarters
+    step and a long press in the middle zooms; on the iOS 26.5 simulator a
+    tap in the middle flips and a long press zooms
+    (`TutorialGallerySwipeUITests`), and under RTL the left quarter steps
+    forward and the right one back on both natives;
+  - the `core.WithTheme` wrapper around a card: seen the same day with
+    the emulator in night mode (put back): Polaroid stays a white print with
+    dark ink, its Details list legible; Cinema stays dark on its black
+    stage;
   - TalkBack and VoiceOver reaching only the current card.
 - **N-114** · raised `2026-1017-2211-gallery-widget` · value medium
   **`core.Share`, the system share sheet, seen on iOS only.** Added
@@ -714,16 +767,32 @@ defect, which then becomes its own Open item.
   1.7.6 jars, but not a gradle build: there was no NDK for the gomobile AAR.
   The Swift passed `ios/verify` (typecheck plus whole-module optimisation),
   with no simulator run. Still to check:
-  - Compose: a swipe that starts on a clickable tap zone steps and does not
-    also tap; a vertical drag over a swipeable card still scrolls the page; a
-    long press in the middle zone still zooms;
-  - SwiftUI: the same three, plus whether a tap child really fails once the
-    finger travels (the doc says "expected"), and a child Button's own
-    tracking;
-  - RTL on both natives: leading is a finger moving right. iOS reads the
-    translation in the global space on the assumption that it is physical;
-  - the web under real touch: `touch-action: pan-y` hands vertical pans to
-    the page, and a horizontal swipe on a phone browser steps the gallery.
+  - Compose: a swipe that starts on a clickable tap zone steps and does
+    not also tap; a vertical drag over a swipeable card still scrolls the
+    page; a long press in the middle zone still zooms: done 2026-12-01 on
+    the GrMob_Foldable emulator (`adb input swipe` over 4.41, read from the
+    "OnChange saw" readout): a swipe from the middle zone stepped without
+    flipping, one from the trailing zone stepped once, a vertical drag over
+    the card scrolled the page without stepping, and a long press zoomed;
+  - SwiftUI, done the same day on the iOS 26.5 simulator by
+    `TutorialGallerySwipeUITests` (new): a swipe from a tap zone steps once
+    and fires no tap (the tap child does fail once the finger travels); a
+    swipe that starts on the back face's ⟲ Button steps, and the Button
+    still takes a plain tap; a long press zooms. **A vertical drag that
+    starts on the stage does not scroll the page** (0pt, against 90pt for
+    the same drag on the prose); with GrMobSwipe's DragGesture switched off
+    it scrolls. Raised as N-168; the test holds it as an expected failure;
+  - RTL on both natives: done the same day: a finger moving right is
+    the next card on the emulator (per-app Arabic) and on the simulator
+    (forced RTL), so iOS's global-space reading is physical;
+  - the web under real touch. Done in emulation the same day: headless
+    Chrome at 390 × 844, `mobile` and touch emulation on, CDP
+    `Input.dispatchTouchEvent` drags over 4.41 (a scratch probe). In LTR
+    and RTL a horizontal swipe steps the right way, once, and a vertical
+    drag on the stage scrolls the page as far as one on the prose (249 and
+    243px), so `touch-action: pan-y pinch-zoom` hands the pan over; a tap
+    in the middle still flips. A phone browser (Chrome on Android, Safari)
+    is still unswiped.
 - **N-123** · raised `2026-1021-1113-shopping-cart-library` · value medium
   **The cart widgets on the natives and with a screen reader.** Checked so
   far: Go tests (cart, cartdb with a relaunch, UseCart, every widget, lesson
