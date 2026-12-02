@@ -274,23 +274,6 @@ with each item's `raised` traced back through all session docs.
   screen behind losing its scroll position and focus on each open), or
   raising the deployment floor to iOS 18. No iOS 17 simulator runtime is
   installed to measure either.
-- **N-176** · raised `2026-1202-1346-n066-n174-n002-numberpad-corner-swiftui-fold-talkback-compose` · value low
-  **TalkBack reads the interactive Rating's group line between its first and
-  second star.** Lesson 4.15 on the emulator, Alt+Right (2026-12-02): "1 of
-  5, Button", then "0 of 5, Your rating", then "2 of 5, Button" … "5 of 5,
-  Button". The Stepper beside it reads its group first ("2, Guests", then
-  Decrease). The group and its first star probably share a top-left corner,
-  and TalkBack orders by position. N-153's skipped cell is another
-  reading-order quirk of the same kind. Check the group's bounds against
-  star 1's in uiautomator, and whether `traversalIndex` or
-  `isTraversalGroup` on the group fixes the order.
-  - Bounds checked the same day (uiautomator, TalkBack off, unfolded
-    GrMob_Foldable): the group "Your rating" is [123,406][1645,484], and star
-    1 "1 of 5" is [123,406][174,484], the same top-left corner. The
-    Stepper's group "Guests" ([1232,227][1603,353]) does not share its corner
-    with its Decrease button, and reads first. So it is positional ordering
-    breaking a tie. `isTraversalGroup` on a labelled group's semantics
-    (GrMobStyle.kt's boxModifier) is the first thing to try.
 
 ## Validate
 
@@ -1154,6 +1137,31 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-176** · raised `2026-1202-1346-n066-n174-n002-numberpad-corner-swiftui-fold-talkback-compose` · value low
+  · closed 2026-12-02, `2026-1202-HHMM-work-next-list-3` — a labelled container
+  is a traversal group on Compose (`isTraversalGroup` in GrMobStyle.kt's
+  boxModifier semantics). Heard on the emulator, TalkBack next-item over a
+  fresh install: "0 of 5, Your rating", then "1 of 5" … "5 of 5". The same
+  walks of 4.13 and 4.17 matched this session's earlier ones line for line,
+  and 4.37's grid read as before (row 2's Category still skipped: N-153 is
+  not this). Pinned by `TestALabelledContainerIsATraversalGroupOnCompose`;
+  android/verify and mobile/verify passed. The item as it stood:
+  **TalkBack reads the interactive Rating's group line between its first and
+  second star.** Lesson 4.15 on the emulator, Alt+Right (2026-12-02): "1 of
+  5, Button", then "0 of 5, Your rating", then "2 of 5, Button" … "5 of 5,
+  Button". The Stepper beside it reads its group first ("2, Guests", then
+  Decrease). The group and its first star probably share a top-left corner,
+  and TalkBack orders by position. N-153's skipped cell is another
+  reading-order quirk of the same kind. Check the group's bounds against
+  star 1's in uiautomator, and whether `traversalIndex` or
+  `isTraversalGroup` on the group fixes the order.
+  - Bounds checked the same day (uiautomator, TalkBack off, unfolded
+    GrMob_Foldable): the group "Your rating" is [123,406][1645,484], and star
+    1 "1 of 5" is [123,406][174,484], the same top-left corner. The
+    Stepper's group "Guests" ([1232,227][1603,353]) does not share its corner
+    with its Decrease button, and reads first. So it is positional ordering
+    breaking a tie. `isTraversalGroup` on a labelled group's semantics
+    (GrMobStyle.kt's boxModifier) is the first thing to try.
 - **N-173** · raised `2026-1202-1024-n129-move-children-keyed-reorder` · value low
   · closed 2026-12-02, `2026-1202-1410-n139-p6a-n173-n170-create-path-styles-key-replace-ios-percent-height` — React's rule: `diff`
   replaces a node whenever its key differs, a key on one side only

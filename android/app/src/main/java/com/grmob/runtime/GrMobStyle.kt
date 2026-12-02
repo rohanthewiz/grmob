@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
@@ -861,6 +862,15 @@ fun GrMobStyle?.boxModifier(
             grMobCurrent(currentKind, selectedState)
             grMobValue(valueRange, kind)
             if (currentState.isNotEmpty()) stateDescription = currentState
+            // A labelled container is a traversal group (N-176): TalkBack
+            // reads it, then what it holds, whatever their positions. Compose
+            // orders a screen's focusable nodes by their top-left corners, and
+            // a group whose first member starts where it does is a tie: lesson
+            // 4.15's interactive Rating, whose star 1 shares the group's
+            // corner, read "1 of 5" before "0 of 5, Your rating" and only then
+            // the other stars. As a group its members are ordered among
+            // themselves, after it.
+            if (accessibilityLabel.isNotEmpty()) isTraversalGroup = true
         }
     }
 
