@@ -158,7 +158,7 @@ TranslateDirectionCSS is the stylesheet rule both web targets pair with a non-ze
 const TranslateDirectionCSS = "[dir=rtl]{--grmob-inline:-1}[dir=ltr]{--grmob-inline:1}"
 ```
 
-<small>[core/style_props.go:351](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L351)</small>
+<small>[core/style_props.go:352](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L352)</small>
 
 ## Functions
 
@@ -170,7 +170,7 @@ func AccentColor(hex string) StyleProp
 
 AccentColor sets the tint of a platform-drawn control: a Switch's on track, a Slider's filled track, a Checkbox's box. It overrides the theme's Primary, which those three use by default. See Style.AccentColor.
 
-<small>[core/style_props.go:202](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L202)</small>
+<small>[core/style_props.go:203](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L203)</small>
 
 ### func AccessibilityControls
 
@@ -190,7 +190,7 @@ AccessibilityControls says which element this control switches, by the Accessibi
 
 It is written verbatim and nothing checks that the target exists: an export is one document at a time and a runtime patch is one element at a time, so neither target can see the whole page at the moment the attribute is written. A reference to an id nothing answers to is inert rather than harmful, which is the same trade aria-description makes. See Style.AccessibilityID for why this is the one relationship the vocabulary carries.
 
-<small>[core/style_props.go:754](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L754)</small>
+<small>[core/style_props.go:755](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L755)</small>
 
 ### func AccessibilityCurrent
 
@@ -205,7 +205,7 @@ AccessibilityCurrent says this item is the current one of its set.
 
 aria-current on both web targets, on any role. Both natives announce it as selected unless AccessibilitySelected is stated. See CurrentKind and Style.AccessibilityCurrent.
 
-<small>[core/style_props.go:665](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L665)</small>
+<small>[core/style_props.go:666](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L666)</small>
 
 ### func AccessibilityExpanded
 
@@ -223,7 +223,7 @@ Use core.ExpandedWhen to convert the bool the widget already holds. Setting only
 
 Paired with a role that can carry it, as a level and a selection both are — and \*not\* the same list a selection takes. aria-expanded is defined for button, link, listbox, row, columnheader and combobox among the roles this framework carries, which drops option and adds link and listbox. A core.Button needs no role of its own, the node type being one; anything else is dropped by both web targets. See Style.AccessibilityExpanded for the full table, for the dialog-shaped near miss it deliberately does not cover, and for why one native maps this and the other cannot.
 
-<small>[core/style_props.go:634](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L634)</small>
+<small>[core/style_props.go:635](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L635)</small>
 
 ### func AccessibilityHasPopup
 
@@ -238,7 +238,7 @@ AccessibilityHasPopup says what activating this control opens.
 
 It is the relationship AccessibilityExpanded deliberately does not cover: a trigger that presents a core.Modal is not a disclosure, and says so with this instead. Paired with a role ARIA 1.2 defines the attribute on — button, link, tab, columnheader and combobox among core's — or with a core.Button, whose node type is one; anything else is dropped by both web targets. Neither native reads it. See PopupKind and Style.AccessibilityHasPopup.
 
-<small>[core/style_props.go:651](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L651)</small>
+<small>[core/style_props.go:652](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L652)</small>
 
 ### func AccessibilityHeadingLevel
 
@@ -260,7 +260,7 @@ What a level buys is the outline. Without one, a screen with a bar title over a 
 
 See Style.AccessibilityHeadingLevel for the range rule (out-of-range is dropped, not clamped) and for which of the four renderers can express a level — Compose cannot, and that is stated rather than faked.
 
-<small>[core/style_props.go:545](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L545)</small>
+<small>[core/style_props.go:546](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L546)</small>
 
 ### func AccessibilityHidden
 
@@ -270,7 +270,7 @@ func AccessibilityHidden() StyleProp
 
 AccessibilityHidden removes the element (and its subtree) from the accessibility tree — for decorative content a screen reader should skip.
 
-<small>[core/style_props.go:762](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L762)</small>
+<small>[core/style_props.go:763](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L763)</small>
 
 ### func AccessibilityHint
 
@@ -280,7 +280,7 @@ func AccessibilityHint(hint string) StyleProp
 
 AccessibilityHint describes the \*result\* of activating the element ("Opens the article"). VoiceOver reads it natively; TalkBack has no hint slot, so the Android renderer appends it to the content description.
 
-<small>[core/style_props.go:493](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L493)</small>
+<small>[core/style_props.go:494](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L494)</small>
 
 ### func AccessibilityID
 
@@ -294,7 +294,7 @@ AccessibilityID gives this element a document-global name that another element c
 
 Uniqueness is the caller's, as it is in hand-written HTML, and the "grmob-" prefix is reserved for core.TabView's own wiring. See Style.AccessibilityID for the whole argument — including why this and AccessibilityControls are the only two IDREF props in the vocabulary.
 
-<small>[core/style_props.go:729](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L729)</small>
+<small>[core/style_props.go:730](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L730)</small>
 
 ### func AccessibilityKeyShortcuts
 
@@ -309,7 +309,7 @@ AccessibilityKeyShortcuts declares the keys that activate this control from else
 
 A chord holding Control, Alt or Meta ("Control+S") is answered from anywhere on the screen, on the web, Compose and SwiftUI; a bare key ("PageDown") only by a widget that owns it, which today is a grid's PageUp and PageDown on the web. See Style.AccessibilityKeyShortcuts for the table and the reasons.
 
-<small>[core/style_props.go:681](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L681)</small>
+<small>[core/style_props.go:682](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L682)</small>
 
 ### func AccessibilityLabel
 
@@ -319,7 +319,7 @@ func AccessibilityLabel(label string) StyleProp
 
 AccessibilityLabel gives screen readers a name for the element (TalkBack contentDescription, VoiceOver label). Set it on anything non-textual a user can perceive or activate — images, icon buttons, tappable rows.
 
-<small>[core/style_props.go:484](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L484)</small>
+<small>[core/style_props.go:485](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L485)</small>
 
 ### func AccessibilityNestingLevel
 
@@ -343,7 +343,7 @@ Nothing in the framework sets one. Neither DataTable's rows (a flat table) nor a
 
 See Style.AccessibilityNestingLevel for why this is a second field rather than a widened first one, and for the two natives that cannot express a depth at all.
 
-<small>[core/style_props.go:582](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L582)</small>
+<small>[core/style_props.go:583](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L583)</small>
 
 ### func AccessibilityRole
 
@@ -359,7 +359,7 @@ It is the third question a screen reader asks, after the name (AccessibilityLabe
 
 Roles are not synthesized from node type or from props: a Box with an OnTap is a button only if it says so. Guessing would mean a widget that wraps a tappable row in a tappable card announcing two nested buttons, and the widget is the only layer that knows which one is the control.
 
-<small>[core/style_props.go:514](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L514)</small>
+<small>[core/style_props.go:515](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L515)</small>
 
 ### func AccessibilitySelected
 
@@ -379,7 +379,7 @@ Use core.SelectedWhen to convert the bool a widget already holds. Passing core.S
 
 Paired with a role that can carry a state, exactly as a level is: tab, row and columnheader take aria-selected, a button takes aria-pressed, and a state on anything else is dropped by both web targets because ARIA does not define either attribute there. A core.Button needs no role of its own; the node type is one. See Style.AccessibilitySelected for the two-attribute mapping and for why the natives do not scope it the same way.
 
-<small>[core/style_props.go:607](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L607)</small>
+<small>[core/style_props.go:608](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L608)</small>
 
 ### func AccessibilitySelectionFollowsFocus
 
@@ -393,7 +393,7 @@ Set on the container — the listbox or the tablist — not on the members. See 
 
 A no-arg flag rather than a bool, like AccessibilityHidden and unlike Disabled: a caller does not have this in a variable, and there is no case for forcing it back off — a widget that does not want it writes no prop.
 
-<small>[core/style_props.go:778](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L778)</small>
+<small>[core/style_props.go:779](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L779)</small>
 
 ### func AccessibilityValue
 
@@ -416,7 +416,7 @@ Paired with a role that can carry it, as the level, the selection and the disclo
 
 ValueRange.Text is the half that is not web-only: it reaches Compose's stateDescription and SwiftUI's accessibilityValue, neither of which asks what the node is. See Style.AccessibilityValue for the guard table and core.ValueRange for why the numbers are strings.
 
-<small>[core/style_props.go:713](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L713)</small>
+<small>[core/style_props.go:714](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L714)</small>
 
 ### func Align
 
@@ -424,7 +424,7 @@ ValueRange.Text is the half that is not web-only: it reaches Compose's stateDesc
 func Align(a Alignment) StyleProp
 ```
 
-<small>[core/style_props.go:218](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L218)</small>
+<small>[core/style_props.go:219](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L219)</small>
 
 ### func AlignItemsProp
 
@@ -432,7 +432,7 @@ func Align(a Alignment) StyleProp
 func AlignItemsProp(a AlignItems) StyleProp
 ```
 
-<small>[core/style_props.go:426](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L426)</small>
+<small>[core/style_props.go:427](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L427)</small>
 
 ### func AlignSelf
 
@@ -453,7 +453,7 @@ AlignSelf places this child across its Row's or Column's line, in place of the c
 func Background(w string) StyleProp
 ```
 
-<small>[core/style_props.go:396](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L396)</small>
+<small>[core/style_props.go:397](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L397)</small>
 
 ### func BackgroundColor
 
@@ -461,7 +461,7 @@ func Background(w string) StyleProp
 func BackgroundColor(hex string) StyleProp
 ```
 
-<small>[core/style_props.go:213](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L213)</small>
+<small>[core/style_props.go:214](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L214)</small>
 
 ### func BorderRadius
 
@@ -483,7 +483,7 @@ One difference is the platform's: on Android a rounded box that takes a tap or l
 
 Both natives clipped every rounded box until N-155, and lesson 8.2 showed it: a button running past its Row at 360dp was cut at the demo panel's corner on Android, where a browser draws it whole.
 
-<small>[core/style_props.go:265](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L265)</small>
+<small>[core/style_props.go:266](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L266)</small>
 
 ### func Bottom
 
@@ -491,7 +491,7 @@ Both natives clipped every rounded box until N-155, and lesson 8.2 showed it: a 
 func Bottom(v string) StyleProp
 ```
 
-<small>[core/style_props.go:447](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L447)</small>
+<small>[core/style_props.go:448](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L448)</small>
 
 ### func ColumnGap
 
@@ -528,7 +528,7 @@ Disabled hands the node to the platform's own disabled state: it stops accepting
 
 It takes the value rather than being a no-arg flag (unlike AccessibilityHidden) because the caller almost always has a bool in hand — \`core.Disabled(sending.Get())\` — and because passing false is the only way to force a node back to enabled: UseStyle's "a zero value means unset" rule means a Style{Disabled: false} cannot clear a flag already on the target.
 
-<small>[core/style_props.go:794](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L794)</small>
+<small>[core/style_props.go:795](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L795)</small>
 
 ### func Display
 
@@ -536,7 +536,7 @@ It takes the value rather than being a no-arg flag (unlike AccessibilityHidden) 
 func Display(mode DisplayMode) StyleProp
 ```
 
-<small>[core/style_props.go:224](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L224)</small>
+<small>[core/style_props.go:225](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L225)</small>
 
 ### func FlexBasis
 
@@ -552,7 +552,7 @@ func FlexBasis(value string) StyleProp
 func FlexDir(dir FlexDirection) StyleProp
 ```
 
-<small>[core/style_props.go:414](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L414)</small>
+<small>[core/style_props.go:415](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L415)</small>
 
 ### func FlexGrow
 
@@ -588,7 +588,7 @@ func FlexWrap(enabled bool) StyleProp
 func FontSize(size float64) StyleProp
 ```
 
-<small>[core/style_props.go:173](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L173)</small>
+<small>[core/style_props.go:174](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L174)</small>
 
 ### func FontWeight
 
@@ -596,7 +596,7 @@ func FontSize(size float64) StyleProp
 func FontWeight(weight Weight) StyleProp
 ```
 
-<small>[core/style_props.go:353](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L353)</small>
+<small>[core/style_props.go:354](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L354)</small>
 
 ### func Gap
 
@@ -604,7 +604,7 @@ func FontWeight(weight Weight) StyleProp
 func Gap(px float64) StyleProp
 ```
 
-<small>[core/style_props.go:207](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L207)</small>
+<small>[core/style_props.go:208](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L208)</small>
 
 ### func Glide
 
@@ -672,7 +672,7 @@ A tape at rest shows only as much as fits, so a caller that glides should still 
 func Height(w string) StyleProp
 ```
 
-<small>[core/style_props.go:386](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L386)</small>
+<small>[core/style_props.go:387](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L387)</small>
 
 ### func Inert
 
@@ -686,7 +686,7 @@ Inert takes the node and everything inside it out of reach on the web: out of th
 
 A bool for Disabled's reason: passing false is the only way to clear a flag UseStyle has already put on the target.
 
-<small>[core/style_props.go:811](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L811)</small>
+<small>[core/style_props.go:812](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L812)</small>
 
 ### func Justify
 
@@ -694,7 +694,7 @@ A bool for Disabled's reason: passing false is the only way to clear a flag UseS
 func Justify(j JustifyContent) StyleProp
 ```
 
-<small>[core/style_props.go:420](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L420)</small>
+<small>[core/style_props.go:421](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L421)</small>
 
 ### func Left
 
@@ -702,7 +702,7 @@ func Justify(j JustifyContent) StyleProp
 func Left(v string) StyleProp
 ```
 
-<small>[core/style_props.go:453](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L453)</small>
+<small>[core/style_props.go:454](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L454)</small>
 
 ### func LinearGradient
 
@@ -710,7 +710,7 @@ func Left(v string) StyleProp
 func LinearGradient(x, y, z string) string
 ```
 
-<small>[core/style_props.go:402](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L402)</small>
+<small>[core/style_props.go:403](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L403)</small>
 
 ### func Margin
 
@@ -718,7 +718,7 @@ func LinearGradient(x, y, z string) string
 func Margin(all int) StyleProp
 ```
 
-<small>[core/style_props.go:406](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L406)</small>
+<small>[core/style_props.go:407](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L407)</small>
 
 ### func MarginBottom
 
@@ -796,7 +796,7 @@ MarginVertical sets the top and bottom margins. Writes the explicit sides as wel
 func MaxHeight(w string) StyleProp
 ```
 
-<small>[core/style_props.go:391](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L391)</small>
+<small>[core/style_props.go:392](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L392)</small>
 
 ### func MaxLines
 
@@ -821,7 +821,7 @@ A capped Text can be squeezed to nothing on every target, which is what lets it 
 
 Only Text reads it. The web targets write the declarations on any node, as they do every CSS-shaped field, but the natives apply it to Text alone.
 
-<small>[core/style_props.go:149](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L149)</small>
+<small>[core/style_props.go:150](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L150)</small>
 
 ### func MaxWidth
 
@@ -835,7 +835,7 @@ The value is a dimension string: "320px" (or a bare number, in points on the nat
 
 A stretched child of a Column (the default for most children) fills the column up to the cap and sits at the start of the line, as in a browser; centre it with the parent's AlignItems. The web targets pass the string through verbatim, so units the natives do not read ("vw", "em") cap only there. One case differs on the natives: a FlexGrow child of a Row whose cap binds keeps its share of the row and leaves the rest empty, where CSS hands the remainder to the other growers.
 
-<small>[core/style_props.go:381](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L381)</small>
+<small>[core/style_props.go:382](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L382)</small>
 
 ### func MinHeight
 
@@ -960,9 +960,9 @@ Overflow says what happens to content that does not fit the node's box: "visible
 
 "scroll" and "auto" make the box scroll on the web. The natives scroll through Scroll and List instead, so there they only clip a rounded box to its curve, as a browser's scroll container does, and leave a square one alone.
 
-On the web a box that is not "visible" has no automatic minimum size as a flex item, as CSS specifies: a squeezed Row or Column can shrink it below its content. iOS follows that for a height in a column; Android's floor does not read Overflow. That is what a clipped strip wants, and the reason not to spend "hidden" on a box only to round its corners when nothing reaches them.
+A box that is not "visible" has no automatic minimum size as a flex item, as CSS specifies: a squeezed Row or Column can shrink it below its content. The web does this by CSS; both natives' Row floors read Overflow for it (N-163), and iOS's Column floor does too. That is what a clipped strip wants, and the reason not to spend "hidden" on a box only to round its corners when nothing reaches them.
 
-<small>[core/style_props.go:97](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L97)</small>
+<small>[core/style_props.go:98](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L98)</small>
 
 ### func Padding
 
@@ -970,7 +970,7 @@ On the web a box that is not "visible" has no automatic minimum size as a flex i
 func Padding(all int) StyleProp
 ```
 
-<small>[core/style_props.go:230](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L230)</small>
+<small>[core/style_props.go:231](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L231)</small>
 
 ### func PaddingBottom
 
@@ -1026,7 +1026,7 @@ func PaddingVertical(px int) StyleProp
 
 PaddingVertical sets the top and bottom insets. Writes the explicit sides as well as the shorthand, for the reason given on PaddingHorizontal.
 
-<small>[core/style_props.go:473](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L473)</small>
+<small>[core/style_props.go:474](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L474)</small>
 
 ### func Responsive
 
@@ -1038,7 +1038,7 @@ Responsive registers a style variant under a named key in PseudoStates (":hover"
 
 The entry is written into a fresh map rather than into whatever map the target already holds. A Style is copied by assignment throughout the framework — containerNode starts each node from a shallow copy of the theme's component Style — so the target's map may well be the theme's own. Writing into it in place would edit the theme for every render afterwards.
 
-<small>[core/style_props.go:163](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L163)</small>
+<small>[core/style_props.go:164](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L164)</small>
 
 ### func Right
 
@@ -1046,7 +1046,7 @@ The entry is written into a fresh map rather than into whatever map the target a
 func Right(v string) StyleProp
 ```
 
-<small>[core/style_props.go:459](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L459)</small>
+<small>[core/style_props.go:460](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L460)</small>
 
 ### func Rotate
 
@@ -1058,7 +1058,7 @@ Rotate turns the node clockwise by deg degrees about its own centre, without dis
 
 Unlike UseStyle, this setter can force zero: Rotate(0) writes the field, which is how a caller clears an angle a theme or role style supplied.
 
-<small>[core/style_props.go:286](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L286)</small>
+<small>[core/style_props.go:287](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L287)</small>
 
 ### func RowGap
 
@@ -1074,7 +1074,7 @@ func RowGap(px float64) StyleProp
 func Shadow(elevation float64) StyleProp
 ```
 
-<small>[core/style_props.go:274](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L274)</small>
+<small>[core/style_props.go:275](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L275)</small>
 
 ### func Spin
 
@@ -1140,7 +1140,7 @@ TextColor sets the ink of a Text. On a container it is also the ink of every Tex
 
 The natives used to leave an unstyled Text in their own default ink (Material's black, SwiftUI's system primary) whatever its container said, so a page that set its ink once at the root read on the web and not on a phone.
 
-<small>[core/style_props.go:193](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L193)</small>
+<small>[core/style_props.go:194](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L194)</small>
 
 ### func Transition
 
@@ -1199,7 +1199,7 @@ A positive x moves toward the trailing edge: right in a left-to-right layout, le
 
 Zero on both axes writes no declaration on the web, so an untranslated node never becomes a containing block for its fixed-position descendants, and a transition to zero still animates, because CSS interpolates to none.
 
-<small>[core/style_props.go:336](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L336)</small>
+<small>[core/style_props.go:337](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L337)</small>
 
 ### func WhiteSpace
 
@@ -1213,7 +1213,7 @@ Style.WhiteSpace has been carried to both web targets since it was added, but no
 
 It is a no-op on the natives, which have no equivalent knob: SwiftUI and Compose wrap by line-break policy rather than by a CSS-style property.
 
-<small>[core/style_props.go:116](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L116)</small>
+<small>[core/style_props.go:117](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L117)</small>
 
 ### func Width
 
@@ -1221,7 +1221,7 @@ It is a no-op on the natives, which have no equivalent knob: SwiftUI and Compose
 func Width(w string) StyleProp
 ```
 
-<small>[core/style_props.go:359](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L359)</small>
+<small>[core/style_props.go:360](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L360)</small>
 
 ### func ZIndex
 
@@ -1229,7 +1229,7 @@ func Width(w string) StyleProp
 func ZIndex(v int) StyleProp
 ```
 
-<small>[core/style_props.go:465](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L465)</small>
+<small>[core/style_props.go:466](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L466)</small>
 
 ## Types
 

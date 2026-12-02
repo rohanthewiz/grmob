@@ -198,6 +198,12 @@ type AppBar struct {
 	// piece of the automatic control worth a field of its own — swapping "‹"
 	// for "←" or "Back" otherwise costs the caller the whole Leading slot,
 	// CanPop test and Pop wiring included.
+	//
+	// It points the right way under RTL either way. "‹" is Bidi_Mirrored, so
+	// every host's text engine already draws it as "›" in a right-to-left
+	// layout. An arrow such as "←" is not, so the control reflects a glyph of
+	// that kind itself (see backGlyphMirrors); a word such as "Back" is never
+	// reflected.
 	BackGlyph string
 
 	// Actions are the trailing controls, in leading-to-trailing order. Nil
@@ -250,7 +256,7 @@ With no Leading and no HideBack, the bar draws a back button exactly when core.C
 
 Content overrides Title/Subtitle and Leading overrides the back control, the same simple-path-plus-slot idiom as Card.Title vs Card.Header. Setting Leading is also how you get a back control the widget would not have drawn — a close button on a modally presented screen, where CanPop is false.
 
-<small>[comps/app_bar.go:47](https://github.com/rohanthewiz/grmob/blob/master/comps/app_bar.go#L47)</small>
+<small>[comps/app_bar.go:51](https://github.com/rohanthewiz/grmob/blob/master/comps/app_bar.go#L51)</small>
 
 #### func (AppBar) Render
 
@@ -258,7 +264,7 @@ Content overrides Title/Subtitle and Leading overrides the back control, the sam
 func (a AppBar) Render(ctx *core.Context) *core.Node
 ```
 
-<small>[comps/app_bar.go:109](https://github.com/rohanthewiz/grmob/blob/master/comps/app_bar.go#L109)</small>
+<small>[comps/app_bar.go:119](https://github.com/rohanthewiz/grmob/blob/master/comps/app_bar.go#L119)</small>
 
 ### type BarItem
 
