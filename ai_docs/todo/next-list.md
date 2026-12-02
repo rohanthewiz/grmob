@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-169
+**Next ID:** N-170
 
 ## Open
 
@@ -910,18 +910,6 @@ defect, which then becomes its own Open item.
   queued polite announcement only because TTS is off. Hear it with TTS on (a
   person, or the Fold6's Display speech output). If it is real, the live
   region needs to stop changing on each phase step.
-- **N-160** · raised `2026-1130-1429-n134-process-runtime-off-main-decode-patch-replay` · value low
-  **N-134's shell, the paths not driven on the emulator.** Seen there:
-  cold launch, deep link then back then rotation (stays put; the old shell
-  went back to the link), typing across a rotation (Go's echo matches the
-  field), a dark-mode recreation, one render and two `grmob-` threads
-  throughout. Not seen: (1) a permission dialog answered after a rotation,
-  through `Permissions.detach` and the new Activity's launcher; (2) a
-  process killed in the background and restored with a deep link
-  (`recreated` is false there, so the link is reported to a fresh Go);
-  (3) that a cold launch draws no empty frame before the tree, which
-  `holdFirstFrame` is for (capture frames, e.g. `screenrecord`, on a slow
-  launch).
 
 ## Roadmap
 
@@ -1084,6 +1072,49 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-169** · raised `SESSSTEM5` · value medium
+  · closed 2026-12-02, `SESSSTEM5` — **A key pressed during a slow cold
+  launch raised an ANR on Android.** `holdFirstFrame` cancels the window's
+  draws until the first tree lands, and a window that has not drawn has no
+  input focus. With the tutorial's first render slowed to 7 s (a temporary
+  `time.Sleep`, reverted), Back or Tab 1.5 s into the launch gave "ANR in
+  com.grmob.app … Input dispatching timed out (Application does not have a
+  focused window)" and the ANR dialog. Touches did not, since they go to the
+  starting window. One unprovoked ANR earlier in the run (a first launch
+  after install, during a uiautomator dump) fits the same cause. Fixed: the
+  hold also ends at `FIRST_FRAME_HOLD_MAX_MS` (4 s, under Android's 5 s
+  key-dispatch timeout), after which the window draws and takes focus, so
+  a launch slower than that shows a moment of blank instead of an ANR.
+  Re-run with the 7 s probe: no ANR for Tab (the app focused) or Back (the
+  app closed, as Back does). Normal cold launches still show no blank frame.
+  `TestAndroidFirstFrameHoldEndsBeforeTheKeyDispatchTimeout` (mobile/verify)
+  pins the deadline in onPreDraw and the cap below 5 s; break-tested.
+  android/verify passed with lint.
+- **N-160** · raised `2026-1130-1429-n134-process-runtime-off-main-decode-patch-replay` · value low
+  · closed 2026-12-02 — all three driven on GrMob_Foldable (API 36):
+  (1) lesson 4.10's "Use my location" with rotation locked, then
+  `user_rotation 1` while the system dialog was up, then "Only this time":
+  the rotated Activity's readout went to "permission.Location — granted",
+  so the answer reached Go through `Permissions.detach` and the new
+  Activity's launcher (rotation and the grant put back after). (2) 4.41
+  open, Home, `am kill com.grmob.app` (pid gone), then a VIEW intent for
+  4.9: a COLD launch in a new process, and Go opened 4.9. (3) `screenrecord`
+  of cold launches, frames pulled every 100 ms by a small AVFoundation tool:
+  the system splash fades straight into the tree with no empty frame
+  between (3.6–3.9 s of splash here). Check (3) also found N-169: with the
+  first render slowed to 7 s, one key during the hold raised an ANR. The
+  item as it stood:
+  **N-134's shell, the paths not driven on the emulator.** Seen there:
+  cold launch, deep link then back then rotation (stays put; the old shell
+  went back to the link), typing across a rotation (Go's echo matches the
+  field), a dark-mode recreation, one render and two `grmob-` threads
+  throughout. Not seen: (1) a permission dialog answered after a rotation,
+  through `Permissions.detach` and the new Activity's launcher; (2) a
+  process killed in the background and restored with a deep link
+  (`recreated` is false there, so the link is reported to a fresh Go);
+  (3) that a cold launch draws no empty frame before the tree, which
+  `holdFirstFrame` is for (capture frames, e.g. `screenrecord`, on a slow
+  launch).
 - **N-158** · raised `2026-1130-1349-n141-go-tool-grmob-dev-doctor-fast-bind-shell-upgrade` · value low
   · closed 2026-12-02 — both checks done on the iOS 26.5 simulator (iPhone
   17 Pro, booted). An app from `go run ./cmd/grmob new <scratch> -replace

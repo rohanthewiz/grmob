@@ -3,6 +3,7 @@ package com.grmob.app
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewTreeObserver
@@ -135,17 +136,46 @@ class MainActivity : ComponentActivity() {
      * [GrMobRuntime.mounted] is set by a failed mount too, so a payload Go
      * could not render is not hidden behind the starting window for good.
      * A recreation finds the tree already mounted and holds nothing.
+     *
+     * # At most FIRST_FRAME_HOLD_MAX_MS
+     *
+     * A window that has not drawn has no input focus, so a key pressed while
+     * it is held (Back, most of all, on a launch that seems slow) waits with
+     * nowhere to go, and after Android's 5 s key-dispatch timeout the system
+     * reports an ANR: "Input dispatching timed out (Application does not have
+     * a focused window)". Reproduced on the API 36 emulator with the first
+     * render slowed to 7 s, by Back and by Tab 1.5 s into the launch (N-169).
+     * Touches are not affected; they go to the starting window under the
+     * finger.
+     *
+     * So the hold gives up before that timeout: past the cap the window draws
+     * whatever it has, which is the empty frame this exists to hide, and takes
+     * focus. A launch that slow shows a moment of blank before the tree rather
+     * than an ANR dialog. The cap leaves a key pressed at the very start of
+     * the launch a second of margin. The emulator's cold launch held 3.6 s,
+     * under the cap, so a normal launch still shows no blank frame.
      */
     private fun holdFirstFrame(runtime: GrMobRuntime) {
         if (runtime.mounted) return
         val content = findViewById<View>(android.R.id.content)
+        val until = SystemClock.uptimeMillis() + FIRST_FRAME_HOLD_MAX_MS
         content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
-                if (!runtime.mounted) return false
+                // A cancelled draw schedules the next traversal, so this is
+                // asked again every frame until one of the two holds.
+                if (!runtime.mounted && SystemClock.uptimeMillis() < until) return false
                 content.viewTreeObserver.removeOnPreDrawListener(this)
                 return true
             }
         })
+    }
+
+    private companion object {
+        /**
+         * How long [holdFirstFrame] keeps the starting window up at most:
+         * under Android's 5 s key-dispatch timeout, with a second to spare.
+         */
+        const val FIRST_FRAME_HOLD_MAX_MS = 4_000L
     }
 
     // core.AccessibilityKeyShortcuts from a hardware keyboard. Offered to the
