@@ -165,6 +165,15 @@ with each item's `raised` traced back through all session docs.
     AccessibilityDelegate on the ComposeView logging each
     AccessibilityNodeInfo's traversalBefore/After and visibility), and try
     the other values in row 2 (Travel, Fun) to see which are dropped.
+  - Values tried 2026-12-02 (`/work-next-list`, fresh install, unfolded
+    GrMob_Foldable). The grid's options are Home, Food and Travel; there is no
+    Fun. Picked to Travel with TalkBack off, row 2 reads "Category, row 2,
+    Travel", in place between Item and Amount. So in row 2, Home and Travel
+    are read and only Food is dropped, while row 4's Food is read. Nothing in
+    lesson 4.37's data treats row 2 specially (`chapter4.go`: the rows are
+    plain strings). Still skipped after N-176 made every labelled container,
+    the Category cell included, a traversal group. The AccessibilityNodeInfo
+    logging above is the next step.
 - **N-170** · raised `2026-1202-0121-n162-n163-n165-n170-backglyph-rtl-overflow-floor-ios-percent-height` · value low
   **iOS resolves a percentage Width or Height other than 100% against the
   nearest container, not the parent.** grMobDimension maps "50%" to
