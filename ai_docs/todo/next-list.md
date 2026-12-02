@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-176
+**Next ID:** N-177
 
 ## Open
 
@@ -252,6 +252,16 @@ with each item's `raised` traced back through all session docs.
   screen behind losing its scroll position and focus on each open), or
   raising the deployment floor to iOS 18. No iOS 17 simulator runtime is
   installed to measure either.
+- **N-176** · raised `2026-1202-HHMM-work-next-list` · value low
+  **TalkBack reads the interactive Rating's group line between its first and
+  second star.** Lesson 4.15 on the emulator, Alt+Right (2026-12-02): "1 of
+  5, Button", then "0 of 5, Your rating", then "2 of 5, Button" … "5 of 5,
+  Button". The Stepper beside it reads its group first ("2, Guests", then
+  Decrease). The group and its first star probably share a top-left corner,
+  and TalkBack orders by position. N-153's skipped cell is another
+  reading-order quirk of the same kind. Check the group's bounds against
+  star 1's in uiautomator, and whether `traversalIndex` or
+  `isTraversalGroup` on the group fixes the order.
 
 ## Validate
 
@@ -266,11 +276,34 @@ defect, which then becomes its own Open item.
     and a keyboard reaching a shut panel fixed.
   - Screen readers: combobox active option, "pop-up" triggers, CodeEditor
     toolbar role on Compose, SearchableSelect on the natives.
+    Compose done 2026-12-02 (emulator TalkBack, Alt+Right on a virtual HID
+    keyboard, a fresh install). What is heard is what core documents for
+    Compose, which has no popup property and no combobox or toolbar role:
+    - 4.17's triggers: "Sort: Newest, Button", "Actions for Trip ideas,
+      Button", with no "pop-up". `core.PopupKind` is deliberately unread
+      there (GrMobStyle.kt's grMobRole doc).
+    - SearchableSelect with "an" typed: the field is "Edit box, Country,
+      Search countries", then "Clear Country, Button", "Country
+      suggestions", one stop per option ("Not selected, Canada. North
+      America" … "Japan. Asia"), and "5 of 6 matches". There is no active
+      option on Compose: the arrows-and-Enter pattern is the web's, and the
+      list is reached by swiping (RoleComboBox's doc).
+    - 4.13's CodeEditor toolbar: its name, "Editing", as one stop, then
+      Indent, Outdent and Toggle comment. `toolbar` adds no role word on
+      Compose.
+    Still open: the combobox's active option in a browser's screen reader,
+    and SearchableSelect under VoiceOver.
   - Fixed but unheard (2026-0919-2146): the Stepper group's and the Drawer
     panel's utterances on Compose. The duplicate is gone from the
     accessibility tree, measured on the emulator; a group node is not
     reachable by Tab and TalkBack's reading-order keys ignore `adb input`, so
     hearing the line needs the Fold6's HID keyboard (Meta+Right).
+    Heard 2026-12-02 on the emulator with its own virtual HID keyboard. 4.15's
+    Stepper is one stop, "2, Guests", then Decrease and Increase, with no
+    separate "2". Opening 4.18's drawer from its ☰ (Alt+Enter) said
+    "Notebook" once, then Close Notebook, "Selected, Inbox", Starred,
+    Archive, Trash. The drawer's content behind it was skipped. The same
+    4.15 walk read the Rating group's line between its stars (N-176).
   - iOS: sheet Dialog and ActionSheet filler, Drawer under Reduce Motion, RTL
     for Drawer and CodeEditor, the sideways editor, 4.6's list; `core.Focus`
     on a Button. Inert is not a check there: SwiftUI does not read it
