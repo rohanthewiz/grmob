@@ -777,7 +777,14 @@ defect, which then becomes its own Open item.
   check:
   - Android and iOS: CartLine's filled 64-pt thumbnail, the Stepper and
     Remove row, CartButton (a Row acting as a button) inside an AppBar's
-    Actions, and PromoCodeField's input beside its Apply button;
+    Actions, and PromoCodeField's input beside its Apply button. Done
+    2026-12-02 on the GrMob_Foldable emulator and the iOS 26.5 simulator.
+    4.43 has no picture and no AppBar, so a temporary build (reverted, both
+    devices rebuilt from HEAD after) gave the kettle an `ImageURL` and put
+    CartButton in `comps.AppBar{Actions}`. On both: the thumbnail is filled
+    and rounded at 64pt beside the line's text, the Stepper and Remove share
+    a row under it, the cart glyph and its count badge sit at the bar's
+    trailing edge, and the promo field fills the row up to Apply;
   - TalkBack and VoiceOver: each line's text as one phrase, the Stepper
     named "Quantity, <item>", "Remove <item>", "Cart, 3 items", and the
     refusal alert;
@@ -785,9 +792,23 @@ defect, which then becomes its own Open item.
     Quantity, Pour-over kettle", "Remove Pour-over kettle, Button", "Cart,
     3 items, Button", and the promo field and summary rows each once. The
     refusal alert was not triggered. VoiceOver remains.
-  - SwipeToRemove under real touch, with N-122's checks;
+  - SwipeToRemove under real touch, with N-122's checks. Done 2026-12-02:
+    on the emulator (`adb input`) a vertical drag over the Filters line
+    scrolled the page and removed nothing, and a leftward swipe removed it
+    (CartButton "Cart, 4 items" to "Cart, 2 items"); on the simulator
+    `TutorialCartAndStudyUITests` (new) does the same from 3 to 1 item. The
+    vertical drag is N-168's case on a second widget and passes since that
+    fix;
   - `cartdb` on a device: a cart under `mobile.DataDir()` survives killing
-    the app.
+    the app. Done 2026-12-02 with the same temporary build, whose store took
+    `cartdb.Open(filepath.Join(mobile.DataDir(), "probe-cart.bytdb"))`: a
+    kettle bumped to 2 survived `am force-stop` on the emulator (the file
+    under the app's `files/`) and `terminate` on the simulator (under
+    `Library/Application Support`), the count badge reading 4 after the
+    relaunch on both. The probe files were deleted after. A physical phone
+    is untried. One cold launch of that build on the emulator raised an
+    ANR while a uiautomator dump ran; the next launches did not, and the
+    same open, load and save take 12ms on the Mac.
 
 - **N-126** · raised `2026-1023-1428-bible-study-widget` · value medium
   **BibleStudy on the natives and with a screen reader.** Checked so far:
@@ -796,7 +817,15 @@ defect, which then becomes its own Open item.
   `StudyURL(17, ToolCrossRefs)` opens John 3:17's page. Still to check:
   - Android and iOS: verse rows as tap targets inside the card, the hanging
     number on a wrapped verse, the ActionSheet sibling opening over the
-    card, and `core.OpenURL` opening the BLB study tab in the browser;
+    card, and `core.OpenURL` opening the BLB study tab in the browser. Done
+    2026-12-02. On the emulator at 360dp (`wm size 945x2208`, reset after):
+    verses wrap with the number in the gutter and the wrapped lines under
+    the text; a tap on verse 2 opened the sheet over the card; Cross-references
+    opened Chrome at `blueletterbible.org/kjv/psa/23/2/t_corr_501002`. On the
+    simulator `TutorialCartAndStudyUITests` taps verse 2's row, finds the
+    sheet titled "Psalms 23:2 (KJV)" with Cross-references, and taps it into
+    Safari; its screenshots show the hanging numbers and the sheet over the
+    card;
   - TalkBack and VoiceOver: each row read as "Verse 2, He maketh me…" with
     the hint, the prompt caption skipped, and the sheet named
     "Psalms 23:2 (KJV)";
@@ -807,7 +836,9 @@ defect, which then becomes its own Open item.
     Interlinear & Strong's, Cross-references, Commentaries, Dictionaries,
     Compare translations and Cancel. VoiceOver remains.
   - BLB's study page on a phone browser landing on the named tab
-    (Cross-Refs, not the default Interlinear).
+    (Cross-Refs, not the default Interlinear). Done 2026-12-02 in Chrome 156
+    on the emulator: the page opened on Psa 23:2 with the Cross-Refs tab
+    selected and the Treasury of Scripture Knowledge under it.
 - **N-147** · raised 2026-11-13 (split from N-101) · value low
   **VoiceOver on Discussion's header rows.** Android is heard and fixed
   (N-101). On iOS a header row holds no controls, so grMobChildMode gives it
