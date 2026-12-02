@@ -16,7 +16,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { loadRuntime, nodeAt } from "./load.mjs";
+import { asRead, loadRuntime, nodeAt } from "./load.mjs";
 
 function mount(children) {
     const rt = loadRuntime();
@@ -37,7 +37,7 @@ test("a faded node gets its alpha, and the sentinel is written as zero", () => {
 
 test("an undeclared opacity writes nothing", () => {
     const { at } = mount([box({})]);
-    assert.equal(at(0).style.opacity, "");
+    assert.equal(asRead(at(0).style.opacity), "");
 });
 
 test("fading out and back in over patches, ending with no declaration", () => {

@@ -13,7 +13,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { loadRuntime, nodeAt } from "./load.mjs";
+import { asRead, loadRuntime, nodeAt } from "./load.mjs";
 
 function mount(children) {
     const rt = loadRuntime();
@@ -34,7 +34,7 @@ test("an unrotated node gets no transform", () => {
     // one, makes the element a containing block for fixed and absolutely
     // positioned descendants. "No rotation" has to mean no declaration.
     const { at } = mount([box({})]);
-    assert.equal(at(0).style.transform, "");
+    assert.equal(asRead(at(0).style.transform), "");
 });
 
 test("the winding survives; the runtime does not fold the angle", () => {
@@ -149,7 +149,7 @@ test("a translated node gets a leading-relative translate and the direction rule
     assert.equal(at(0).style.translate, "calc(var(--grmob-inline, 1) * -100%) 0px");
     assert.equal(at(0).style.transform, "rotate(30deg)", "Translate displaced Rotate's transform");
     assert.equal(at(1).style.translate, "calc(var(--grmob-inline, 1) * 0px) 12px");
-    assert.equal(at(2).style.translate, "", "zero and an unread unit must write nothing");
+    assert.equal(asRead(at(2).style.translate), "", "zero and an unread unit must write nothing");
     const texts = rt.document.head.children.map((s) => s.textContent);
     assert.deepEqual(texts, ["[dir=rtl]{--grmob-inline:-1}[dir=ltr]{--grmob-inline:1}"]);
 });
@@ -198,7 +198,7 @@ test("a gliding node names grmob-glide and gains its keyframes and the direction
         "grmob-spin 800ms linear infinite, grmob-glide 12000ms linear infinite");
     // A negative period is the rule played in reverse: toward the trailing edge.
     assert.equal(at(1).style.animation, "grmob-glide 500ms linear infinite reverse");
-    assert.equal(at(1).style.translate, "", "Glide replaces the fixed translate on its node");
+    assert.equal(asRead(at(1).style.translate), "", "Glide replaces the fixed translate on its node");
 
     const texts = rt.document.head.children.map((s) => s.textContent);
     assert.equal(texts.length, 3, "spin keyframes, glide keyframes and the direction rule, once each");
@@ -213,7 +213,7 @@ test("stopping a glide clears the animation and lets a fixed translate through a
     // A ticker whose caller turns Glide off arrives as an update-style patch
     // with no Glide key; whatever Translate the node carries applies again.
     const { rt, at } = mount([box({ Glide: 12000, TranslateX: "10px" })]);
-    assert.equal(at(0).style.translate, "");
+    assert.equal(asRead(at(0).style.translate), "");
     rt.GrMob.patch(JSON.stringify([
         { Type: "update-style", TargetID: "root/0", Changes: { TranslateX: "10px" } },
     ]));
@@ -256,7 +256,7 @@ test("the scale sentinel is a scale of zero, and an unscaled node writes none", 
     const { at } = mount([box({ Scale: -1 }), box({ Scale: 2 }), box({})]);
     assert.equal(at(0).style.transform, "scale(0)");
     assert.equal(at(1).style.transform, "scale(2)");
-    assert.equal(at(2).style.transform, "");
+    assert.equal(asRead(at(2).style.transform), "");
 });
 
 test("a node that stops turning, hiding its back or scaling loses all three", () => {

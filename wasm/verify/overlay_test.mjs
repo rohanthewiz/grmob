@@ -15,7 +15,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { loadRuntime, nodeAt } from "./load.mjs";
+import { asRead, loadRuntime, nodeAt } from "./load.mjs";
 
 const text = (content) => ({ Type: "Text", Props: { content } });
 
@@ -67,7 +67,7 @@ test("a container prop does not promote a stack to a flex container", () => {
     const { stack } = mountStack({ Gap: 8, AlignItems: "flex-end" }, [text("a"), text("b")]);
 
     assert.equal(stack.style.display, "grid");
-    assert.equal(stack.style.flexDirection, "");
+    assert.equal(asRead(stack.style.flexDirection), "");
     assert.equal(stack.style.alignItems, "center",
         "an AlignItems on a stack overrode the centring the alignment contract fixes");
 });

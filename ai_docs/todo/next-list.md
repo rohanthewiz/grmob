@@ -92,6 +92,25 @@ with each item's `raised` traced back through all session docs.
       update. Skipping empties is equivalent only if those two are written
       whenever `overflow` is non-empty. Prove that in a browser (dom.mjs has
       no shorthands) before landing it.
+      Landed 2026-12-02 (`/work-next-list`). The premise was half stale:
+      `overflowX` and `overflowY` are only ever written by the TextGrid and
+      Modal branches, always with a non-empty fallback, and dom.mjs does
+      model shorthands (cssstyle.mjs). The proof: every lesson's tree (87)
+      and both example scenarios were mounted through an instrumented
+      runtime. In 9,771 applyStyle calls, no empty longhand followed a
+      non-empty shorthand, and no empty shorthand followed a non-empty
+      longhand. Of the keys styleFromGrMob can write, overflow's pair is the
+      only shorthand family. In Chrome 158, the 585 distinct styles gave the
+      same `cssText` on fresh elements both ways, and skipping cut the
+      assignment from 5.9 to 2.0 µs an element. applyStyle now takes
+      `created`, which createElement passes, and assigns only non-empty
+      values then. The update path stays total. Pinned by
+      `TestTheCreatePathSkipsOnlyEmptiesThatRemoveNothing` (wasm/verify),
+      which fails on an `overflowX` without its fallback and on a new
+      shorthand/longhand pair. Fifteen Node assertions of "no declaration"
+      on a new node now read through `asRead` (load.mjs), because dom.mjs
+      answers `undefined` for a property nothing wrote, where a browser
+      answers "". wasm/verify/run.sh passed, browser checks included.
     - P6b (one ancestor walk instead of six) is untouched.
 - **N-142** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value low (user's decision)
   **Release builds, a web `dist`, dev conveniences and the larger bets (plan

@@ -9,7 +9,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { loadRuntime, nodeAt } from "./load.mjs";
+import { asRead, loadRuntime, nodeAt } from "./load.mjs";
 
 // mount renders one tree and returns the runtime plus the root's children by
 // index, which is how every test below names the element it is driving.
@@ -1164,7 +1164,7 @@ test("the previously unread Style fields reach the element", () => {
 // change the layout to no purpose.
 test("flex-wrap does not create a flex container", () => {
     const { at } = mount([{ Type: "Text", Props: { content: "x" }, Style: { FlexWrap: "wrap" } }]);
-    assert.equal(at(0).style.display, "");
+    assert.equal(asRead(at(0).style.display), "");
 });
 
 // The axis gaps do promote, because `gap` IS `row-gap` plus `column-gap`: a

@@ -18,7 +18,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { loadRuntime, nodeAt } from "./load.mjs";
+import { asRead, loadRuntime, nodeAt } from "./load.mjs";
 
 // One tree, one element under test, plus the handle to patch its style. Same
 // shape as a11y_test.mjs's.
@@ -66,7 +66,7 @@ test("a div with no border says nothing about one", () => {
     // <div> has none, so "none" there would be a declaration that means
     // nothing and that an author's own stylesheet would then have to fight.
     const { at } = mount([{ Type: "Box", Style: { Background: "#fff" } }]);
-    assert.equal(at(0).style.border, "");
+    assert.equal(asRead(at(0).style.border), "");
 });
 
 test("a text field with no border is talked out of the browser's too", () => {
@@ -107,8 +107,8 @@ test("the user agent keeps its checkbox and its slider", () => {
         { Type: "Checkbox", Props: { checked: false }, Style: { Background: "#fff" } },
         { Type: "Slider", Props: { value: 0.5 }, Style: { Background: "#fff" } },
     ]);
-    assert.equal(at(0).style.border, "");
-    assert.equal(at(1).style.border, "");
+    assert.equal(asRead(at(0).style.border), "");
+    assert.equal(asRead(at(1).style.border), "");
 });
 
 test("a button that loses its border does not get the browser's back", () => {

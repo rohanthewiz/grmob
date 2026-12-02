@@ -112,7 +112,10 @@ const GrMob = (() => {
         // built. Nothing core constructs is ever styleless, since every widget
         // reads a theme base, so only a hand-assembled tree could reach it;
         // that made it cheaper to close than to keep documenting.
-        applyStyle(el, node.Style || {}, node.Type);
+        //
+        // `true`: the element is new, so the style's empty values are skipped
+        // (see applyStyle). The update-style patch keeps the total path.
+        applyStyle(el, node.Style || {}, node.Type, true);
 
         if (node.Type === "Modal") {
             // The one thing about a Modal that is neither a Style nor a prop
@@ -2988,9 +2991,39 @@ const GrMob = (() => {
     // state plus pointer-events elsewhere. Both the initial render and the
     // update-style patch go through here so a control that becomes disabled
     // mid-session actually stops responding.
-    function applyStyle(el, style, nodeType) {
+    //
+    // `created` is true on the one call createElement makes, for an element
+    // that has never had an inline declaration. There the empty strings
+    // styleFromGrMob writes for every unset field (its totality rule, which
+    // the update path needs) can only remove what is not there, so they are
+    // skipped: most of the assignments on a typical node, and the largest
+    // single cost of building a screen (N-139, plan P6a: 86 of 603 ms busy
+    // over 30 navigations). Measured in Chrome 158 on the 585 distinct styles
+    // the tutorial's 87 lessons create: 5.9 µs per element assigned in full,
+    // 2.0 µs with the empties skipped.
+    //
+    // Why skipping gives the same declarations, and the condition it rests
+    // on. An empty string assigned to a fresh element removes nothing, except
+    // where it is a CSS shorthand or longhand of a property assigned earlier
+    // in the same object: an empty longhand after a non-empty shorthand
+    // would remove that axis of it (overflow-x after overflow), and an empty
+    // shorthand after a non-empty longhand would remove the longhand. Of the
+    // keys styleFromGrMob writes, the only shorthand family is overflow with
+    // overflowX and overflowY, and those two are written only by the TextGrid
+    // and Modal branches, always non-empty. Checked in Chrome over the 585
+    // styles: total and skipping give the same cssText for every one. A new
+    // key in styleFromGrMob that pairs an empty longhand with a shorthand (or
+    // the reverse) has to be written non-empty, or this path has to assign
+    // it in full.
+    function applyStyle(el, style, nodeType, created = false) {
         const css = styleFromGrMob(style, nodeType);
-        Object.assign(el.style, css);
+        if (created) {
+            for (const k in css) {
+                if (css[k]) el.style[k] = css[k];
+            }
+        } else {
+            Object.assign(el.style, css);
+        }
         // The Spacer's three declarations, restored under whatever the style
         // pass just wrote. Here rather than in styleFromGrMob because the size
         // is a prop and that function sees only a Style — see

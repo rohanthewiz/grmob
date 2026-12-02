@@ -25,7 +25,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { loadRuntime, nodeAt } from "./load.mjs";
+import { asRead, loadRuntime, nodeAt } from "./load.mjs";
 
 // A tree of styleless children under a styleless root, which is the state
 // under test at both levels at once.
@@ -269,7 +269,7 @@ test("a text field gives up its intrinsic width unless a floor is stated", () =>
     ]);
     assert.equal(at(0).style.minWidth, "0");
     assert.equal(at(1).style.minWidth, "0");
-    assert.equal(at(2).style.minWidth, "");
+    assert.equal(asRead(at(2).style.minWidth), "");
     assert.equal(at(3).style.minWidth, "120px");
 });
 
@@ -288,7 +288,7 @@ test("a grower gives up its longest word unless a floor is stated", () => {
     assert.equal(at(0).style.minWidth, "0");
     assert.equal(at(1).style.minWidth, "0");
     assert.equal(at(2).style.minWidth, "40px");
-    assert.equal(at(3).style.minWidth, "");
+    assert.equal(asRead(at(3).style.minWidth), "");
 });
 
 test("a Fragment or a Theme draws no box, so a Fill child can grow", () => {

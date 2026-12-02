@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { loadRuntime, nodeAt } from "./load.mjs";
+import { asRead, loadRuntime, nodeAt } from "./load.mjs";
 
 function mount(children) {
     const rt = loadRuntime();
@@ -23,7 +23,7 @@ test("one line is nowrap, hidden and an ellipsis", () => {
     assert.equal(s.whiteSpace, "nowrap");
     assert.equal(s.overflow, "hidden");
     assert.equal(s.textOverflow, "ellipsis");
-    assert.equal(s.webkitLineClamp, "");
+    assert.equal(asRead(s.webkitLineClamp), "");
     assert.equal(s.display, "block");
 });
 
@@ -34,7 +34,7 @@ test("more lines are the -webkit-box clamp", () => {
     assert.equal(s.webkitBoxOrient, "vertical");
     assert.equal(s.webkitLineClamp, "3");
     assert.equal(s.overflow, "hidden");
-    assert.equal(s.textOverflow, "");
+    assert.equal(asRead(s.textOverflow), "");
 });
 
 test("the author's overflow and white-space win", () => {

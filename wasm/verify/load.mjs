@@ -256,6 +256,25 @@ export function loadRuntime({ mountId = "app", resizeObserver = false } = {}) {
 }
 
 /**
+ * asRead returns an inline style value the way a browser reads it: the
+ * declaration, or "" when there is none.
+ *
+ * dom.mjs's style answers `undefined` for a property nothing ever wrote, on
+ * purpose (cssstyle.mjs, "Deliberate differences"), where a browser answers
+ * "". Since applyStyle's create path skips a style's empty values (N-139,
+ * plan P6a), a freshly built node's unset properties are exactly that: never
+ * written, rather than written as "". An assertion that a new node has no
+ * declaration reads through this, so it holds whether the runtime cleared the
+ * property or never touched it, as it does in a browser.
+ *
+ * @param {string|undefined} value
+ * @returns {string}
+ */
+export function asRead(value) {
+    return value ?? "";
+}
+
+/**
  * nodeAt returns the element the runtime gave a given node path, which is the
  * same lookup its own patch handler does.
  */

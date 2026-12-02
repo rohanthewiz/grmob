@@ -22,7 +22,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { loadRuntime, nodeAt } from "./load.mjs";
+import { asRead, loadRuntime, nodeAt } from "./load.mjs";
 
 // core.ShrinkNone, spelled here because a mounted tree is JSON and cannot call
 // Go. wasm/verify/shrink_test.go holds this number to the constant.
@@ -48,7 +48,7 @@ test("a shrink factor of zero writes flex-shrink:0", () => {
 
 test("an unset shrink factor writes no declaration", () => {
     const { el } = mount({});
-    assert.equal(el.style.flexShrink, "",
+    assert.equal(asRead(el.style.flexShrink), "",
         "a node that never mentioned flex-shrink must not be given one: the CSS " +
         "initial value is 1, and writing it explicitly for every node in the tree " +
         "would be a declaration nobody asked for on every element.");
