@@ -170,7 +170,7 @@ with each item's `raised` traced back through all session docs.
   definite size. The 100% uses seen in comps (Drawer, Screen) have content
   and are not known to be affected.
 
-- **N-166** · raised `SESSSTEM1` · value medium
+- **N-166** · raised `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` · value medium
   **Compose's `core.Scroll` ignores a Transition's translate, opacity and
   fill.** `GrMobScroll` builds its modifier from `node.style` directly,
   where every container composable first runs `animatedStyle`, so a Scroll
@@ -180,7 +180,7 @@ with each item's `raised` traced back through all session docs.
   the Fade flip snap (4.41 at `animator_duration_scale` 10, no frame
   between). The Image, CameraView, TabView and RichText arms build theirs
   the same way.
-- **N-167** · raised `SESSSTEM1` · value medium
+- **N-167** · raised `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` · value medium
   **Compose: Gallery's in-place zoom draws the card displaced while it
   grows.** Mid-zoom on 4.41 (`animator_duration_scale` 50, uiautomator
   bounds): the gallery's top is at y 902, the card group at 1068 and the
@@ -190,7 +190,7 @@ with each item's `raised` traced back through all session docs.
   `animateContentSize` whose content measures at the target height while its
   own size animates. The way back and the end state are right. The web and
   SwiftUI are unwatched mid-zoom.
-- **N-168** · raised `SESSSTEM1` · value medium
+- **N-168** · raised `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` · value medium
   **SwiftUI: a vertical drag that starts on a `core.OnSwipe` view does not
   scroll the page.** On the iOS 26.5 simulator a 100pt drag from anywhere on
   4.41's Gallery stage, up or down, scrolls the lesson by 0pt; the same drag
@@ -1040,7 +1040,7 @@ defect, which then becomes its own Open item.
 ## Closed
 
 - **N-157** · raised `2026-1130-1223-ci-check-ios-runner-not-acquired-lint-never-runs-in-ci` · value medium
-  · closed 2026-12-01 — seen in CI. Run 46787604462 (`4798870`,
+  · closed 2026-12-01, `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` — seen in CI. Run 46787604462 (`4798870`,
   2026-12-02 UTC), job "Android AAR and Compose renderer": the "Run
   android/verify against the built AAR" step, under `GRMOB_VERIFY_STRICT=1`,
   printed `OK: Android lint found no errors (0 errors, 60 warnings, 4 hints)`
