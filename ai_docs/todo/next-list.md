@@ -1159,7 +1159,7 @@ defect, which then becomes its own Open item.
 ## Closed
 
 - **N-176** · raised `2026-1202-1346-n066-n174-n002-numberpad-corner-swiftui-fold-talkback-compose` · value low
-  · closed 2026-12-02, `2026-1202-HHMM-work-next-list-3` — a labelled container
+  · closed 2026-12-02, `2026-1202-1425-n176-n153-n139-p6b-traversal-group-food-cell-shared-climb` — a labelled container
   is a traversal group on Compose (`isTraversalGroup` in GrMobStyle.kt's
   boxModifier semantics). Heard on the emulator, TalkBack next-item over a
   fresh install: "0 of 5, Your rating", then "1 of 5" … "5 of 5". The same
