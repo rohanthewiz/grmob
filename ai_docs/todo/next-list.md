@@ -1064,7 +1064,7 @@ defect, which then becomes its own Open item.
 ## Closed
 
 - **N-147** · raised 2026-11-13 (split from N-101) · value low
-  · closed 2026-12-02 — the item's second route, done. On the iOS 26.5
+  · closed 2026-12-02, `2026-1202-0033-n139-n147-n149-applyswipe-early-return-discussion-tree` — the item's second route, done. On the iOS 26.5
   simulator a temporary XCUITest (deleted) dumped 4.40's tree. Each header
   row is one StaticText named for the row ("Ben, reply to Ana, 1h", "Chen,
   reply to Ben, 45m", "Ana, 2h"), and "Ben", "Ben" and "1h" are its
