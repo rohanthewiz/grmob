@@ -306,7 +306,7 @@ func TestBothWebTargetsWriteTheCurrentItemOnEveryRole(t *testing.T) {
 // for the other thing that rests on it — a styleless container's flex axis.
 func TestRuntimeGivesAStylelessModalItsSemantics(t *testing.T) {
 	src := runtimeSource(t)
-	if !strings.Contains(src, `applyStyle(el, node.Style || {}, node.Type);`) {
+	if !strings.Contains(src, `applyStyle(el, node.Style || {}, node.Type, true);`) {
 		t.Error(`grmob-runtime.js: createElement no longer styles a node that carries no ` +
 			`Style — core.ModalNode has no Style, so nothing would apply the dialog semantics`)
 	}

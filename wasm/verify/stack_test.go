@@ -83,7 +83,7 @@ func TestRuntimeAppliesTheStackDefault(t *testing.T) {
 		`alignItems || style.FlexDirection || stackAxisFor(nodeType)`,
 		// createElement: every node reaches that function, Style or no Style.
 		// a11y_test.go pins the same line for the other thing riding on it.
-		`applyStyle(el, node.Style || {}, node.Type);`,
+		`applyStyle(el, node.Style || {}, node.Type, true);`,
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("grmob-runtime.js: %q not found — the stack table is pinned to htmlout but "+
