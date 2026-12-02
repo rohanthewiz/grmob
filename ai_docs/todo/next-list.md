@@ -170,7 +170,7 @@ with each item's `raised` traced back through all session docs.
   definite size. The 100% uses seen in comps (Drawer, Screen) have content
   and are not known to be affected.
 
-- **N-167** · raised `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` · value medium
+- **N-167** · raised `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` · value medium (API decision)
   **Compose: Gallery's in-place zoom draws the card displaced while it
   grows.** Mid-zoom on 4.41 (`animator_duration_scale` 50, uiautomator
   bounds): the gallery's top is at y 902, the card group at 1068 and the
@@ -178,8 +178,30 @@ with each item's `raised` traced back through all session docs.
   strip of the picture's top. The stage, the frame, the image's box and the
   image each carry `r.motion.zoom`, and on Compose each is its own
   `animateContentSize` whose content measures at the target height while its
-  own size animates. The way back and the end state are right. The web and
-  SwiftUI are unwatched mid-zoom.
+  own size animates. The way back and the end state are right. SwiftUI is
+  unwatched mid-zoom.
+  - The web is fine (2026-12-01, headless Chrome at 390px with CDP
+    `Animation.setPlaybackRate` 0.05): at stage heights 305, 373 and 430px
+    the picture's top stays at the stage's top and the caption at its bottom.
+    CSS transitions a declared px height, and a `100%` child follows its
+    parent each frame.
+  - Why Compose differs: `boxModifier` puts `animateContentSize` on every
+    node with a Transition, and it animates any change in the node's
+    *measured* size, a parent's included. When the target moves mid-flight
+    it restarts the full tween from where it is. So the card layer (100% ×
+    100%, the 320ms card Transition) and the frame (a px height, but coerced
+    under the layer) each chase the node above them, and core.ZStack centres
+    the smaller child, which is the blank band.
+  - **The decision**, since it changes what every Compose size animation
+    does: (a) animate a node's *declared* sizes, as CSS does. A px Width or
+    Height eases its dp value, a percentage follows its parent per frame, and
+    a content-driven change (children added, text rewrapped) snaps on
+    Compose as it does on the web. Recommended: it is the rule the DOM
+    targets already follow, and in comps only Clock, Drawer, Gallery and
+    TypingIndicator declare a Transition. (b) A coherent bounds animation
+    from a lookahead pass (`LookaheadScope` with `animateBounds`), closer to
+    SwiftUI's transaction model, at the cost of an experimental API and a
+    scope around every screen. (c) Leave the 240ms glitch.
 - **N-168** · raised `2026-1201-2352-n157-n111-n122-gallery-swipes-ci-lint` · value medium
   **SwiftUI: a vertical drag that starts on a `core.OnSwipe` view does not
   scroll the page.** On the iOS 26.5 simulator a 100pt drag from anywhere on
