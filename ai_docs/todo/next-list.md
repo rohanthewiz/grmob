@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-163
+**Next ID:** N-165
 
 ## Open
 
@@ -126,22 +126,6 @@ with each item's `raised` traced back through all session docs.
   2" holding a TextView "Food"). The move to row 2 also scrolls the grid
   sideways (N-072), so the scroll may be what drops it. Find whether it is
   the scroll, and whether a Tab walk skips it too.
-- **N-155** · raised `2026-1127-1938-n154-row-child-floor-draws-from-its-slot` · value low (API decision)
-  **A rounded Compose box clips its content; CSS's `border-radius` does
-  not.** `GrMobStyle.kt`'s box modifier clips to the shape whenever there is
-  a corner radius (`if (shape != null) m = m.clip(shape)`), and clips a
-  square box only for `Overflow("hidden")`. CSS clips nothing for
-  `border-radius` alone, and `htmlout` writes `overflow` only when it is
-  declared (or for `MaxLines`). Seen after N-154 in lesson 8.2 at 360dp:
-  "Repair (set B = A)" now overflows its Row from its slot as a browser
-  draws it, and is cut at the demo panel's 12dp-rounded border on Android,
-  in LTR and Arabic, where the browser draws it past the border. Before
-  N-154 it was centred and barely reached the edge, so this was hidden.
-  Not a one-line fix: the clip is probably what keeps an image or a fill
-  inside a rounded Card's corners on Android, and the web would show the
-  same corners poking out. So decide which target moves: drop the implicit
-  clip and let `Overflow("hidden")` ask for it everywhere, or keep it and
-  record the divergence. iOS not checked.
 - **N-159** · raised `2026-1130-1429-n134-process-runtime-off-main-decode-patch-replay` · value medium
   **ios/verify replays only updates.** The bridge transcript both natives
   replay (`internal/transcriptfixture.Record`) produces update-props and
@@ -174,6 +158,29 @@ with each item's `raised` traced back through all session docs.
   `core.MirrorsRTL()` to it. AppBar cannot add it blindly either: on "‹" a
   second reflection turns the flipped glyph back. A `BackGlyphMirrors bool`,
   or a Bidi_Mirrored check in comps, would close it. Nobody has hit it.
+- **N-163** · raised `2026-1201-1910-n155-rounded-box-clips-nothing-natives-follow-css` · value low
+  **Neither native's flex floor reads `Overflow`.** CSS gives a flex item
+  whose overflow is not `visible` no automatic minimum (`min-width: auto`
+  computes to 0), so a squeezed Row can shrink an `Overflow("hidden")` child
+  below its content. iOS honours that only for a height in a column
+  (`GrMobMinContent.floorsHeightAtContent`); its width floor and Android's
+  (`scrollContainer` is `child.type == "Scroll"` alone) hold such a child at
+  its min-content. Found while documenting core.Overflow for N-155; nobody
+  has hit it. Matters as soon as an `Overflow("hidden")` box sits in a Row
+  that is too narrow for it: comps.StockTicker's tape is one (it pins its
+  width, so not today).
+- **N-164** · raised `2026-1201-1910-n155-rounded-box-clips-nothing-natives-follow-css` · value low
+  **Both natives paint a box's border over its children; CSS paints it
+  under them.** Compose's `Modifier.border` draws after `drawContent()`, and
+  SwiftUI's `grMobBorder` is an `.overlay`, so an opaque child that crosses
+  its parent's border is striped by the border on device, where a browser
+  draws the child on top. Hidden while every rounded box clipped; reachable
+  since N-155 lets a child run past a rounded edge. Lesson 8.2's Repair
+  button crosses the demo panel's border at 360dp on Android, but its fill is
+  transparent, so the line shows through in a browser as well. Seen with an
+  opaque child on both natives in N-155's probe screen (a blue bar translated
+  past a 2px-bordered rounded box): the grey border runs across the bar on
+  the emulator and the simulator, and under it in headless Chrome.
 
 ## Validate
 
@@ -988,6 +995,47 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-155** · raised `2026-1127-1938-n154-row-child-floor-draws-from-its-slot` · value low (API decision)
+  · closed 2026-12-01, `2026-1201-1910-n155-rounded-box-clips-nothing-natives-follow-css` — the natives follow CSS,
+  the option chosen by the user over the web clipping too (`overflow: clip`
+  on every rounded box) or recording the divergence. A radius rounds a
+  box's own fill, border and shadow and clips nothing it holds;
+  `Overflow("hidden")` is the one way to ask, and clips to the curve.
+  - Compose: `clipsToShape` decides the clip (Overflow not ""/visible,
+    `clipContent`, or a tap/long-press); the fill takes the shape
+    (`background(it, shape ?: RectangleShape)`); both shadow arms and the
+    API < 28 layer pass `clip = false`, since `Modifier.shadow` defaults to
+    `clip = elevation > 0` and so cut every shadowed box, square ones too.
+  - SwiftUI: `grMobClipsToShape`, the outline and the clip as two shapes,
+    and `GrMobFill`. Its rounded arm is a shape view, not
+    `background(_:in:)`: that overload also sets the content's container
+    shape, and the probe drew a square bar as a pill and a square child with
+    round corners until it was replaced.
+  - `clipContent`/`clipsContent` on the node types a browser cuts whatever
+    their Overflow: Image, CodeEditor, TextGrid on both, and MapView on iOS
+    (Android's `mapClip` already did it).
+  - Left, recorded in native.md's "A rounded box clips nothing": a tappable
+    rounded box still clips on Android (Compose bounds its ripple by the clip
+    alone), iOS's composited shadow is cast by overflowing content too, and
+    a Button clips its label on both natives.
+  - `comps.SearchableSelect`'s list gained `Overflow("hidden")`: a selected
+    first or last row's tint showed square corners past the list's in a
+    browser. Nothing else in comps, the tutorial's first renders (a scratch
+    scan of every lesson) or the example apps leaned on the clip.
+  - Seen. Lesson 8.2 on GrMob_Foldable at 360dp (`wm size 945x2208`, put
+    back after): "Repair (set B = A)" is drawn whole past the demo panel's
+    edge, right in LTR and left under Arabic (per-app locale, cleared
+    after), where it was cut at x≈858 and x≈86. 2.2's tappable Card still
+    ripples inside its rounded corners. 4.17's list with Canada selected is
+    tinted to its corners and cut to the curve. A scratch probe screen
+    (deleted) on the emulator, the iPhone 17 Pro simulator and headless
+    Chrome: a bar translated past a rounded box runs past on all three; with
+    Overflow("hidden") it is cut at the curve; past a square shadowed box it
+    runs past (Android cut it before); a rounded Image is round; a dark child
+    filling a rounded box shows square corners. iOS Release builds (the
+    whole-module compile GrMobBoxModifier exists for).
+  - `mobile/verify/corner_clip_test.go` pins both natives and renders the
+    web half; six census anchors moved to the new spellings.
 - **N-156** · raised `2026-1130-1157-n047-compose-bom-1-10-secure-field-wrapper-gone` · value medium
   · closed 2026-12-01, `2026-1201-1829-n156-radiogroup-hidden-until-shipping-step` — not a bug: the RadioGroup
   was not on the page. 4.16's demo draws it only while the checkout is on

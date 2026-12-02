@@ -159,7 +159,7 @@ The three named flex-container types are StyleProps in their own right, so the s
 
 Without these methods that expression is a type conversion producing a bare string value, which containerNode's PropsAndChildren dispatch cannot recognize and drops — silently outside debug mode. It was the most natural thing to write and it compiled, so an app shipped with every one of its AlignItems lost and its columns left-packed on both natives. Making the value itself apply removes the trap rather than documenting it.
 
-<small>[core/style_props.go:394](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L394)</small>
+<small>[core/style_props.go:443](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L443)</small>
 
 ### type Alignment
 
@@ -264,7 +264,7 @@ type FlexDirection string
 func (d FlexDirection) Apply(s *Style)
 ```
 
-<small>[core/style_props.go:396](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L396)</small>
+<small>[core/style_props.go:445](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L445)</small>
 
 ### type JustifyContent
 
@@ -280,7 +280,7 @@ type JustifyContent string
 func (j JustifyContent) Apply(s *Style)
 ```
 
-<small>[core/style_props.go:395](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L395)</small>
+<small>[core/style_props.go:444](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L444)</small>
 
 ### type Position
 
@@ -1281,7 +1281,7 @@ It exists so the ShrinkNone rule is stated once rather than in each renderer. Th
 func (s Style) With(other Style) Style
 ```
 
-<small>[core/style_props.go:768](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L768)</small>
+<small>[core/style_props.go:817](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L817)</small>
 
 ### type StyleProp
 

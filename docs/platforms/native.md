@@ -1193,6 +1193,74 @@ The guard is the same on every target — a width **and** a color — so half a
 border is no border everywhere. `mobile/verify/button_border_test.go` pins both
 renderers.
 
+### A rounded box clips nothing
+
+`core.BorderRadius` and `core.CornerRadii` round a box's own paint (its fill,
+its border and its shadow) and clip nothing it holds, as CSS's `border-radius`
+does not. `core.Overflow("hidden")` is the one way to ask for the clip, and it
+clips to the curve.
+
+Both natives used to clip every rounded box to its shape: Compose with
+`Modifier.clip(shape)` and SwiftUI with `clipShape`, the fill drawn as a
+rectangle and cut round by that same clip. Compose also clipped every box with
+a `Shadow`, square ones too, because `Modifier.shadow` defaults to
+`clip = elevation > 0`. N-155 found it in lesson 8.2: at 360dp "Repair (set
+B = A)" runs past its Row, and Android cut it at the demo panel's 12dp corner
+where a browser draws it whole. Now the fill and the border are drawn in the
+shape themselves (`Modifier.background(color, shape)`, SwiftUI's `GrMobFill`),
+no shadow clips, and the clip is one decision (`clipsToShape` in
+`GrMobStyle.kt`, `grMobClipsToShape` in `GrMobStyle.swift`).
+
+`GrMobFill` draws a rounded fill as a shape view, `shape.fill(color)`, and not
+with `background(_:in:)`, which looks equivalent. That overload also makes the
+shape the container shape of everything inside, and a plain
+`background(color)` fills the container shape when one is set, so every
+square child of a rounded box was drawn with rounded corners of its own (a bar
+as a pill, on the simulator).
+
+```
+                        web         Compose          SwiftUI
+Overflow not visible    clips       clips            clips      to the curve
+Image                   clips       clips            clips      CSS trims a replaced
+                                                                element's picture
+CodeEditor, TextGrid    clips       clips            clips      both DOM targets make
+                                                                them scroll containers
+MapView                 clips       clips (mapClip)  clips      leaflet.css hides its
+                                                                container's overflow
+a tap or long-press     no          clips            no         Compose's ripple
+anything else           no          no               no
+```
+
+The node types in the middle rows pass `clipContent` / `clipsContent` to the
+box modifier: the browser cuts them whatever their `Overflow`, so the natives
+do too. On a square box `"scroll"` and `"auto"` still clip nothing on device,
+as before; the natives scroll through `core.Scroll` and `core.List`, not
+through `Overflow`, so only a rounded one is cut to its curve, as a browser's
+scroll container is.
+
+Three differences are left, each the platform's:
+
+- **Android's ripple.** Compose bounds a ripple by the node's clip and by
+  nothing else, and the clickable draws it over everything inside it, so no
+  clip can take in the ripple and leave out the content. A rounded box with
+  `OnClick` or `OnLongPress` therefore still cuts content that overflows it on
+  Android. iOS dims a pressed box instead and has no such case.
+- **iOS's shadow.** `grMobShadow` casts the shadow from the composited box
+  (`compositingGroup().shadow`), so content that runs past an unclipped
+  shadowed box casts a shadow too. A CSS box-shadow, and Compose's elevation,
+  are cast from the box's outline alone.
+- **A `core.Button`** draws its own container (above) and clips its label to it
+  on both natives, Material's `Button` and `GrMobButtonStyle` alike. A
+  `<button>` with a radius does not. A label wider than its button is the only
+  case that shows it.
+
+Comps that wanted the clip ask for it. `comps.Gallery` always did, for a card's
+pictures. `comps.SearchableSelect`'s list now does too: its rows run to its
+edges, and a selected row's tint (or a pressed one's ripple) at the top or the
+bottom showed square corners past the list's in a browser, and would have on
+device. `mobile/verify/corner_clip_test.go` pins both natives and checks the
+web's half through htmlout.
+
 ### A text field's frame
 
 Nothing to do here either, and for the opposite reason to the Button above: both
@@ -1750,10 +1818,12 @@ starts it; the sibling after it still follows the slot. The min-content floor
 does the same since N-154. Unclamped, lesson 8.2's "Repair (set B = A)" was
 drawn centred on a 51px slot at 360dp, half its overflow back over "Advance
 both counters" (mirrored under Arabic); it now starts at its slot and runs past
-the Row's end, as a browser draws it. On Android it is then cut at the demo
+the Row's end, as a browser draws it. On Android it was then cut at the demo
 panel's rounded edge, which a browser does not do: a Compose box with a corner
-radius clips its content to its shape, where CSS's `border-radius` clips
-nothing without an `overflow` (N-155).
+radius clipped its content to its shape, where CSS's `border-radius` clips
+nothing without an `overflow`. Since N-155 neither native clips for a radius
+alone (see "A rounded box clips nothing" above), so it runs past the panel's
+edge as it does in a browser.
 
 Two children the hug used to skip are in now.
 

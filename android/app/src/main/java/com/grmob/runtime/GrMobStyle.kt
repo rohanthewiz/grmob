@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.DefaultShadowColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -145,10 +146,14 @@ data class GrMobStyle(
      */
     val opacity: Float = 1f,
     /**
-     * core.Overflow. Only "hidden" is read, as a clip to the box in
-     * boxModifier: it is what keeps a child translated out of its parent (a
-     * Drawer's shut panel) from drawing over whatever sits beside the parent.
-     * "scroll"/"auto" stay the web's, as before.
+     * core.Overflow, read as a clip in boxModifier. "hidden" clips the box
+     * to its bounds, or to its shape when it has a corner radius: it is what
+     * keeps a child translated out of its parent (a Drawer's shut panel) from
+     * drawing over whatever sits beside the parent, and what cuts a rounded
+     * box's content to its corners (N-155, see clipsToShape). "scroll"/"auto"
+     * clip a rounded box to its shape, as a browser's scroll container clips
+     * to its curve, and leave a square one alone; the scrolling itself stays
+     * the web's, as before.
      */
     val overflow: String = "",
     val align: String,
@@ -638,10 +643,13 @@ data class GrMobStyle(
 
 /**
  * Builds this style's box modifiers in CSS box-model order, outermost first:
- * margin, size, elevation shadow, corner clip, background, border, then inner
- * padding. The order is load-bearing — e.g. padding before background would
- * paint the background inside the padding, and clip after background would
- * leave square corners painted.
+ * margin, size, elevation shadow, clip (only when the box clips; see
+ * [clipsToShape]), background, border, then inner padding. The order is
+ * load-bearing — e.g. padding before background would paint the background
+ * inside the padding, and a clip inside the padding would cut the content at
+ * the padding's edge rather than the box's. The
+ * background and the border carry the box's shape themselves, so a rounded
+ * box that does not clip still paints round corners.
  *
  * `extra` is a scope-dependent modifier the parent computed for this child
  * (today: Row/Column weight from FlexGrow, which only exists as a RowScope/
@@ -652,6 +660,10 @@ data class GrMobStyle(
  * be inserted at the right box layer: after background/border and before
  * padding, making the whole visible box — padding included, margin excluded —
  * the touch target, with the ripple clipped to the node's shape.
+ *
+ * `clipContent` is for the node types whose content a browser cuts to the
+ * corners whatever their Overflow says; see [clipsToShape] for which and why.
+ * Every other rounded box rounds only its own paint.
  */
 /**
  * The node's accessibility statement, for the *content* of a control that
@@ -719,7 +731,11 @@ internal fun GrMobStyle?.contentSemantics(caption: String): Modifier {
     }
 }
 
-fun GrMobStyle?.boxModifier(extra: Modifier = Modifier, gestures: Modifier = Modifier): Modifier {
+fun GrMobStyle?.boxModifier(
+    extra: Modifier = Modifier,
+    gestures: Modifier = Modifier,
+    clipContent: Boolean = false,
+): Modifier {
     var m: Modifier = extra
     if (this == null) return m.then(gestures)
 
@@ -924,8 +940,11 @@ fun GrMobStyle?.boxModifier(extra: Modifier = Modifier, gestures: Modifier = Mod
             // API < 28 arm) leaves the same show-through at 232 and a shadow
             // a quarter strong, so this arm is the closer of the two.
             val tint = DefaultShadowColor.copy(alpha = layerAlpha)
-            m = m.shadow(elevation = shadow.dp, shape = outline, ambientColor = tint, spotColor = tint)
-                .alpha(layerAlpha)
+            // clip = false for the reason the opaque arm below states.
+            m = m.shadow(
+                elevation = shadow.dp, shape = outline, clip = false,
+                ambientColor = tint, spotColor = tint,
+            ).alpha(layerAlpha)
         } else {
             // Shadow colours arrive in API 28, so below it the alpha goes on
             // the shadow's own layer instead. The platform casts that layer's
@@ -933,26 +952,36 @@ fun GrMobStyle?.boxModifier(extra: Modifier = Modifier, gestures: Modifier = Mod
             // either; it fades by alpha twice (the layer's and the outline's,
             // which Compose sets together), so a 0.5 box casts a quarter
             // shadow. Lighter than CSS, where the separate alpha layer drew
-            // none.
+            // none. The outline casts the shadow whether or not the layer
+            // clips to it, so it does not: the clip is decided below.
             m = m.graphicsLayer {
                 shadowElevation = shadow.dp.toPx()
                 this.shape = outline
-                clip = true
+                clip = false
                 alpha = layerAlpha
             }
         }
     } else if (shadow > 0f) {
-        m = m.shadow(elevation = shadow.dp, shape = shape ?: RoundedCornerShape(0.dp))
+        // clip = false, because Modifier.shadow's default is
+        // `clip = elevation > 0`: every box with a Shadow, square ones too,
+        // cut its content to its outline on this target alone. A CSS
+        // box-shadow clips nothing, and neither does SwiftUI's (N-155).
+        m = m.shadow(elevation = shadow.dp, shape = shape ?: RoundedCornerShape(0.dp), clip = false)
     }
-    if (shape != null) {
+    if (shape != null && clipsToShape(overflow, clipContent, gestures)) {
         m = m.clip(shape)
     } else if (overflow == "hidden") {
-        // A rounded box already clips to its shape above; a square one clips
-        // only when asked, since clipping every box would cut off overflow
-        // (shadows, a translated child) that CSS's default visible allows.
+        // A square box clips only when asked, since clipping every box would
+        // cut off overflow (shadows, a translated child) that CSS's default
+        // visible allows. A rounded one asking for it clipped to its shape
+        // above.
         m = m.clipToBounds()
     }
-    background?.let { m = m.background(it) }
+    // The fill takes the shape itself rather than borrowing it from a clip,
+    // since a rounded box that does not clip still paints rounded corners,
+    // as CSS's border-radius rounds a background. RectangleShape is what the
+    // unshaped overload draws, so a square box paints exactly as before.
+    background?.let { m = m.background(it, shape ?: RectangleShape) }
     if (borderWidth > 0f && borderColor != null) {
         m = m.border(borderWidth.dp, borderColor, shape ?: RoundedCornerShape(0.dp))
     }
@@ -980,6 +1009,58 @@ fun GrMobStyle?.boxModifier(extra: Modifier = Modifier, gestures: Modifier = Mod
 }
 
 private val Edges0 = GrMobStyle.Edges(0, 0, 0, 0)
+
+/**
+ * Whether a box with a shape (a corner radius) cuts what it holds to that
+ * shape, or only rounds its own fill, border and shadow (N-155).
+ *
+ * # CSS's rule, which this follows
+ *
+ * `border-radius` rounds a box's own paint and clips nothing it holds: a
+ * child that reaches a corner, or runs past the box, is drawn whole. An
+ * `overflow` other than `visible` is what clips, and it clips to the curve.
+ * This runtime used to clip every rounded box to its shape, and so did the
+ * iOS one, which no browser does. It went unseen until a child overflowed
+ * one: lesson 8.2's "Repair (set B = A)" runs past its Row at 360dp, and it
+ * was cut at the demo panel's 12dp corner here, where a browser draws it past
+ * the panel's edge.
+ *
+ * ```
+ *   clips to its shape when       why
+ *   Overflow not "" / "visible"   hidden, scroll and auto all clip in CSS
+ *   clipContent                   the caller's node type is one a browser
+ *                                 cuts whatever its Overflow: an Image (CSS
+ *                                 trims a replaced element's picture to its
+ *                                 corners), and the CodeEditor and TextGrid,
+ *                                 which both web targets make scroll
+ *                                 containers of their own accord
+ *   it takes a tap or long-press  the ripple: see below
+ *   otherwise                     no: the fill and border take the shape
+ *                                 themselves (boxModifier), so the corners
+ *                                 still show round
+ * ```
+ *
+ * A square box is not asked: Overflow("hidden") clips it to its bounds in
+ * boxModifier, and "scroll" or "auto" leave it alone, as they always did,
+ * because the natives scroll through core.Scroll and core.List rather than
+ * through Overflow.
+ *
+ * # The ripple, the one divergence left
+ *
+ * Compose bounds a ripple by the node's clip and by nothing else, so an
+ * unclipped rounded box that takes taps would ripple in a square, its
+ * corners showing past the fill on every press. The ripple is drawn by the
+ * clickable over everything inside it, so no clip can take in the ripple
+ * and leave out the content. A tappable rounded box therefore still cuts
+ * content that overflows it, on this target alone. iOS draws no ripple, so
+ * it has no such case.
+ *
+ * `gestures` is the empty Modifier for a node with neither callback, or a
+ * disabled one: gestureModifier returns the companion object itself then,
+ * which is what the identity check reads.
+ */
+private fun clipsToShape(overflow: String, clipContent: Boolean, gestures: Modifier): Boolean =
+    (overflow.isNotEmpty() && overflow != "visible") || clipContent || gestures !== Modifier
 
 /**
  * The shape a style's box is drawn in: its four corners when it named them

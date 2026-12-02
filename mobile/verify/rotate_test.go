@@ -62,7 +62,7 @@ func TestBothNativeRenderersApplyRotate(t *testing.T) {
 func TestRotationWrapsThePaintedBoxOnBothNatives(t *testing.T) {
 	kotlin := codeIn(t, kotlinStyle)
 	rotateAt := strings.Index(kotlin, "m = m.rotate(rotate)")
-	bgAt := strings.Index(kotlin, "background?.let { m = m.background(it) }")
+	bgAt := strings.Index(kotlin, "background?.let { m = m.background(it, shape ?: RectangleShape) }")
 	borderAt := strings.Index(kotlin, "m = m.border(borderWidth.dp")
 	if rotateAt < 0 || bgAt < 0 || borderAt < 0 {
 		t.Fatalf("%s: boxModifier was restructured; update this test rather than "+
@@ -129,7 +129,7 @@ func TestBothNativesParseAndApplySpin(t *testing.T) {
 		}
 	}
 	spinAt := strings.Index(kotlin, "m = m.then(SpinElement(spinMs))")
-	bgAt := strings.Index(kotlin, "background?.let { m = m.background(it) }")
+	bgAt := strings.Index(kotlin, "background?.let { m = m.background(it, shape ?: RectangleShape) }")
 	if spinAt < 0 || bgAt < 0 || spinAt > bgAt {
 		t.Errorf("%s: the spin layer must come before the background in "+
 			"boxModifier (spin=%d background=%d), or only the content turns",

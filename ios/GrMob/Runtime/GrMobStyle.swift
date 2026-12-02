@@ -938,6 +938,9 @@ struct GrMobBoxModifier: ViewModifier {
     let onTap: String
     let onLongPress: String
     let axis: Axis?
+    /// The node type is one a browser cuts to its corners whatever its
+    /// Overflow says: see grMobClipsToShape.
+    let clipsContent: Bool
 
     /// Which side leading is, because core's corners are physical (left and
     /// right, as CSS's are) and SwiftUI's are leading and trailing. See
@@ -957,7 +960,15 @@ struct GrMobBoxModifier: ViewModifier {
         // Bound once so the chain below reads exactly as it did when it was
         // a chain of extensions on `self`.
         let s = style
-        let shape = grMobShape(s, clips: s?.overflow == "hidden", direction: layoutDirection)
+        // Two shapes, because rounding and clipping are separate facts
+        // (N-155). `shape` is the box's outline: the fill and the border are
+        // drawn in it, so a rounded box always shows round corners. `clip` is
+        // what the content is cut to, nil unless grMobClipsToShape says the
+        // box clips: a square shape for a square box asking for
+        // Overflow("hidden"), its outline for a rounded one.
+        let shape = grMobShape(s, direction: layoutDirection)
+        let clip = grMobClipsToShape(s, clipsContent: clipsContent)
+            ? grMobShape(s, clips: s?.overflow == "hidden", direction: layoutDirection) : nil
         let alignment = grMobFrameAlignment(s, axis: axis)
         return content
             // Padding plus the border's width: see GrMobStyle.contentInsets.
@@ -1008,11 +1019,13 @@ struct GrMobBoxModifier: ViewModifier {
             // grower's margin is space around the box that fills, not part of
             // it. The cap stays outermost (GrMobMaxWidthModifier below).
             .grMobGrow(grow, alignment: alignment)
-            .background(s?.background ?? .clear)
+            // The fill in the outline rather than cut to it by the clip,
+            // which a rounded box no longer always has. See GrMobFill.
+            .modifier(GrMobFill(color: s?.background, shape: shape))
             .modifier(GrMobGestures(onTap: onTap, onLongPress: onLongPress,
                                     disabled: s?.disabled ?? false,
                                     keyShortcuts: s?.accessibilityKeyShortcuts ?? ""))
-            .grMobClip(shape)
+            .grMobClip(clip)
             .grMobBorder(shape, color: s?.borderColor, width: s?.borderWidth ?? 0)
             .grMobShadow(s?.shadow ?? 0)
             // Rotation wraps the whole painted box — padding, the explicit
@@ -1107,8 +1120,15 @@ extension View {
     /// layers outermost-first (margin → size → shadow → clip → background →
     /// border → padding) while SwiftUI modifier chains read innermost-first,
     /// so the chain below is that list reversed — and the order is
-    /// load-bearing: background before clipShape would leave square corners
-    /// painted, padding after background would paint outside the box, etc.
+    /// load-bearing: padding after background would paint outside the box,
+    /// a clip inside the padding would cut the content at the padding's edge
+    /// rather than the box's, etc. The clip is there only when the box clips
+    /// (grMobClipsToShape); the fill and the border are drawn in the box's
+    /// shape themselves, so a rounded box that does not clip still paints
+    /// round corners.
+    ///
+    /// `clipsContent` is for the node types a browser cuts to their corners
+    /// whatever their Overflow says; see grMobClipsToShape for which.
     ///
     /// `onTap`/`onLongPress` are the node's gesture callback IDs (empty when
     /// absent); see GrMobGestures for where they sit in the layer order.
@@ -1122,10 +1142,12 @@ extension View {
     /// return type here reintroduces.
     func grMobBox(
         _ s: GrMobStyle?, grow: GrMobGrow = .none,
-        onTap: String = "", onLongPress: String = "", axis: Axis? = nil
+        onTap: String = "", onLongPress: String = "", axis: Axis? = nil,
+        clipsContent: Bool = false
     ) -> ModifiedContent<Self, GrMobBoxModifier> {
         modifier(GrMobBoxModifier(style: s, grow: grow, onTap: onTap,
-                                  onLongPress: onLongPress, axis: axis))
+                                  onLongPress: onLongPress, axis: axis,
+                                  clipsContent: clipsContent))
     }
 
     /// The property-change half of Transition support: when the style
@@ -1346,6 +1368,7 @@ extension View {
     @ViewBuilder fileprivate func grMobClip(_ shape: UnevenRoundedRectangle?) -> some View {
         // Clipping is strictly conditional: a radius-0 clipShape would still
         // cut off child overflow (e.g. shadows), which un-clipped boxes allow.
+        // Given only the clip grMobClipsToShape asks for, never the outline.
         if let shape { clipShape(shape) } else { self }
     }
 
@@ -1596,12 +1619,6 @@ func grMobFrameAlignment(_ s: GrMobStyle?, axis: Axis? = nil) -> Alignment {
     return Alignment(horizontal: h, vertical: v)
 }
 
-/// The box's clip and border shape: rounded when there is a radius, square
-/// when the style asks for Overflow("hidden"), and nil otherwise, because
-/// grMobClip clips to any shape it is given and an unasked clip would cut off
-/// overflow (shadows, a translated child) that CSS's default visible allows.
-/// A square shape changes nothing about the border, which strokes a
-/// zero-radius rectangle when given nil anyway.
 /// Go's core.Corners: four physical radii, CSS's order.
 struct GrMobCorners: Equatable {
     var topLeft: CGFloat
@@ -1635,6 +1652,15 @@ struct GrMobCorners: Equatable {
 /// core's corners are physical and SwiftUI's are leading and trailing, so a
 /// right-to-left layout swaps them back: a bubble's tail points at the same
 /// side of the screen on every target.
+///
+/// grMobBox asks for it twice. Once without `clips`, for the outline the
+/// fill and the border are drawn in: nil for a square box, which both draw
+/// as a zero-radius rectangle anyway. And once, only when grMobClipsToShape
+/// says the box clips, for the shape to clip to, with `clips` set by
+/// Overflow("hidden"), so a square box asking for it gets a square shape.
+/// grMobClip clips to any shape it is given, and an unasked clip would cut
+/// off overflow (shadows, a translated child) that CSS's default visible
+/// allows.
 func grMobShape(_ s: GrMobStyle?, defaultRadius: CGFloat = 0, clips: Bool = false,
                 direction: LayoutDirection = .leftToRight) -> UnevenRoundedRectangle? {
     if let c = s?.corners {
@@ -1652,6 +1678,79 @@ func grMobShape(_ s: GrMobStyle?, defaultRadius: CGFloat = 0, clips: Bool = fals
                                       bottomTrailingRadius: r, topTrailingRadius: r, style: .circular)
     }
     return clips ? UnevenRoundedRectangle() : nil
+}
+
+/// Whether a box cuts what it holds, or only rounds its own fill, border and
+/// shadow (N-155). Compose's clipsToShape (GrMobStyle.kt) is the same rule
+/// and carries the whole argument; in short:
+///
+/// CSS's `border-radius` clips nothing a box holds. A child that reaches a
+/// corner, or runs past the box, is drawn whole, and an `overflow` other
+/// than `visible` is what clips, to the curve. This runtime used to clip
+/// every rounded box to its shape, as Compose did, which no browser does.
+///
+/// ```
+///   clips when                    why
+///   Overflow not "" / "visible"   hidden, scroll and auto all clip in CSS
+///   clipsContent                  the node type is one a browser cuts
+///                                 whatever its Overflow: an Image (CSS trims
+///                                 a replaced element's picture to its
+///                                 corners), and the CodeEditor and TextGrid,
+///                                 which both web targets make scroll
+///                                 containers of their own accord
+///   otherwise                     no: GrMobFill and grMobBorder draw in the
+///                                 outline, so the corners still show round
+/// ```
+///
+/// A true here is not yet a clip: grMobBox then asks grMobShape for the
+/// shape, which is nil for a square box unless it said Overflow("hidden").
+/// "scroll" and "auto" therefore clip a rounded box to its curve, as a
+/// browser's scroll container does, and leave a square one alone, as they
+/// always did: this target scrolls through core.Scroll and core.List, not
+/// through Overflow.
+///
+/// Compose keeps one more case, a tappable rounded box, because its ripple is
+/// bounded by nothing but the clip. SwiftUI draws no ripple (a press dims the
+/// view), so the gestures play no part here.
+func grMobClipsToShape(_ s: GrMobStyle?, clipsContent: Bool) -> Bool {
+    let overflow = s?.overflow ?? ""
+    return (!overflow.isEmpty && overflow != "visible") || clipsContent
+}
+
+/// A box's fill, drawn in its outline: rounded for a box with a radius,
+/// whether or not it clips, as CSS rounds a background with `border-radius`
+/// alone (N-155). The fill used to be a plain rectangle cut round by the
+/// clip, which every rounded box had then.
+///
+/// The rounded arm is a background *view*, the shape filled, and not
+/// `background(_:in:)`, which looks like the same thing and is not: it also
+/// makes the shape the container shape of everything inside the box, and
+/// the square arm's ShapeStyle `background(_:)` fills the container shape
+/// when one is set. So every plain-filled child of a rounded box took
+/// rounded corners of its own. Seen on the iPhone 17 Pro simulator with a
+/// probe screen: a square bar translated past a 16pt-rounded box was drawn
+/// as a pill, and a square dark child that fills a rounded box drew round
+/// corners where the web and Compose draw square ones.
+///
+/// The square arm is what it always was, `background(_:)`, which runs under
+/// the safe area where the box meets it. The shape view does not, and
+/// neither did a rounded fill before, because the clip cut that part away;
+/// so neither arm changes what a box draws there.
+///
+/// A ViewModifier rather than a `@ViewBuilder` extension, for
+/// GrMobBoxModifier's reason: the if/else stays inside this one body
+/// instead of adding a conditional layer to the box chain's type.
+struct GrMobFill: ViewModifier {
+    let color: Color?
+    let shape: UnevenRoundedRectangle?
+
+    func body(content: Content) -> some View {
+        if let shape, let color {
+            content.background { shape.fill(color) }
+        } else {
+            content.background(color ?? .clear)
+        }
+    }
 }
 
 /// One axis of core.Translate: an amount in points and a fraction of the

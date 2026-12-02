@@ -47,7 +47,7 @@ func TestComposeMirrorsBetweenTheSpinAndTheTurn(t *testing.T) {
 	spinAt := strings.Index(kotlin, "if (spinMs != 0) m = m.then(SpinElement(spinMs))")
 	mirrorAt := strings.Index(kotlin, "if (mirrorRTL) m = m.then(MirrorElement)")
 	rotateAt := strings.Index(kotlin, "if (rotate != 0f) m = m.rotate(rotate)")
-	bgAt := strings.Index(kotlin, "background?.let { m = m.background(it) }")
+	bgAt := strings.Index(kotlin, "background?.let { m = m.background(it, shape ?: RectangleShape) }")
 	if spinAt < 0 || mirrorAt < 0 || rotateAt < 0 || bgAt < 0 {
 		t.Fatalf("%s: boxModifier was restructured; update this test rather than "+
 			"deleting it (spin=%d mirror=%d rotate=%d background=%d)",

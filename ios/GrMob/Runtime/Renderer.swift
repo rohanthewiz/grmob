@@ -198,10 +198,14 @@ struct RenderNode: View {
                 // the legacy "alt" prop fills in only when no style label is set
                 // (an unconditional outer accessibilityLabel would override the
                 // box's label with an empty string).
+                // clipsContent: CSS trims a replaced element's picture to its
+                // corners, so a rounded Image (an Avatar) is cut to its shape
+                // whatever its Overflow. See grMobClipsToShape.
                 GrMobImage(node: node)
                     .grMobBox(node.style, grow: grow,
                                 onTap: node.stringProp("onClick"),
-                                onLongPress: node.stringProp("onLongPress"))
+                                onLongPress: node.stringProp("onLongPress"),
+                                clipsContent: true)
                     .grMobAltLabel(
                         (node.style?.accessibilityLabel ?? "").isEmpty
                             ? node.stringProp("alt") : "")
@@ -3287,9 +3291,13 @@ private struct GrMobTextGrid: View {
                 }
             }
         }
+        // clipsContent: both web targets make a TextGrid a scroll container
+        // (overflow-x:auto), which cuts its rows to the corners whatever its
+        // Overflow. See grMobClipsToShape.
         .grMobBox(node.style, grow: grow,
                   onTap: node.stringProp("onClick"),
-                  onLongPress: node.stringProp("onLongPress"))
+                  onLongPress: node.stringProp("onLongPress"),
+                  clipsContent: true)
     }
 }
 

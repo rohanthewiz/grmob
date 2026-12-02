@@ -73,6 +73,27 @@ func MinHeight(value string) StyleProp {
 		s.MinHeight = value
 	})
 }
+
+// Overflow says what happens to content that does not fit the node's box:
+// "visible" (the default, the same as saying nothing), "hidden", "scroll" or
+// "auto", CSS's words.
+//
+// "hidden" clips, on every target: to the box, or to its rounded corners when
+// it has a BorderRadius or CornerRadii. It is the only way to ask for the
+// clip, since a radius alone rounds the box's own paint and nothing it holds
+// (see BorderRadius). A Drawer keeps its shut panel from drawing beside it
+// with it, and comps.Gallery cuts its pictures to a card's corners.
+//
+// "scroll" and "auto" make the box scroll on the web. The natives scroll
+// through Scroll and List instead, so there they only clip a rounded box to
+// its curve, as a browser's scroll container does, and leave a square one
+// alone.
+//
+// On the web a box that is not "visible" has no automatic minimum size as a
+// flex item, as CSS specifies: a squeezed Row or Column can shrink it below
+// its content. iOS follows that for a height in a column; Android's floor does
+// not read Overflow. That is what a clipped strip wants, and the reason not to
+// spend "hidden" on a box only to round its corners when nothing reaches them.
 func Overflow(value string) StyleProp {
 	return styleFunc(func(s *Style) {
 		s.Overflow = value // "hidden", "scroll", "visible"
@@ -213,6 +234,34 @@ func Padding(all int) StyleProp {
 		}
 	})
 }
+
+// BorderRadius rounds all four corners of the node's own box: its background,
+// its border and its Shadow. It clips nothing the node holds, on any target,
+// as CSS's border-radius does not: a child that reaches a corner, or runs past
+// the box, is drawn whole. Overflow("hidden") is what cuts the content to the
+// curve.
+//
+//	core.Card(core.BorderRadius(12), core.Padding(0), core.Overflow("hidden"),
+//		core.ImageWithMode(src, core.ContentModeFill, core.Width("100%")),
+//	)
+//
+// Without the Overflow the picture's square corners show past the card's.
+//
+// Three node types are cut to their corners anyway, because a browser cuts
+// them whatever their Overflow says: an Image (CSS trims a replaced
+// element's picture to its corners, which is how comps.Avatar is round), a
+// CodeEditor and a TextGrid (both web targets make them scroll containers),
+// and a MapView (Leaflet hides its container's overflow). Both natives follow
+// the same list.
+//
+// One difference is the platform's: on Android a rounded box that takes a tap
+// or long-press still clips, because Compose bounds its ripple by the node's
+// clip and nothing else, and a ripple drawn in a square would show past the
+// corners on every press.
+//
+// Both natives clipped every rounded box until N-155, and lesson 8.2 showed
+// it: a button running past its Row at 360dp was cut at the demo panel's
+// corner on Android, where a browser draws it whole.
 func BorderRadius(px float64) StyleProp {
 	return styleFunc(func(s *Style) {
 		s.BorderRadius = px

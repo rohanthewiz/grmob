@@ -61,6 +61,10 @@ func (s *Style) Radii() Corners {
 // non-zero, and a later BorderRadius replaces it in turn, so the last of the
 // two in an argument list is the shape drawn: the rule every other style prop
 // follows.
+//
+// Like BorderRadius it shapes the node's own fill, border and shadow and clips
+// nothing the node holds; Overflow("hidden") cuts the content to the corners.
+// See BorderRadius for the node types that are cut anyway.
 func CornerRadii(topLeft, topRight, bottomRight, bottomLeft float64) StyleProp {
 	return styleFunc(func(s *Style) {
 		s.Corners = Corners{TopLeft: topLeft, TopRight: topRight, BottomRight: bottomRight, BottomLeft: bottomLeft}

@@ -310,7 +310,7 @@ func TestBothNativeCodeEditorsDrawTheGutterBesideTheBuffer(t *testing.T) {
 		{"if (lineNumbers) {", "the gutter is a sibling composable, not text in the field"},
 		{"Modifier.width(gutterWidth).padding(end = 4.dp).clearAndSetSemantics { }",
 			"TalkBack skips the numbers, as the web's aria-hidden gutter"},
-		{"Row(s.boxModifier(extra).verticalScrollWhenBounded(vertical))",
+		{"Row(s.boxModifier(extra, clipContent = true).verticalScrollWhenBounded(vertical))",
 			"the gutter and the field share one vertical scroll, so number N " +
 				"stays beside line N"},
 	})

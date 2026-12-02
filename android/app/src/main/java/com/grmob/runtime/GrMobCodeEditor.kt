@@ -349,7 +349,10 @@ internal fun GrMobCodeEditor(node: GrMobNode, extra: Modifier) {
     // editor box, and the iOS view forces left to right; the box's own
     // padding reads left to right with it, as dir does on the web.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(s.boxModifier(extra).verticalScrollWhenBounded(vertical)) {
+        // clipContent: both web targets make the editor a scroll container
+        // (overflow:auto), which cuts the gutter and the buffer to the
+        // corners whatever its Overflow. See clipsToShape.
+        Row(s.boxModifier(extra, clipContent = true).verticalScrollWhenBounded(vertical)) {
             if (lineNumbers) {
                 val lines = buffer.text.count { it == '\n' } + 1
                 // Wide enough for the largest number plus a column of room, in the

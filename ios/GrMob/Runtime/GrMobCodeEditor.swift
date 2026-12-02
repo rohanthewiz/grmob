@@ -61,7 +61,10 @@ struct GrMobCodeEditor: View {
 
     var body: some View {
         GrMobCodeEditorRepresentable(node: node, runtime: runtime)
-            .grMobBox(node.style, grow: grow)
+            // clipsContent: both web targets make the editor a scroll
+            // container (overflow:auto), which cuts the gutter and the buffer
+            // to the corners whatever its Overflow. See grMobClipsToShape.
+            .grMobBox(node.style, grow: grow, clipsContent: true)
     }
 }
 

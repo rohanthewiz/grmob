@@ -237,7 +237,7 @@ func TestBothNativesApplyMinWidthAndMinHeight(t *testing.T) {
 	swift := valuesIn(t, swiftStyle)
 	dim := strings.Index(swift, `.grMobDimension(s?.height ?? "", axis: .vertical, alignment: alignment)`)
 	floor := strings.Index(swift, `.grMobMinimum(width: s?.minWidth ?? "", height: s?.minHeight ?? "", alignment: alignment)`)
-	bg := strings.Index(swift, `.background(s?.background ?? .clear)`)
+	bg := strings.Index(swift, `.modifier(GrMobFill(color: s?.background, shape: shape))`)
 	if dim < 0 || floor < 0 || bg < 0 {
 		t.Fatalf("%s: grMobBox does not apply grMobMinimum beside its dimensions "+
 			"(dimension=%d minimum=%d background=%d)", swiftStyle, dim, floor, bg)

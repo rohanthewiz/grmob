@@ -54,7 +54,7 @@ func TestOpacityWrapsThePaintedBoxOnBothNatives(t *testing.T) {
 	kotlin := codeIn(t, kotlinStyle)
 	alphaAt := strings.Index(kotlin, "if (layerAlpha < 1f && !alphaOnShadow) m = m.alpha(layerAlpha)")
 	shadowAt := strings.Index(kotlin, "m = m.shadow(elevation")
-	bgAt := strings.Index(kotlin, "background?.let { m = m.background(it) }")
+	bgAt := strings.Index(kotlin, "background?.let { m = m.background(it, shape ?: RectangleShape) }")
 	if alphaAt < 0 || shadowAt < 0 || bgAt < 0 {
 		t.Fatalf("%s: boxModifier was restructured; update this test rather than "+
 			"deleting it (alpha=%d shadow=%d background=%d)", kotlinStyle, alphaAt, shadowAt, bgAt)
@@ -104,7 +104,7 @@ func TestComposeShadowSurvivesAnOpacity(t *testing.T) {
 			"a shadowed box below opacity 1 must take the shadow's arm, or its alpha layer cuts the shadow"},
 		{"val tint = DefaultShadowColor.copy(alpha = layerAlpha)",
 			"the shadow must fade with the box through its colour's alpha"},
-		{"m = m.shadow(elevation = shadow.dp, shape = outline, ambientColor = tint, spotColor = tint)\n                .alpha(layerAlpha)",
+		{"ambientColor = tint, spotColor = tint,\n            ).alpha(layerAlpha)",
 			"the alpha must sit inside the shadow, or the shadow is drawn into the alpha's buffer and cut"},
 		{"shadowElevation = shadow.dp.toPx()",
 			"below API 28 the shadow and the alpha must share one layer"},

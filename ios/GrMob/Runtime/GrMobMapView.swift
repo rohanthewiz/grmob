@@ -74,7 +74,11 @@ struct GrMobMapView: View {
         GeometryReader { geo in
             GrMobMapRepresentable(node: node, runtime: runtime, size: geo.size)
         }
-        .grMobBox(node.style, grow: grow)
+        // clipsContent: leaflet.css puts `overflow: hidden` on Leaflet's
+        // container, so a browser cuts a rounded map to its corners whatever
+        // the node's Overflow (Compose's mapClip says the same). See
+        // grMobClipsToShape.
+        .grMobBox(node.style, grow: grow, clipsContent: true)
     }
 }
 

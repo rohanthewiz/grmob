@@ -930,7 +930,10 @@ private fun RenderNodeContent(node: GrMobNode, extra: Modifier) {
                 contentDescription = (style?.accessibilityLabel ?: "")
                     .ifEmpty { node.stringProp("alt") }.ifEmpty { null },
                 modifier = style?.copy(accessibilityLabel = "", accessibilityHint = "")
-                    .boxModifier(extra, gestureModifier(node)),
+                    // clipContent: CSS trims a replaced element's picture to
+                    // its corners, so a rounded Image (an Avatar) is cut to
+                    // its shape whatever its Overflow. See clipsToShape.
+                    .boxModifier(extra, gestureModifier(node), clipContent = true),
             )
         }
 
@@ -996,7 +999,10 @@ private fun GrMobTextGrid(node: GrMobNode, extra: Modifier) {
     val s = animatedStyle(node.style)
     val base = textStyle(s)
     Column(
-        s.boxModifier(extra, gestureModifier(node))
+        // clipContent: both web targets make a TextGrid a scroll container
+        // (overflow-x:auto), which cuts its rows to the corners whatever its
+        // Overflow. See clipsToShape.
+        s.boxModifier(extra, gestureModifier(node), clipContent = true)
             // WhenBounded: a grid inside a sideways Scroll is measured under an
             // infinite width, and a bare horizontalScroll throws there.
             .horizontalScrollWhenBounded(rememberScrollState())

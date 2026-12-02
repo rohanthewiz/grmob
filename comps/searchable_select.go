@@ -303,6 +303,16 @@ func (s SearchableSelect) list(ctx *core.Context, t *core.Theme, label, listID s
 		core.BorderWidth(1),
 		core.BorderColor(t.Colors.BorderColor()),
 		core.BorderRadius(t.Components.Input.BorderRadius),
+		// The rows run to the list's edges (Padding(0) above), so a selected
+		// row's tint, or a pressed one's ripple, at the top or the bottom has
+		// square corners past the list's rounded ones. A radius clips nothing
+		// on any target (N-155); Overflow("hidden") is what cuts them to the
+		// curve. Layout is unchanged: the only thing it zeroes is the list's
+		// automatic minimum height, and the widget's Column states no height
+		// to squeeze it into.
+		// The web's active-option ring is drawn inset (outline-offset -2px),
+		// so the clip does not cut it either.
+		core.Overflow("hidden"),
 		core.AccessibilityRole(core.RoleListBox),
 		core.AccessibilityLabel(label+" suggestions"),
 		core.AccessibilityID(listID),
