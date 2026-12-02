@@ -933,7 +933,7 @@ defect, which then becomes its own Open item.
   queued polite announcement only because TTS is off. Hear it with TTS on (a
   person, or the Fold6's Display speech output). If it is real, the live
   region needs to stop changing on each phase step.
-- **N-177** · raised `2026-1202-1547-n174-ios-quiet-containers-button-label` · value low
+- **N-177** · raised `2026-1202-1548-n174-ios-quiet-containers-button-label` · value low
   **TutorialAlarmNotifyUITests' relaunch sweep fails when it runs after its
   class-mate.** Run as a class (or in the full suite),
   `testRelaunchSweepsWhatTheDeadProcessScheduled` fails in 34s with "the
@@ -1108,7 +1108,7 @@ defect, which then becomes its own Open item.
 ## Closed
 
 - **N-174** · raised `2026-1202-1145-n171-ios-accessibility-hidden-outer-false` · value medium
-  · closed 2026-12-02, `2026-1202-1547-n174-ios-quiet-containers-button-label` — the quiet-containers
+  · closed 2026-12-02, `2026-1202-1548-n174-ios-quiet-containers-button-label` — the quiet-containers
   patch landed, plus a fix for the hit point it broke. A Row, Column, Card,
   Box or ZStack with no label, hint, role, selection, current state, value
   or tap (`grMobStatesNoSemantics`) states neither GrMobHidden's nor
