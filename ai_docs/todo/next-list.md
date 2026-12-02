@@ -252,7 +252,7 @@ with each item's `raised` traced back through all session docs.
   screen behind losing its scroll position and focus on each open), or
   raising the deployment floor to iOS 18. No iOS 17 simulator runtime is
   installed to measure either.
-- **N-176** · raised `2026-1202-HHMM-work-next-list` · value low
+- **N-176** · raised `2026-1202-1346-n066-n174-n002-numberpad-corner-swiftui-fold-talkback-compose` · value low
   **TalkBack reads the interactive Rating's group line between its first and
   second star.** Lesson 4.15 on the emulator, Alt+Right (2026-12-02): "1 of
   5, Button", then "0 of 5, Your rating", then "2 of 5, Button" … "5 of 5,
