@@ -2237,8 +2237,9 @@ func styleValue(s *core.Style, nodeType string) string {
 		styles = append(styles, fmt.Sprintf("box-shadow:0 %gpx %gpx rgba(0,0,0,0.33)",
 			round2(s.Shadow/3), round2(s.Shadow/2)))
 	}
-	// Both natives already honor BorderColor/BorderWidth — Compose applies a
-	// Modifier.border, SwiftUI a .grMobBorder overlay — so a widget that draws
+	// Both natives already honor BorderColor/BorderWidth — Compose's
+	// borderUnder, SwiftUI's GrMobBorderUnder, each drawn behind the content
+	// as a browser draws it (N-164) — so a widget that draws
 	// a rule (comps.Button's outlined emphasis) had an edge on device and
 	// none in the HTML export. Same class of silent disagreement the Width and
 	// Height emission above fixed.

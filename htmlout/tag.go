@@ -322,8 +322,8 @@ func OwnRoleFor(nodeType string) string {
 //
 // # The divergence this closes
 //
-// Every other target draws a border only when asked. Compose applies a
-// Modifier.border and SwiftUI a .grMobBorder overlay, both guarded on
+// Every other target draws a border only when asked. Compose applies its
+// borderUnder and SwiftUI its GrMobBorderUnder, both guarded on
 // `BorderWidth > 0 && BorderColor != ""`, and the two DOM renderers emit their
 // `border` declaration under the same guard — so "no border in the style" means
 // "no border on screen" on three targets and, on the web, meant "whatever the

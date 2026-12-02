@@ -58,13 +58,11 @@ import SwiftUI
 ///                           the exceptions, being replaced elements on the
 ///                           web; see width(of:).
 ///
-///   a border                not added. It is drawn as an overlay here
-///                           (grMobBorder strokes the shape rather than
-///                           insetting it), so unlike padding and margin it is
-///                           not in the base size the floor is compared
-///                           against, and adding it would be measuring
-///                           something the rest of the arithmetic does not
-///                           carry.
+///   a border                no longer under-estimated. It was left out while
+///                           the border only painted over the box; grMobBox
+///                           has since inset the content by its width
+///                           (GrMobStyle.contentInsets), and outerInsets
+///                           counts it with the padding.
 ///
 ///   every node type that    floors at 0 — inputs, images, maps. Each has a
 ///   is not text, a button   min-content size in CSS and none of them is a

@@ -48,14 +48,15 @@ struct GrMobStyle: Equatable {
     /// plus the border's width on every side when a border is drawn.
     ///
     /// CSS's border-box. On the web a 2px border pushes a box's children 2px
-    /// in; grMobBorder is an overlay that only paints, so without the extra
-    /// inset a child at the top edge was drawn under the stroke. comps.Spinner
+    /// in; the border only paints (GrMobBorderUnder), so without the extra
+    /// inset a child at the top edge sat in the stroke's ring (it was drawn
+    /// under the stroke while the border was an overlay). comps.Spinner
     /// showed it: the orbiting dot overlapped the ring's rim instead of
     /// sitting just inside it (and on Compose, whose Modifier.border also
     /// reserves nothing, a round clip cut it in half — the same fix is in
     /// GrMobStyle.kt's boxModifier).
     ///
-    /// The same two-part guard grMobBorder uses, so a width with no colour,
+    /// The same two-part guard GrMobBorderUnder uses, so a width with no colour,
     /// which paints nothing, moves nothing either.
     var contentInsets: EdgeInsets {
         let b = borderInset
@@ -1019,6 +1020,12 @@ struct GrMobBoxModifier: ViewModifier {
             // grower's margin is space around the box that fills, not part of
             // it. The cap stays outermost (GrMobMaxWidthModifier below).
             .grMobGrow(grow, alignment: alignment)
+            // The border behind the content and over the fill, CSS's paint
+            // order, and with it the clip at the border's inner edge for a
+            // box that clips (N-164). Inside the fill, so the fill is drawn
+            // under the border. See GrMobBorderUnder.
+            .modifier(GrMobBorderUnder(shape: shape, color: s?.borderColor,
+                                       width: s?.borderWidth ?? 0, clip: clip))
             // The fill in the outline rather than cut to it by the clip,
             // which a rounded box no longer always has. See GrMobFill.
             .modifier(GrMobFill(color: s?.background, shape: shape))
@@ -1026,7 +1033,6 @@ struct GrMobBoxModifier: ViewModifier {
                                     disabled: s?.disabled ?? false,
                                     keyShortcuts: s?.accessibilityKeyShortcuts ?? ""))
             .grMobClip(clip)
-            .grMobBorder(shape, color: s?.borderColor, width: s?.borderWidth ?? 0)
             .grMobShadow(s?.shadow ?? 0)
             // Rotation wraps the whole painted box — padding, the explicit
             // frame, background, gestures, corner clip, border and shadow —
@@ -1372,8 +1378,14 @@ extension View {
         if let shape { clipShape(shape) } else { self }
     }
 
-    /// Internal rather than fileprivate: GrMobButtonStyle in Renderer.swift
-    /// needs the same stroke. A Button draws its own container, so it is handed
+    /// The Button's border, an overlay over its label. Internal rather than
+    /// fileprivate: GrMobButtonStyle in Renderer.swift draws it. grMobBox no
+    /// longer does: its border is drawn behind the box's content, as CSS
+    /// paints it, by GrMobBorderUnder (N-164). A Button's only content is its
+    /// label, set inside the button's padding, so nothing crosses the line
+    /// and which side of the label it is drawn on changes no pixel.
+    ///
+    /// A Button draws its own container, so it is handed
     /// a style stripped of the box-drawing fields (marginAndSizeOnly) and never
     /// reaches grMobBox — which is how core.BorderWidth/BorderColor came to be
     /// dropped on Buttons alone, and why the rule comps.Button's
@@ -1381,7 +1393,7 @@ extension View {
     @ViewBuilder func grMobBorder(_ shape: UnevenRoundedRectangle?, color: Color?, width: CGFloat) -> some View {
         if let color, width > 0 {
             // strokeBorder insets the stroke fully inside the shape — the
-            // Compose Modifier.border behavior — where a plain stroke would
+            // placement Compose's border has — where a plain stroke would
             // straddle the edge and get half clipped away.
             overlay((shape ?? UnevenRoundedRectangle()).strokeBorder(color, lineWidth: width))
         } else {
@@ -1698,7 +1710,7 @@ func grMobShape(_ s: GrMobStyle?, defaultRadius: CGFloat = 0, clips: Bool = fals
 ///                                 corners), and the CodeEditor and TextGrid,
 ///                                 which both web targets make scroll
 ///                                 containers of their own accord
-///   otherwise                     no: GrMobFill and grMobBorder draw in the
+///   otherwise                     no: GrMobFill and GrMobBorderUnder draw in the
 ///                                 outline, so the corners still show round
 /// ```
 ///
@@ -1749,6 +1761,126 @@ struct GrMobFill: ViewModifier {
             content.background { shape.fill(color) }
         } else {
             content.background(color ?? .clear)
+        }
+    }
+}
+
+/// A box's border, drawn behind its content and over its fill, and the clip
+/// at the border's inner edge for a box that clips (N-164).
+///
+/// # The paint order
+///
+/// CSS paints a box's background, then its border, then its in-flow
+/// children, so a child that crosses its parent's border is drawn over the
+/// line. The border used to be an `.overlay`, drawn over everything inside
+/// the box, so an opaque child that crossed it was striped by the line.
+/// Nothing crossed while every rounded box clipped to its shape. N-155
+/// stopped that, and N-155's probe screen showed it: a bar translated past a
+/// 2pt-bordered rounded box had the grey border drawn across it on the
+/// simulator, and under it in headless Chrome. Compose had the same defect
+/// and has the same fix (GrMobStyle.kt's borderUnder).
+///
+/// A background placed on the content, inside GrMobFill's, which puts the
+/// three in CSS's order, bottom to top: fill, border, content. `strokeBorder`
+/// as before, so the line lies wholly inside the outline in the ring that
+/// GrMobStyle.contentInsets leaves for it.
+///
+/// # The clip at the inner edge
+///
+/// A box that clips cuts its content inside its border: CSS clips `overflow`
+/// at the padding edge, and trims a replaced element's picture there too,
+/// with each corner's radius less the border's width. grMobClip cuts at the
+/// outer edge, which was the same picture while the overlay covered whatever
+/// the content put in the ring. With the border behind the content, a child
+/// that reached the ring in a box that clips would be drawn over the line, so
+/// the content is also clipped to GrMobPaddingEdge here, before the border
+/// is put behind it. grMobClip stays as it was, and cuts nothing more:
+/// the fill and the border are drawn inside the outline.
+///
+/// `clip` is grMobBox's: nil when the box does not clip, its outline when a
+/// rounded box does, a square shape for Overflow("hidden") on a square one.
+///
+/// # Why a ViewModifier
+///
+/// GrMobFill's reason: the branches stay inside this one body, so the box
+/// chain gains one concrete layer, and loses the opaque one grMobBorder was.
+/// That chain is at the height where one more opaque layer aborted the
+/// compiler (see GrMobBoxModifier).
+///
+/// The guard is grMobBorder's (and contentInsets'): a colour and a positive
+/// width, or no border. A box with no border is passed through untouched,
+/// and so is its clip, which grMobClip makes alone, as it always did.
+struct GrMobBorderUnder: ViewModifier {
+    let shape: UnevenRoundedRectangle?
+    let color: Color?
+    let width: CGFloat
+    let clip: UnevenRoundedRectangle?
+
+    func body(content: Content) -> some View {
+        if let color, width > 0 {
+            if let clip {
+                content
+                    .clipShape(GrMobPaddingEdge(outline: clip, inset: width))
+                    .background { (shape ?? UnevenRoundedRectangle()).strokeBorder(color, lineWidth: width) }
+            } else {
+                content
+                    .background { (shape ?? UnevenRoundedRectangle()).strokeBorder(color, lineWidth: width) }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// A box's outline inset by its border's width on every side, with each
+/// corner's radius less the width and never below zero: CSS's padding edge,
+/// where `overflow` clips. It is also where strokeBorder's stroke ends inside,
+/// so the content clipped here meets the line without a gap or an overlap.
+///
+/// ```
+///   ╭──────────────╮  outline: the box's shape at its size
+///   │╭────────────╮│  this shape: inset by the width, radii less the width
+///   ││  content   ││  the ring between the two is the border's
+///   │╰────────────╯│
+///   ╰──────────────╯
+/// ```
+///
+/// Built from the radii rather than with `outline.inset(by:)`, so the CSS
+/// rule is stated here and not left to how SwiftUI insets a rounded corner.
+/// A border as wide as half the box or more leaves nothing inside, and the
+/// path is empty, as a browser's padding box is then.
+///
+/// The outline's own mirroring is kept: grMobShape has already swapped the
+/// corners for a right-to-left layout on the understanding that the shape
+/// is mirrored there, as UnevenRoundedRectangle is. The corner radii and the
+/// inset animate as the outline's radii did, so a Transition that changes a
+/// bordered clipping box's radius eases its clip too.
+struct GrMobPaddingEdge: Shape {
+    var outline: UnevenRoundedRectangle
+    var inset: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let inner = rect.insetBy(dx: inset, dy: inset)
+        // insetBy returns the null rectangle, with no size, when the inset
+        // passes the middle.
+        guard inner.width > 0, inner.height > 0 else { return Path() }
+        let r = outline.cornerRadii
+        return UnevenRoundedRectangle(
+            topLeadingRadius: max(0, r.topLeading - inset),
+            bottomLeadingRadius: max(0, r.bottomLeading - inset),
+            bottomTrailingRadius: max(0, r.bottomTrailing - inset),
+            topTrailingRadius: max(0, r.topTrailing - inset),
+            style: outline.style
+        ).path(in: inner)
+    }
+
+    var layoutDirectionBehavior: LayoutDirectionBehavior { outline.layoutDirectionBehavior }
+
+    var animatableData: AnimatablePair<UnevenRoundedRectangle.AnimatableData, CGFloat> {
+        get { AnimatablePair(outline.animatableData, inset) }
+        set {
+            outline.animatableData = newValue.first
+            inset = newValue.second
         }
     }
 }

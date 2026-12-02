@@ -9,7 +9,6 @@ import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,9 +21,20 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.DefaultShadowColor
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -44,6 +54,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import java.util.Locale
@@ -644,12 +656,15 @@ data class GrMobStyle(
 /**
  * Builds this style's box modifiers in CSS box-model order, outermost first:
  * margin, size, elevation shadow, clip (only when the box clips; see
- * [clipsToShape]), background, border, then inner padding. The order is
- * load-bearing — e.g. padding before background would paint the background
- * inside the padding, and a clip inside the padding would cut the content at
- * the padding's edge rather than the box's. The
+ * [clipsToShape]), background, border, gestures, a second clip at the
+ * border's inner edge (only for a bordered box that clips; see
+ * [PaddingEdgeShape]), then inner padding. The order is load-bearing — e.g.
+ * padding before background would paint the background inside the padding,
+ * and a clip inside the padding would cut the content at the padding's edge
+ * rather than the box's. The
  * background and the border carry the box's shape themselves, so a rounded
- * box that does not clip still paints round corners.
+ * box that does not clip still paints round corners. The border is drawn
+ * behind the content, as CSS paints it ([borderUnder]).
  *
  * `extra` is a scope-dependent modifier the parent computed for this child
  * (today: Row/Column weight from FlexGrow, which only exists as a RowScope/
@@ -982,20 +997,44 @@ fun GrMobStyle?.boxModifier(
     // as CSS's border-radius rounds a background. RectangleShape is what the
     // unshaped overload draws, so a square box paints exactly as before.
     background?.let { m = m.background(it, shape ?: RectangleShape) }
+    // Under the content, not over it: CSS paints a box's background, then its
+    // border, then its children, so a child that crosses its parent's border
+    // is drawn on top of the line. Modifier.border draws after drawContent(),
+    // which put the line across any opaque child that reached it (N-164); see
+    // borderUnder.
     if (borderWidth > 0f && borderColor != null) {
-        m = m.border(borderWidth.dp, borderColor, shape ?: RoundedCornerShape(0.dp))
+        m = m.borderUnder(borderWidth.dp, borderColor, shape ?: RectangleShape)
     }
     m = m.then(gestures)
     // The content starts inside the border as well as the padding: CSS's
     // border-box, where a 2px border pushes a box's children 2px in. Compose's
-    // Modifier.border only paints — it reserves nothing — so without this a
-    // child at the top edge was drawn under the stroke, and inside a round
-    // clip it was cut by the rim: comps.Spinner's orbiting dot was clipped in
-    // half on Android where the web draws it whole, inset from the ring.
+    // border only paints — it reserves nothing — so without this a child at
+    // the top edge was drawn under the stroke, and inside a round clip it was
+    // cut by the rim: comps.Spinner's orbiting dot was clipped in half on
+    // Android where the web draws it whole, inset from the ring.
     //
     // The same guard as the border itself (both halves), so a width with no
     // colour, which paints nothing on any target, moves nothing either.
     val borderInset = if (borderWidth > 0f && borderColor != null) borderWidth else 0f
+    // A box that clips for CSS's reasons cuts its content at the inner edge
+    // of its border, CSS's padding box, and not at its outer edge: an
+    // `overflow` clip, and a replaced element's picture, stop inside the
+    // border, with each corner's radius less the border's width. The clip
+    // above is at the outer edge, which was the same picture while the
+    // border was drawn over the content and hid whatever the content put in
+    // it. Under the content, the border would be painted over by any child
+    // that reached it inside a box that clips, so this second clip takes
+    // the ring away from the content.
+    //
+    // After the gestures, so the ripple still covers the whole box,
+    // border included, bounded by the outer clip. Not for a box that clips
+    // only for its ripple: CSS clips nothing there, and a child running over
+    // its border is drawn over it, up to the outer edge where the ripple's
+    // clip cuts it (clipsToShape). Without a border the padding box is the
+    // border box, and the clip above already stops there.
+    if (borderInset > 0f && ((shape != null && cssClips(overflow, clipContent)) || overflow == "hidden")) {
+        m = m.clip(PaddingEdgeShape(shape ?: RectangleShape, borderInset.dp))
+    }
     if (padding != Edges0 || borderInset > 0f) {
         m = m.padding(
             start = (padding.left + borderInset).dp, top = (padding.top + borderInset).dp,
@@ -1060,7 +1099,139 @@ private val Edges0 = GrMobStyle.Edges(0, 0, 0, 0)
  * which is what the identity check reads.
  */
 private fun clipsToShape(overflow: String, clipContent: Boolean, gestures: Modifier): Boolean =
-    (overflow.isNotEmpty() && overflow != "visible") || clipContent || gestures !== Modifier
+    cssClips(overflow, clipContent) || gestures !== Modifier
+
+/**
+ * The half of [clipsToShape] that CSS shares, without the ripple: a rounded
+ * box whose Overflow is not "" or "visible", or whose node type a browser
+ * cuts to its corners whatever its Overflow says. boxModifier asks it alone
+ * for the clip at the border's inner edge, which a box that clips only for
+ * its ripple does not take.
+ */
+private fun cssClips(overflow: String, clipContent: Boolean): Boolean =
+    (overflow.isNotEmpty() && overflow != "visible") || clipContent
+
+/**
+ * A box's border, drawn behind its content and over its fill, which is the
+ * order CSS paints the three in (N-164).
+ *
+ * # Why not Modifier.border
+ *
+ * Modifier.border draws the content first and the stroke after it, so the
+ * line runs across any opaque child that reaches it. CSS paints a box's
+ * background, then its border, then its in-flow children, so the child is
+ * drawn over the line. No child reached the border while every rounded box
+ * clipped to its shape. N-155 stopped that, and a child translated past a
+ * rounded box's edge then had the box's grey border drawn across it on the
+ * emulator, where headless Chrome drew the child over the border.
+ *
+ * Material's own Surface uses Modifier.border, but no Go node is drawn by one
+ * with children of its own: a Button's border is material3's slot
+ * (Renderer.kt's borderStroke), and its only content is its label, which
+ * stays inside it.
+ *
+ * # The ring
+ *
+ * The same pixels Modifier.border paints, filled rather than stroked: the
+ * outline less the outline inset by the width on every side, each corner's
+ * radius less the width and never below zero. That inner edge is CSS's
+ * padding edge, and [PaddingEdgeShape] computes it, so the ring and the
+ * content clip there meet without a gap or an overlap.
+ *
+ * ```
+ *   ╭──────────────╮  outer edge: the shape at the box's size
+ *   │╭────────────╮│  inner edge: inset by the width, radii less the width
+ *   ││  content   ││  the ring between the two is filled with the colour
+ *   │╰────────────╯│
+ *   ╰──────────────╯
+ * ```
+ *
+ * A border as wide as half the box or more leaves no inner edge, and the
+ * whole outline is filled, as a browser fills it. A Generic outline, which
+ * no GrMob shape produces, has no inset to compute; it is stroked at twice
+ * the width inside a clip to itself, which leaves the inner half of the
+ * stroke, a band of the width inside the edge.
+ *
+ * drawWithCache, so the paths are built once per size and shape rather than
+ * on every frame.
+ */
+private fun Modifier.borderUnder(width: Dp, color: Color, shape: Shape): Modifier = drawWithCache {
+    val w = width.toPx()
+    val outer = shape.createOutline(size, layoutDirection, this)
+    if (outer is Outline.Generic) {
+        onDrawBehind {
+            clipPath(outer.path) { drawPath(outer.path, color, style = Stroke(w * 2)) }
+        }
+    } else {
+        val ring = Path().apply { addOutline(outer) }
+        val inner = insetOutline(outer, w)
+        val area = if (inner == null) ring
+        else Path.combine(PathOperation.Difference, ring, Path().apply { addOutline(inner) })
+        onDrawBehind { drawPath(area, color) }
+    }
+}
+
+/**
+ * A box's outline inset by `inset` on every side, with each corner's radius
+ * less `inset` and never below zero: CSS's padding edge, for a border of
+ * that width. null when nothing is left, a border as wide as half the box.
+ *
+ * A Generic outline is returned as it is, because an arbitrary path has no
+ * inset to compute; no GrMob shape produces one (grMobShape builds rounded
+ * rectangles, and a square box passes RectangleShape).
+ */
+private fun insetOutline(outline: Outline, inset: Float): Outline? = when (outline) {
+    is Outline.Rectangle -> {
+        val r = outline.rect
+        if (r.width <= inset * 2 || r.height <= inset * 2) null
+        else Outline.Rectangle(Rect(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset))
+    }
+    is Outline.Rounded -> {
+        val r = outline.roundRect
+        // Each corner's two radii shrink by the width, CSS's inner border
+        // radius ("the outer radius minus the border thickness", floored at
+        // zero). A corner smaller than the width becomes square inside.
+        fun less(c: CornerRadius) = CornerRadius((c.x - inset).coerceAtLeast(0f), (c.y - inset).coerceAtLeast(0f))
+        if (r.width <= inset * 2 || r.height <= inset * 2) null
+        else Outline.Rounded(
+            RoundRect(
+                left = r.left + inset, top = r.top + inset,
+                right = r.right - inset, bottom = r.bottom - inset,
+                topLeftCornerRadius = less(r.topLeftCornerRadius),
+                topRightCornerRadius = less(r.topRightCornerRadius),
+                bottomRightCornerRadius = less(r.bottomRightCornerRadius),
+                bottomLeftCornerRadius = less(r.bottomLeftCornerRadius),
+            ),
+        )
+    }
+    is Outline.Generic -> outline
+}
+
+/**
+ * The shape a box's content is clipped to when the box clips and has a
+ * border: [outer] at the box's size, inset by the border's width with its
+ * radii less the width ([insetOutline]). CSS clips `overflow` at this
+ * padding edge, inside the border, so a child that reaches the border of a
+ * box that clips never covers it. It is the edge borderUnder's ring stops at.
+ *
+ * Laid on the box's whole size (boxModifier puts it before the padding), so
+ * the inset is the border's width and nothing else. When no inner edge is
+ * left, the outline is an empty rectangle, and the content is cut away
+ * entirely, as a browser cuts it from an empty padding box.
+ */
+private class PaddingEdgeShape(private val outer: Shape, private val inset: Dp) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val outline = outer.createOutline(size, layoutDirection, density)
+        return insetOutline(outline, with(density) { inset.toPx() }) ?: Outline.Rectangle(Rect.Zero)
+    }
+
+    // A Shape handed to Modifier.clip is compared to decide whether the layer
+    // must be updated, so equal insets of equal shapes must be equal.
+    override fun equals(other: Any?): Boolean =
+        other is PaddingEdgeShape && other.outer == outer && other.inset == inset
+
+    override fun hashCode(): Int = 31 * outer.hashCode() + inset.hashCode()
+}
 
 /**
  * The shape a style's box is drawn in: its four corners when it named them

@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-165
+**Next ID:** N-166
 
 ## Open
 
@@ -169,18 +169,18 @@ with each item's `raised` traced back through all session docs.
   has hit it. Matters as soon as an `Overflow("hidden")` box sits in a Row
   that is too narrow for it: comps.StockTicker's tape is one (it pins its
   width, so not today).
-- **N-164** · raised `2026-1201-1910-n155-rounded-box-clips-nothing-natives-follow-css` · value low
-  **Both natives paint a box's border over its children; CSS paints it
-  under them.** Compose's `Modifier.border` draws after `drawContent()`, and
-  SwiftUI's `grMobBorder` is an `.overlay`, so an opaque child that crosses
-  its parent's border is striped by the border on device, where a browser
-  draws the child on top. Hidden while every rounded box clipped; reachable
-  since N-155 lets a child run past a rounded edge. Lesson 8.2's Repair
-  button crosses the demo panel's border at 360dp on Android, but its fill is
-  transparent, so the line shows through in a browser as well. Seen with an
-  opaque child on both natives in N-155's probe screen (a blue bar translated
-  past a 2px-bordered rounded box): the grey border runs across the bar on
-  the emulator and the simulator, and under it in headless Chrome.
+- **N-165** · raised `2026-1201-1928-n164-border-under-content-natives` · value low
+  **On iOS a child sized `Width("100%")`/`Height("100%")` with no content
+  of its own draws nothing inside a fixed-size Box.** Found by N-164's probe:
+  an empty `Box(Background, Width("100%"), Height("100%"))` in a 120×60 Box
+  with `Padding(0)` filled the box in headless Chrome and on the emulator,
+  and drew nothing on the iPhone 17 Pro simulator, with or without the
+  parent's border. A child sized in px drew. `grMobDimension` maps "100%" to
+  `frame(maxWidth/maxHeight: .infinity)`; the guess, unchecked, is that
+  GrMobFlexLayout sizes the child from its ideal size, which is zero for an
+  empty view, where CSS resolves the percentage against the parent's
+  definite size. The 100% uses seen in comps (Drawer, Screen) have content
+  and are not known to be affected.
 
 ## Validate
 
@@ -995,6 +995,23 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-164** · raised `2026-1201-1910-n155-rounded-box-clips-nothing-natives-follow-css` · value low
+  · closed 2026-12-01, `2026-1201-1928-n164-border-under-content-natives` — both natives draw a box's border between its
+  fill and its content, CSS's paint order. Compose: `borderUnder` (a
+  `drawWithCache` / `onDrawBehind` fill of the ring between the outline and
+  `insetOutline`) replaces `Modifier.border`. SwiftUI: `GrMobBorderUnder`,
+  the same `strokeBorder` as a background of the content inside `GrMobFill`,
+  replaces the `grMobBorder` overlay in `grMobBox` (the Button keeps
+  `grMobBorder`, since its label never reaches the line). The second half:
+  with the border underneath, a bordered box that clips (Overflow not
+  visible, or `clipContent`) also cuts its content at the padding edge, the
+  outline inset by the width with each radius less the width, as CSS clips
+  `overflow` (`PaddingEdgeShape` after the gestures on Compose,
+  `GrMobPaddingEdge` on SwiftUI). A box that clips only for Android's
+  ripple does not take it. Probe screen seen on the emulator, the simulator
+  and headless Chrome, all three agreeing except the tappable case (Android
+  cuts at the outer edge, as documented); iOS Release built.
+  `mobile/verify/border_under_test.go` pins both natives (break-tested).
 - **N-155** · raised `2026-1127-1938-n154-row-child-floor-draws-from-its-slot` · value low (API decision)
   · closed 2026-12-01, `2026-1201-1910-n155-rounded-box-clips-nothing-natives-follow-css` — the natives follow CSS,
   the option chosen by the user over the web clipping too (`overflow: clip`

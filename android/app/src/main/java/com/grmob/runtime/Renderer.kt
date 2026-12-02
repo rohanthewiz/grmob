@@ -1511,12 +1511,15 @@ private fun GrMobMaterialButton(node: GrMobNode, extra: Modifier, compact: Boole
         shape = grMobShape(s, defaultRadius = 8f) ?: RoundedCornerShape(8.dp),
         // The border goes through material3's own slot for the same reason
         // background and padding do: marginAndSize strips the box-drawing
-        // fields, so boxModifier's Modifier.border never runs for a Button and
+        // fields, so boxModifier's border never runs for a Button and
         // core.BorderWidth/BorderColor were silently dropped here. That is what
         // made comps.Button's EmphasisOutlined — documented as "a 1px rule
         // in the variant's color" — draw its rule on the web and nothing on
         // device. material3 insets the stroke inside `shape`, which is the same
-        // placement Modifier.border and SwiftUI's strokeBorder give it.
+        // placement boxModifier's borderUnder and SwiftUI's strokeBorder give
+        // it. Unlike those, material3 draws it over the content, and here the
+        // content is the label alone, set inside the button's padding, so
+        // nothing crosses the line.
         border = borderStroke(s),
         colors = ButtonDefaults.buttonColors(
             containerColor = s?.background ?: Color.Unspecified,

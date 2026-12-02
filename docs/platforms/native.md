@@ -1261,6 +1261,46 @@ bottom showed square corners past the list's in a browser, and would have on
 device. `mobile/verify/corner_clip_test.go` pins both natives and checks the
 web's half through htmlout.
 
+### A border is drawn under the content
+
+CSS paints a box's background, then its border, then its children, so a child
+that crosses its parent's border is drawn over the line. Both natives drew the
+border last: Compose's `Modifier.border` draws after `drawContent()`, and
+SwiftUI's `grMobBorder` was an `.overlay`. An opaque child that crossed a border
+was striped by it on device. No child could cross a rounded border while every
+rounded box clipped, so the defect showed only once the box stopped clipping
+(above). N-164 saw it on N-155's probe screen: a bar translated past a
+2px-bordered rounded box had the grey line across it on the emulator and the
+simulator, and the line under it in headless Chrome.
+
+Both now draw the border between the fill and the content: `borderUnder` in
+`GrMobStyle.kt`, which fills the ring between the outline and the outline inset
+by the width, and `GrMobBorderUnder` in `GrMobStyle.swift`, the same
+`strokeBorder` put behind the content as a background.
+
+That changes what a box that clips must do. CSS clips `overflow` at the
+**padding edge**, inside the border, with each corner's radius less the
+border's width, so a clipping box's content never covers its border. The
+natives clipped at the outer edge, which drew the same picture while the border
+covered the ring. With the border underneath, a bordered box that clips also
+cuts its content at the inner edge (`PaddingEdgeShape` and `GrMobPaddingEdge`).
+
+```
+                                  web            Compose           SwiftUI
+child crosses a border            over it        over it           over it
+bordered box that clips cuts at   padding edge   padding edge      padding edge
+bordered tappable box (no         over it, runs  over it, cut at   over it, runs
+  Overflow), child crosses          past           the outer edge    past
+```
+
+The last row is Android's ripple clip again: a tappable box is not clipped at
+the inner edge, because CSS clips nothing there. On Android the ripple, and
+the focus layer that a keyboard's focus draws, are now drawn over the border
+as well as the content. A `core.Button`'s border is unchanged: Material's
+border slot and `GrMobButtonStyle` draw it over the label. That makes no
+difference, because the label sits inside the button's padding.
+`mobile/verify/border_under_test.go` pins both natives.
+
 ### A text field's frame
 
 Nothing to do here either, and for the opposite reason to the Button above: both

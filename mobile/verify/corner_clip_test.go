@@ -57,8 +57,8 @@ func TestComposeClipsARoundedBoxOnlyWhenItShould(t *testing.T) {
 			"the one clip decision; a bare `if (shape != null)` clips every rounded box"},
 		{"m = m.background(it, shape ?: RectangleShape)",
 			"the fill in the box's shape, so an unclipped rounded box still paints round corners"},
-		{"m = m.border(borderWidth.dp, borderColor, shape ?: RoundedCornerShape(0.dp))",
-			"the border in the same shape"},
+		{"m = m.borderUnder(borderWidth.dp, borderColor, shape ?: RectangleShape)",
+			"the border in the same shape (drawn behind the content: N-164, border_under_test.go)"},
 		{"shape = shape ?: RoundedCornerShape(0.dp), clip = false)",
 			"the opaque shadow; Modifier.shadow clips to its outline unless told not to"},
 		{"elevation = shadow.dp, shape = outline, clip = false,",
@@ -75,12 +75,18 @@ func TestComposeClipsARoundedBoxOnlyWhenItShould(t *testing.T) {
 			"by clipsToShape", kotlinStyle)
 	}
 
+	// The CSS half of the rule is its own function since N-164, which asks
+	// it alone for the clip at a border's inner edge.
 	rule := codeOf(t, kotlinStyle, "private fun clipsToShape(")
-	for _, want := range []string{
-		"overflow.isNotEmpty()", "clipContent", "gestures !== Modifier",
-	} {
+	for _, want := range []string{"cssClips(overflow, clipContent)", "gestures !== Modifier"} {
 		if !strings.Contains(rule, want) {
 			t.Errorf("%s: clipsToShape no longer reads %q", kotlinStyle, want)
+		}
+	}
+	css := codeOf(t, kotlinStyle, "private fun cssClips(")
+	for _, want := range []string{"overflow.isNotEmpty()", "clipContent"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("%s: cssClips no longer reads %q", kotlinStyle, want)
 		}
 	}
 
@@ -112,8 +118,8 @@ func TestSwiftUIClipsARoundedBoxOnlyWhenItShould(t *testing.T) {
 			"the fill in the outline, so an unclipped rounded box still paints round corners"},
 		{".grMobClip(clip)",
 			"the clip; grMobClip(shape) would clip every rounded box again"},
-		{".grMobBorder(shape, color: s?.borderColor",
-			"the border in the outline"},
+		{".modifier(GrMobBorderUnder(shape: shape, color: s?.borderColor",
+			"the border in the outline (drawn behind the content: N-164, border_under_test.go)"},
 	} {
 		if !strings.Contains(body, pin.expr) {
 			t.Errorf("%s: GrMobBoxModifier is missing %q — %s", swiftStyle, pin.expr, pin.why)

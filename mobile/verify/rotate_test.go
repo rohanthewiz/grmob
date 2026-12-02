@@ -63,7 +63,7 @@ func TestRotationWrapsThePaintedBoxOnBothNatives(t *testing.T) {
 	kotlin := codeIn(t, kotlinStyle)
 	rotateAt := strings.Index(kotlin, "m = m.rotate(rotate)")
 	bgAt := strings.Index(kotlin, "background?.let { m = m.background(it, shape ?: RectangleShape) }")
-	borderAt := strings.Index(kotlin, "m = m.border(borderWidth.dp")
+	borderAt := strings.Index(kotlin, "m = m.borderUnder(borderWidth.dp")
 	if rotateAt < 0 || bgAt < 0 || borderAt < 0 {
 		t.Fatalf("%s: boxModifier was restructured; update this test rather than "+
 			"deleting it (rotate=%d background=%d border=%d)",
