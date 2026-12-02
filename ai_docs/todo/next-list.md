@@ -146,18 +146,6 @@ with each item's `raised` traced back through all session docs.
     AccessibilityDelegate on the ComposeView logging each
     AccessibilityNodeInfo's traversalBefore/After and visibility), and try
     the other values in row 2 (Travel, Fun) to see which are dropped.
-- **N-161** · raised `2026-1201-1054-n024-canvas-text-fallback-host-placed-bar-values` · value low
-  **A static htmlout export draws horizontal bar values at the drawing's
-  scale, and always past the tip.** Since N-024 they are `core.CanvasText`,
-  and a static export has no script to set `--grmob-canvas-ix/-iy` or to
-  measure. Its glyphs stretch with the 100-unit viewBox (about 2× wide on a
-  phone-width plot), and a label that would fall back inside its bar is
-  drawn past the tip and cut by the clip. This was already true of every
-  canvas text (N-007). Bar values are the first comps widget to draw one.
-  The live runtime is unaffected. A CSS-only counter-scale needs the
-  `<svg>`'s width as a number, which a container query unit could give
-  inside a wrapper element. That wrapper would change the DOM both web
-  targets share.
 - **N-170** · raised `2026-1202-0121-n162-n163-n165-n170-backglyph-rtl-overflow-floor-ios-percent-height` · value low
   **iOS resolves a percentage Width or Height other than 100% against the
   nearest container, not the parent.** grMobDimension maps "50%" to
@@ -1049,6 +1037,39 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-161** · raised `2026-1201-1054-n024-canvas-text-fallback-host-placed-bar-values` · value low
+  · closed 2026-12-02, `2026-1202-1236-n161-static-export-canvas-text-container-units` — the scale half landed
+  with no wrapper: the `<svg>` itself is the size container. A canvas
+  holding text carries `htmlout.CanvasTextContainment`
+  (`container-type:size; contain-intrinsic-size:300px 150px`) on both web
+  targets, and the export writes `--grmob-canvas-ix/-iy` as container-unit
+  expressions (`calc(vw / tan(atan2(100cqw, 1px)))`, the larger of the two
+  axes when fitted), which the browser resolves at the `<text>`. The
+  runtime writes the containment while a canvas holds text and keeps its
+  measured numbers. Asked (export only, both targets, or decline), the user
+  chose both targets, so the two web layouts stay alike. The cost: size
+  containment makes the `<svg>`'s automatic flex minimum 0, so a squeezed
+  text canvas now shrinks where it overflowed (300 → 241 beside a label in
+  a 300px Row; 150 → 70 tall in a 100px Column). Shrink-to-fit parents are
+  unchanged thanks to `contain-intrinsic-size` (checked at four ratios).
+  comps.BarChart's plot and the tutorial's week chart lay out the same.
+  **Declined:** the inside-the-bar place in a static export, since it needs
+  the label's width and CSS cannot measure text. Pinned by browser check 26
+  (fails on the old export: labels about 146 × 42 against 42.69 × 14; and
+  without `contain-intrinsic-size`: the placed canvas is 0 × 0),
+  `canvas_test.mjs`'s containment parity, and htmlout's chassis test. Seen
+  in Chrome only. The item as it stood:
+  **A static htmlout export draws horizontal bar values at the drawing's
+  scale, and always past the tip.** Since N-024 they are `core.CanvasText`,
+  and a static export has no script to set `--grmob-canvas-ix/-iy` or to
+  measure. Its glyphs stretch with the 100-unit viewBox (about 2× wide on a
+  phone-width plot), and a label that would fall back inside its bar is
+  drawn past the tip and cut by the clip. This was already true of every
+  canvas text (N-007). Bar values are the first comps widget to draw one.
+  The live runtime is unaffected. A CSS-only counter-scale needs the
+  `<svg>`'s width as a number, which a container query unit could give
+  inside a wrapper element. That wrapper would change the DOM both web
+  targets share.
 - **N-171** · raised `2026-1202-0231-n113-scale-rotatey-backface-gallery-turn` · value medium
   · closed 2026-12-02, `2026-1202-1145-n171-ios-accessibility-hidden-outer-false` — not the Gallery's: AccessibilityHidden hid
   nothing on iOS at all since N-106 (2026-10-10). SwiftUI settles
