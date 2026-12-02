@@ -1072,8 +1072,8 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
-- **N-169** · raised `SESSSTEM5` · value medium
-  · closed 2026-12-02, `SESSSTEM5` — **A key pressed during a slow cold
+- **N-169** · raised `2026-1202-0101-n153-n158-n160-n169-talkback-grid-ios-fast-first-frame-anr` · value medium
+  · closed 2026-12-02, `2026-1202-0101-n153-n158-n160-n169-talkback-grid-ios-fast-first-frame-anr` — **A key pressed during a slow cold
   launch raised an ANR on Android.** `holdFirstFrame` cancels the window's
   draws until the first tree lands, and a window that has not drawn has no
   input focus. With the tutorial's first render slowed to 7 s (a temporary
@@ -1091,7 +1091,7 @@ defect, which then becomes its own Open item.
   pins the deadline in onPreDraw and the cap below 5 s; break-tested.
   android/verify passed with lint.
 - **N-160** · raised `2026-1130-1429-n134-process-runtime-off-main-decode-patch-replay` · value low
-  · closed 2026-12-02 — all three driven on GrMob_Foldable (API 36):
+  · closed 2026-12-02, `2026-1202-0101-n153-n158-n160-n169-talkback-grid-ios-fast-first-frame-anr` — all three driven on GrMob_Foldable (API 36):
   (1) lesson 4.10's "Use my location" with rotation locked, then
   `user_rotation 1` while the system dialog was up, then "Only this time":
   the rotated Activity's readout went to "permission.Location — granted",
@@ -1116,7 +1116,7 @@ defect, which then becomes its own Open item.
   `holdFirstFrame` is for (capture frames, e.g. `screenrecord`, on a slow
   launch).
 - **N-158** · raised `2026-1130-1349-n141-go-tool-grmob-dev-doctor-fast-bind-shell-upgrade` · value low
-  · closed 2026-12-02 — both checks done on the iOS 26.5 simulator (iPhone
+  · closed 2026-12-02, `2026-1202-0101-n153-n158-n160-n169-talkback-grid-ios-fast-first-frame-anr` — both checks done on the iOS 26.5 simulator (iPhone
   17 Pro, booted). An app from `go run ./cmd/grmob new <scratch> -replace
   <this checkout> -no-build`: `go tool grmob ios -fast -run` copied the
   shell, built gomobile, bound `-target=iossimulator/arm64`, ran xcodebuild
