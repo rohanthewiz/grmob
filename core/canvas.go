@@ -424,11 +424,13 @@ type Shape struct {
 // scale, so a chart's labels read the same on a phone and a tablet, and a
 // stretched canvas does not stretch its glyphs.
 //
-// The web target can only counter-scale text from script, so the live
-// runtime measures the canvas and corrects the text's scale as the canvas
-// resizes. htmlout's static export has no script and draws the text as if one
-// viewBox unit were one layout unit: right in size for a canvas drawn at its
-// viewBox's own size, and scaled with the drawing otherwise.
+// On the web the text is scaled back by the inverse of the canvas's mapping.
+// The live runtime measures the canvas and corrects the scale as it resizes.
+// htmlout's static export has no script, so it makes the <svg> a CSS size
+// container and states the same inverse in container query units, which the
+// browser resolves against the box. Both web targets make a canvas holding
+// text a size container, which changes how that canvas shrinks in a flex
+// container: see htmlout.CanvasTextContainment.
 //
 // # Alignment
 //
@@ -492,8 +494,8 @@ type Shape struct {
 //	          on every resize                props (htmlout.CanvasTextFallbackProps)
 //	Compose   the TextMeasurer's layout      drawing at the place it chose
 //	SwiftUI   the resolved Text's measure    drawing at the place it chose
-//	htmlout   nothing: no script runs in a static export, so it draws the
-//	          text at X
+//	htmlout   nothing: no script runs in a static export, and CSS cannot
+//	          measure text, so it draws the text at X
 type CanvasText struct {
 	// X and Y are the anchor point, in viewBox units.
 	X, Y float64

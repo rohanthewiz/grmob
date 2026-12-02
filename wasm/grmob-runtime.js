@@ -4902,10 +4902,32 @@ const GrMob = (() => {
         placeCanvasTexts(svg, w, h);
     }
 
+    // htmlout's CanvasTextContainment, as style properties: a canvas holding
+    // text is a CSS size container on both web targets. The runtime measures
+    // the box itself and reads no query units. It writes the containment
+    // anyway, because containment changes how the <svg> shrinks in a flex
+    // container (its automatic minimum becomes 0), and a text canvas should
+    // lay out as the static export lays it out. The reasoning, and what was
+    // measured, is on CanvasTextContainment. wasm/verify holds this list to
+    // that one (canvas_test.mjs).
+    const CANVAS_TEXT_CONTAINMENT = [
+        ["containerType", "size"],
+        ["containIntrinsicSize", "300px 150px"],
+    ];
+
     // Starts or stops keeping a canvas's text at layout size, as the canvas
     // gains or loses its last text shape.
+    //
+    // The containment is written before the scale is measured: it is part of
+    // the layout the measurement reads. styleFromGrMob never assigns either
+    // property, so a style patch leaves them standing, as it leaves the two
+    // custom properties.
     function syncCanvasTextScale(svg, hasText) {
         if (hasText) {
+            if (!svg.__grmobTextContained) {
+                for (const [name, value] of CANVAS_TEXT_CONTAINMENT) svg.style[name] = value;
+                svg.__grmobTextContained = true;
+            }
             applyCanvasTextScale(svg);
             if (canvasTextObserver && !svg.__grmobTextObserved) {
                 canvasTextObserver.observe(svg);
@@ -4930,6 +4952,13 @@ const GrMob = (() => {
             svg.style.removeProperty("--grmob-canvas-ix");
             svg.style.removeProperty("--grmob-canvas-iy");
             svg.__grmobTextScaled = false;
+        }
+        // The containment goes with the last text, so a canvas without text
+        // lays out as one that never held any, which is what htmlout writes
+        // for it.
+        if (svg.__grmobTextContained) {
+            for (const [name] of CANVAS_TEXT_CONTAINMENT) svg.style[name] = "";
+            svg.__grmobTextContained = false;
         }
     }
 

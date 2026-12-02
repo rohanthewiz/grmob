@@ -1,5 +1,5 @@
 // The facts a shimmed DOM cannot check, checked in a browser: seven about the
-// keyboard, five about paint, nine about layout, one about what a browser
+// keyboard, five about paint, ten about layout, one about what a browser
 // does with an accessibility value nobody here resolves, one about how it
 // reads a CSS shorthand back, one about when it shows a notification the
 // page scheduled, and one about a pushed batch that calls back into Go.
@@ -8,7 +8,7 @@
 // few hundred lines that model element trees, attributes, listeners and which
 // element holds focus. That is enough for almost everything, and its limits
 // are stated in its own header: there is no layout, no bubbling, and `focus()`
-// is an assignment, and nothing is ever painted. Twenty-five claims sit exactly in
+// is an assignment, and nothing is ever painted. Twenty-six claims sit exactly in
 // that blind spot, and no amount of widening the shim would settle them,
 // because each one is a claim about what a *browser* does:
 //
@@ -288,6 +288,21 @@
 //      renders from its own copy of the document, must read the heading as
 //      bold). Then one more event, a route to 2.2 that must render, and no
 //      "stopped" banner (GrMob.watchExit) anywhere along the way.
+//  26. a static export draws canvas text at its Size, and a text canvas lays
+//      out alike on both web targets. A CanvasText is scaled back by the
+//      inverse of its canvas's mapping. The runtime measures that inverse
+//      from script; htmlout's export states it in container query units on
+//      an <svg> that is a CSS size container (htmlout.CanvasTextContainment,
+//      N-161), and only a browser resolves those units, through custom
+//      properties, at the <text>. Both targets make the <svg> a container,
+//      and only layout says whether contain-intrinsic-size gives a
+//      shrink-to-fit parent its 300 × 150 back. gen.go's canvasTextPage, at a
+//      390px viewport, as htmlout's export and mounted by the runtime: in
+//      both, each label must be as wide and as tall as the same four letters
+//      in a 12px Text, the stretched canvas's start label must begin 4px past
+//      its box's middle (its Gap), the fitted canvas's middle label must be
+//      centred in its box, the canvas in an absolutely placed Box must be
+//      300 × 150, and each canvas's box must match between the two pages.
 //
 // The numbering is one sequence, and it is the order the checks run in rather
 // than the order they were written. It is also load-bearing: a dozen comments
@@ -377,6 +392,9 @@ const PINS = TRANSCRIPT_JSON.pins || [];
 // Every tutorial lesson ID in reading order, for check 24 (gen.go's
 // lessonIDs, derived from tutorial.Chapters).
 const LESSONS = TRANSCRIPT_JSON.lessons || [];
+// Check 26's tree, as node JSON and as htmlout's export of it (gen.go's
+// canvasTextPage). null when the transcript has none, which skips the check.
+const CANVAS_TEXT_PAGE = TRANSCRIPT_JSON.canvasTextPage || null;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RUNTIME = join(HERE, "..", "grmob-runtime.js");
@@ -5786,6 +5804,13 @@ async function main() {
             res.end(runtimeSource);
             return;
         }
+        // Check 26's static export: htmlout's document as Go wrote it, with
+        // no runtime and no script of any kind.
+        if (CANVAS_TEXT_PAGE && req.url === "/export/canvas-text") {
+            res.writeHead(200, { "content-type": "text/html" });
+            res.end(CANVAS_TEXT_PAGE.html);
+            return;
+        }
         res.writeHead(200, { "content-type": "text/html" });
         res.end(PAGE);
     });
@@ -11045,6 +11070,112 @@ async function main() {
             if (held) asked.toolbars = true;
         }
 
+        // ------------------------------------------------------------------
+        // 26. a static export draws canvas text at its Size, and a text canvas
+        //     lays out alike on both web targets
+        // ------------------------------------------------------------------
+        //
+        // The same tree twice at a 390px viewport: htmlout's export, served as
+        // its own page with no script, then the plain page with the runtime
+        // mounting the tree's JSON. One reading per page, then the same
+        // assertions on each and the boxes held to each other:
+        //
+        //	reference   the Text's glyphs, read through a Range (its <span>
+        //	            is a flex item stretched across the column, so its
+        //	            own box is the column's width, not the text's)
+        //	canvas 0    stretched 100 × 20 at 60px tall: label width and
+        //	            height = the reference's; left = box middle + 4
+        //	canvas 1    fitted 120 × 64 at 160px tall: the same size; its
+        //	            centre = the box's middle
+        //	canvas 2    in an absolutely placed Box: the box is 300 × 150
+        //
+        // Before N-161 the export drew canvas 0's label about 3.4 times wider
+        // and 4.3 times taller than the reference at this width (vw 100 over
+        // a 342px box, vh 20 over 60px), and canvas 2 is what a missing
+        // contain-intrinsic-size collapses to 0 × 0.
+        if (CANVAS_TEXT_PAGE) {
+            const textProblem = (msg) => problems.push(`check 26: ${msg}`);
+            await session.send("Emulation.setDeviceMetricsOverride", {
+                width: 390, height: 844, deviceScaleFactor: 1, mobile: false,
+            });
+            try {
+                // scope is where the tree's nodes start: the export's <body>,
+                // the plain page's #app (whose siblings are the keyboard
+                // checks' buttons, which hold no <span> or <svg>).
+                const read = (scope) => evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+                    const root = document.querySelector(${JSON.stringify(scope)});
+                    const box = (b) => ({ l: b.left, r: b.right, t: b.top, w: b.width, h: b.height });
+                    const span = root.querySelector("span");
+                    let ref = null;
+                    if (span) {
+                        const range = document.createRange();
+                        range.selectNodeContents(span);
+                        ref = box(range.getBoundingClientRect());
+                    }
+                    const canvases = [...root.querySelectorAll("svg")].map((svg) => {
+                        const text = svg.querySelector("text");
+                        return { box: box(svg.getBoundingClientRect()), text: text && box(text.getBoundingClientRect()) };
+                    });
+                    done({ ref, canvases });
+                })))`);
+                const blank = session.once("Page.loadEventFired");
+                await session.send("Page.navigate", { url: "about:blank" });
+                await blank;
+                const exportLoaded = session.once("Page.loadEventFired");
+                await session.send("Page.navigate", { url: `${origin}/export/canvas-text` });
+                await exportLoaded;
+                const exported = await read("body");
+                const plainLoaded = session.once("Page.loadEventFired");
+                await session.send("Page.navigate", { url: origin });
+                await plainLoaded;
+                await mount(JSON.parse(CANVAS_TEXT_PAGE.tree));
+                const live = await read("#app");
+
+                let held = true;
+                const near = (a, b) => typeof a === "number" && Math.abs(a - b) <= 0.5;
+                const px = (v) => typeof v === "number" ? `${v.toFixed(2)}px` : "missing";
+                const fail = (msg) => { textProblem(msg); held = false; };
+                for (const [page, got] of [["the export", exported], ["the live page", live]]) {
+                    const { ref, canvases } = got;
+                    if (!ref || canvases.length !== 3 || canvases.some((c) => !c.text)) {
+                        fail(`${page}: want a Text and three canvases each holding a <text>, ` +
+                            `read ${ref ? "a Text" : "no Text"} and ${canvases.length} canvases`);
+                        continue;
+                    }
+                    canvases.forEach((c, i) => {
+                        if (!near(c.text.w, ref.w) || !near(c.text.h, ref.h)) {
+                            fail(`${page}: canvas ${i}'s label is ${px(c.text.w)} × ${px(c.text.h)}, ` +
+                                `and the same letters in a 12px Text are ${px(ref.w)} × ${px(ref.h)}`);
+                        }
+                    });
+                    const [stretched, fitted, placed] = canvases;
+                    const middle = (b) => b.l + b.w / 2;
+                    if (!near(stretched.text.l, middle(stretched.box) + 4)) {
+                        fail(`${page}: the stretched canvas's start label begins at ${px(stretched.text.l)}, ` +
+                            `want 4px past its box's middle, ${px(middle(stretched.box) + 4)}`);
+                    }
+                    if (!near(middle(fitted.text), middle(fitted.box))) {
+                        fail(`${page}: the fitted canvas's middle label is centred at ${px(middle(fitted.text))}, ` +
+                            `want its box's middle, ${px(middle(fitted.box))}`);
+                    }
+                    if (!near(placed.box.w, 300) || !near(placed.box.h, 150)) {
+                        fail(`${page}: the canvas in an absolutely placed Box is ${px(placed.box.w)} × ` +
+                            `${px(placed.box.h)}, want the default 300 × 150 (contain-intrinsic-size)`);
+                    }
+                }
+                exported.canvases.forEach((c, i) => {
+                    const l = live.canvases[i];
+                    if (l && !(near(c.box.w, l.box.w) && near(c.box.h, l.box.h))) {
+                        fail(`canvas ${i} is ${px(c.box.w)} × ${px(c.box.h)} in the export and ` +
+                            `${px(l.box.w)} × ${px(l.box.h)} on the live page`);
+                    }
+                });
+                if (held) asked.canvasTextExport = true;
+            } finally {
+                await session.send("Emulation.clearDeviceMetricsOverride");
+            }
+        }
+
     } finally {
         if (session) session.close();
         chrome.kill();
@@ -11099,7 +11230,9 @@ async function main() {
         ? `${asked.overflow} lesson views (${LESSONS.length} lessons in the split, at 390px and at 360px) spill, clip and squeeze nothing,`
         : "the tutorial's overflow unswept,"} ${asked.toolbars
         ? "lesson 4.13's Indent and 4.14's Bold come back through Go with Go still running,"
-        : "the editor toolbars unpressed,"} ${PALETTES.length} palette swatches paint the
+        : "the editor toolbars unpressed,"} ${asked.canvasTextExport
+        ? "a static export draws canvas text at its Size and lays its text canvases out as the live page does,"
+        : "the exported canvas text unmeasured,"} ${PALETTES.length} palette swatches paint the
     hexes the contrast census measures, ${WIDGETS.length} real widgets draw
     their own boundary tones on both edges, a sticky band pins, ${VALUE_RANGES.length}
     value ranges resolve the way core.Progress says a browser resolves them,

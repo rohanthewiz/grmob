@@ -526,7 +526,7 @@ func renderNode(b *element.Builder, node *core.Node, from imposed, path string) 
 	// The canvas chassis: core's sizing rule for a drawing, ahead of the
 	// author's style so a stated Width or Height wins. See canvas.go.
 	if node.Type == "Canvas" {
-		sv = addDecl(canvasChassis(node.Props), sv)
+		sv = addDecl(canvasChassis(node), sv)
 	}
 	// The editor chassis, and the gutter inset that goes with it. Ahead of the
 	// author's style for the same reason the three above are, and in two

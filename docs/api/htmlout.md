@@ -24,6 +24,7 @@ Package htmlout exports a rendered core.Node tree as a standalone HTML document.
 - [`func CanvasStrokeGradient`](#func-canvasstrokegradient)
 - [`func CanvasStrokeGradientID`](#func-canvasstrokegradientid)
 - [`func CanvasTextAttrs`](#func-canvastextattrs)
+- [`func CanvasTextContainment`](#func-canvastextcontainment)
 - [`func CanvasTextFallbackProps`](#func-canvastextfallbackprops)
 - [`func CarriesOwnRole`](#func-carriesownrole)
 - [`func ChartDataOf`](#func-chartdataof)
@@ -171,7 +172,7 @@ func CanvasClip(props map[string]any) (d string, ok bool)
 
 CanvasClip is the path data of a shape's clip (core.Shape.Clip) and whether it has one. An empty clip is still a clip, of nothing: its \<clipPath> holds a \<path d=""> and hides the shape, which is what core writes an empty list to mean.
 
-<small>[htmlout/canvas.go:186](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L186)</small>
+<small>[htmlout/canvas.go:323](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L323)</small>
 
 ### func CanvasClipID
 
@@ -181,7 +182,7 @@ func CanvasClipID(canvasPath string, i int) string
 
 CanvasClipID is the document id of shape i's \<clipPath>, scoped by the canvas's node path as CanvasGradientID is: "grmob-root-0-clip-2". The runtime restates it as canvasGradientId with the "clip" kind.
 
-<small>[htmlout/canvas.go:178](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L178)</small>
+<small>[htmlout/canvas.go:315](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L315)</small>
 
 ### func CanvasGradient
 
@@ -193,7 +194,7 @@ CanvasGradient is the paint-server element for a shape's gradient props (see cor
 
 gradientUnits="userSpaceOnUse" puts the geometry in viewBox units, which is the contract core.Gradient states; SVG's default, objectBoundingBox, would read (0, 0)–(1, 1) as the shape's own bounds.
 
-<small>[htmlout/canvas.go:420](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L420)</small>
+<small>[htmlout/canvas.go:561](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L561)</small>
 
 ### func CanvasGradientID
 
@@ -203,7 +204,7 @@ func CanvasGradientID(canvasPath string, i int) string
 
 CanvasGradientID is the document id of the gradient shape i of the canvas at canvasPath fills with: the canvas's tab-style scope plus "-fill-i", so "root/0" shape 2 is "grmob-root-0-fill-2". Scoped by node path because a path is unique in the document, which an id must be, and because it is the one name both web targets can derive without talking to each other. The runtime restates it as canvasGradientId.
 
-<small>[htmlout/canvas.go:400](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L400)</small>
+<small>[htmlout/canvas.go:541](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L541)</small>
 
 ### func CanvasMirrorScale
 
@@ -213,7 +214,7 @@ func CanvasMirrorScale(props map[string]any) string
 
 CanvasMirrorScale is the value of a Canvas's CSS \`scale\` property: the reflection for a core.CanvasMirrorsRTL canvas, "" for every other one. Exported so wasm/verify can hold the runtime's applyCanvasProps to the string this exporter writes.
 
-<small>[htmlout/canvas.go:65](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L65)</small>
+<small>[htmlout/canvas.go:202](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L202)</small>
 
 ### func CanvasShapeAttrs
 
@@ -229,7 +230,7 @@ fillID and strokeID are the ids CanvasGradient's and CanvasStrokeGradient's elem
 
 clipID is the id of the shape's \<clipPath> (CanvasClipID); a shape with a clip refers to it right after its path data.
 
-<small>[htmlout/canvas.go:500](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L500)</small>
+<small>[htmlout/canvas.go:641](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L641)</small>
 
 ### func CanvasStrokeGradient
 
@@ -241,7 +242,7 @@ CanvasStrokeGradient is CanvasGradient for the shape's stroke gradient keys (str
 
 userSpaceOnUse holds for a stroke under vector-effect="non-scaling-stroke" too: Chrome maps the gradient in the viewBox's space while keeping the stroke's width unscaled (checked headless, including a radial under preserveAspectRatio="none"), which is the split core.Shape documents.
 
-<small>[htmlout/canvas.go:432](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L432)</small>
+<small>[htmlout/canvas.go:573](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L573)</small>
 
 ### func CanvasStrokeGradientID
 
@@ -251,7 +252,7 @@ func CanvasStrokeGradientID(canvasPath string, i int) string
 
 CanvasStrokeGradientID is CanvasGradientID's twin for the shape's stroke gradient: "-stroke-i" in place of "-fill-i", so one shape can carry both. The runtime restates it as canvasGradientId with the "stroke" kind.
 
-<small>[htmlout/canvas.go:407](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L407)</small>
+<small>[htmlout/canvas.go:548](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L548)</small>
 
 ### func CanvasTextAttrs
 
@@ -270,7 +271,7 @@ CanvasTextAttrs is the attribute lists for one CanvasText's wrapper \<g> and its
 
 #### Why the size is a CSS scale
 
-Inside the \<svg>, every length is in viewBox units and is scaled by the viewBox mapping, font-size included. core.CanvasText's Size is in layout units, as a stroke's width is, and SVG has no non-scaling-size that any browser implements. So the font is written at its layout size and the \<text> is scaled back by the inverse of the mapping, about its own anchor point: the anchor stays where the drawing put it and the glyphs come out at Size. --grmob-canvas-ix and -iy are 1/sx and 1/sy; the live runtime keeps them on the \<svg> as it resizes (syncCanvasTextScale). A static export has no script to measure with, so they are unset and fall back to 1.
+Inside the \<svg>, every length is in viewBox units and is scaled by the viewBox mapping, font-size included. core.CanvasText's Size is in layout units, as a stroke's width is, and SVG has no non-scaling-size that any browser implements. So the font is written at its layout size and the \<text> is scaled back by the inverse of the mapping, about its own anchor point: the anchor stays where the drawing put it and the glyphs come out at Size. --grmob-canvas-ix and -iy are 1/sx and 1/sy, set on the \<svg>. The live runtime writes them as numbers and rewrites them as the box resizes (syncCanvasTextScale). A static export has no script, so canvasChassis writes them as container-unit expressions that the browser resolves against the \<svg>'s box (see CanvasTextContainment). The fallback of 1 is the drawing's own scale, for a \<text> outside any canvas.
 
 #### Why the clip is on a wrapper
 
@@ -288,9 +289,42 @@ Its sign is +G for start and −G for end, and it needs no reflection term, unli
 
 #### A fallback is drawn by the live runtime only
 
-These attributes are the text at its first place. A text with a fallback (core.CanvasText.Fallback) is moved to its second by the live runtime, which measures the \<text> and the \<svg> and rewrites the attributes from CanvasTextFallbackProps. A static export has no script to measure with, so it shows the first place, as it shows the text at the drawing's own scale.
+These attributes are the text at its first place. A text with a fallback (core.CanvasText.Fallback) is moved to its second by the live runtime, which measures the \<text> and the \<svg> and rewrites the attributes from CanvasTextFallbackProps. A static export has no script to measure with, so it shows the first place. CSS cannot stand in here as it does for the scale: choosing a place needs the text's width, and no CSS unit or query reports how wide a run of text is drawn.
 
-<small>[htmlout/canvas.go:274](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L274)</small>
+<small>[htmlout/canvas.go:415](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L415)</small>
+
+### func CanvasTextContainment
+
+```go
+func CanvasTextContainment(node *core.Node) []string
+```
+
+CanvasTextContainment is the declarations, as name/value pairs, that make a Canvas holding text a CSS size container, or nil for a canvas that holds none. Both web targets write them: this exporter in canvasChassis, the WASM runtime in syncCanvasTextScale, which wasm/verify holds to this list. Exported for that check.
+
+#### Why the \<svg> is a container
+
+A CanvasText is written at its layout size and scaled back by the inverse of the viewBox mapping, --grmob-canvas-ix and -iy (see CanvasTextAttrs). Those are vw/W and vh/H for a W × H box, and CSS can only state W and H as numbers inside a size container, through its query units: 100cqw is W as a length, and tan(atan2(100cqw, 1px)) is W as a number. So the export can give the text its size with no script once the \<svg> is a container:
+
+	<svg style="…; container-type:size; contain-intrinsic-size:300px 150px;
+	            --grmob-canvas-ix:calc(100 / tan(atan2(100cqw, 1px))); …">
+	  <g><text style="…; scale:var(--grmob-canvas-ix, 1) …">
+	                           └─ substituted here, so the cq units are
+	                              resolved at the <text>, against the <svg>
+
+The variables are unregistered custom properties, which inherit as unresolved tokens, so cqw means the \<svg>'s width where the \<text> reads it and not the width of a container around the \<svg>. No wrapper element is needed. tan(atan2()) rather than typed division (100px / 100cqw): the trigonometric functions reached every engine in 2023, within months of container queries, and typed arithmetic is much newer. Checked in headless Chrome 158 (2026-12-02): a 12 px label in stretched, fitted and mirrored canvases came out as wide as 12 px HTML text. Browser check 26 (wasm/verify/browser.mjs) keeps that true.
+
+#### Why size rather than inline-size, and what it costs
+
+inline-size would give cqw only. cqh is needed too: a stretched canvas's iy is vh/H, and a fitted one's scale is the smaller of W/vw and H/vh. H is the viewBox's ratio of W only when nothing else sizes the box, and a stated Height or a Row's stretch does.
+
+Size containment lays the box out as if it were empty, which changes two things:
+
+  - Its natural size becomes 0 × 0, where an \<svg> without width or height attributes has the default 300 × 150. A shrink-to-fit parent (inline-block, max-content, an auto grid track, a table cell, an absolutely positioned box) would collapse it to nothing. contain-intrinsic-size:300px 150px gives the default back, and the aspect-ratio still sets the height. Checked at 2:1, 15:8, 1:1 and 1:2: every such parent laid out the same with and without containment.
+  - Its automatic minimum size in a flex container becomes 0. Without containment, Chrome holds a width:100% canvas at its full width, so a canvas beside a label in a Row overflows the Row, and one in a fixed-height Column keeps its ratio and overflows the Column. With containment it shrinks to fit: measured 300 → 241 wide beside a label in a 300 px Row, and 150 → 70 tall in a 100 px Column with a 30 px sibling. Under size containment neither contain-intrinsic-size (300 px, or even 9999 px) nor min-width:min-content brought the Row's case back. Chrome's old minimum is the parent's full width (600 in a 600 px Row), which no fixed intrinsic size states. A growing canvas with min-width:0 (comps.BarChart's plot) and a canvas in block flow (the tutorial's week chart) lay out the same either way.
+
+The second is why the WASM runtime writes the containment too, though it measures the box itself and needs no query units: a text canvas then lays out alike on both web targets. It is written only on a canvas that holds text, because only text reads the units; a canvas without text keeps the layout every canvas had before.
+
+<small>[htmlout/canvas.go:150](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L150)</small>
 
 ### func CanvasTextFallbackProps
 
@@ -302,7 +336,7 @@ CanvasTextFallbackProps is a CanvasText's props with its fallback place (core.Ca
 
 It is what the live runtime draws once it has measured the text and found that it does not fit at its first place (canvasTextFallbackProps restates it), and what wasm/verify holds that rewrite to: CanvasTextAttrs of these props.
 
-<small>[htmlout/canvas.go:338](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L338)</small>
+<small>[htmlout/canvas.go:479](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L479)</small>
 
 ### func CarriesOwnRole
 
@@ -571,7 +605,7 @@ func PathData(ops []float64) string
 
 PathData turns core's flat path opcodes into an SVG path string. The opcodes are core.PathMove, PathLine, PathCubic and PathClose, and SVG has a command letter for each with the same operands in the same order, so this is a spelling change and nothing else. A truncated or unknown operation ends the path there: a renderer must not fail a drawing over one bad shape.
 
-<small>[htmlout/canvas.go:551](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L551)</small>
+<small>[htmlout/canvas.go:692](https://github.com/rohanthewiz/grmob/blob/master/htmlout/canvas.go#L692)</small>
 
 ### func ResetsUABorder
 

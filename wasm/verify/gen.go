@@ -149,6 +149,10 @@ type transcript struct {
 	// case with the attributes htmlout writes for the place Go chose. See
 	// canvasTextCase.
 	CanvasTexts []canvasTextCase `json:"canvasTexts"`
+	// CanvasTextPage is browser check 26's tree, both as JSON for the
+	// runtime to mount and as htmlout's static export of it. See
+	// canvasTextPage.
+	CanvasTextPage canvasTextPageCase `json:"canvasTextPage"`
 
 	// Charts are real comps charts carrying core.AccessibilityChart, with
 	// the table htmlout writes for each; chart_test.mjs mounts the same
@@ -395,19 +399,20 @@ func main() {
 		fatal("build the structural transcript: %v", err)
 	}
 	out, err := json.Marshal(transcript{
-		Scenarios:    []scenario{demoScenario(), signupScenario()},
-		MenuCases:    menufixture.Cases(),
-		Widgets:      widgetCases(),
-		Bands:        bandfixture.Cases(),
-		BandRenders:  renders,
-		InkProbes:    probes,
-		InkLigatures: ligatures,
-		Pins:         pinfixture.Cases(),
-		Canvases:     canvasCases(),
-		CanvasTexts:  canvasTextCases(),
-		Charts:       chartCases(),
-		Lessons:      lessonIDs(),
-		Structural:   structural,
+		Scenarios:      []scenario{demoScenario(), signupScenario()},
+		MenuCases:      menufixture.Cases(),
+		Widgets:        widgetCases(),
+		Bands:          bandfixture.Cases(),
+		BandRenders:    renders,
+		InkProbes:      probes,
+		InkLigatures:   ligatures,
+		Pins:           pinfixture.Cases(),
+		Canvases:       canvasCases(),
+		CanvasTexts:    canvasTextCases(),
+		CanvasTextPage: canvasTextPage(),
+		Charts:         chartCases(),
+		Lessons:        lessonIDs(),
+		Structural:     structural,
 	})
 	if err != nil {
 		fatal("marshal transcript: %v", err)
@@ -457,6 +462,10 @@ type canvasCase struct {
 	// order: paint servers and clip paths. Empty when no shape has either
 	// (and then no <defs>).
 	Gradients []canvasGradientCase `json:"gradients"`
+	// Container is the <svg>'s size-container declarations as name/value
+	// pairs (htmlout.CanvasTextContainment): present on a canvas that holds
+	// text, null on one that holds none.
+	Container []string `json:"container"`
 }
 
 // canvasGradientCase is one server in the <defs>: its tag, attributes, and
@@ -478,11 +487,12 @@ func canvasCases() []canvasCase {
 		ctx.BeginRenderPass()
 		n := v.Render(ctx)
 		c := canvasCase{
-			What:     what,
-			Tree:     jsonout.Export(n),
-			ViewBox:  "0 0 " + strconv.FormatFloat(n.Props["vw"].(float64), 'g', -1, 64) + " " + strconv.FormatFloat(n.Props["vh"].(float64), 'g', -1, 64),
-			Preserve: map[bool]string{true: "none", false: "xMidYMid meet"}[n.Props["scale"] == "stretch"],
-			Scale:    htmlout.CanvasMirrorScale(n.Props),
+			What:      what,
+			Tree:      jsonout.Export(n),
+			ViewBox:   "0 0 " + strconv.FormatFloat(n.Props["vw"].(float64), 'g', -1, 64) + " " + strconv.FormatFloat(n.Props["vh"].(float64), 'g', -1, 64),
+			Preserve:  map[bool]string{true: "none", false: "xMidYMid meet"}[n.Props["scale"] == "stretch"],
+			Scale:     htmlout.CanvasMirrorScale(n.Props),
+			Container: htmlout.CanvasTextContainment(n),
 		}
 		// The runtime test mounts the canvas as the first child of a root
 		// Column, so it sits at "root/0" and its gradient ids are scoped so.
@@ -589,6 +599,51 @@ func canvasCases() []canvasCase {
 			{Fill: "#000000", Text: &core.CanvasText{X: 10, Y: 25, Content: "start"}},
 		}, core.CanvasStretch, core.CanvasMirrorsRTL)),
 	}
+}
+
+// canvasTextPageCase is one tree twice over: Tree is its node JSON, which
+// browser check 26 mounts through the live runtime, and HTML is htmlout's
+// standalone export of it, which the check loads as its own page.
+type canvasTextPageCase struct {
+	Tree string `json:"tree"`
+	HTML string `json:"html"`
+}
+
+// canvasTextPage is the tree browser check 26 reads on both web targets. Its
+// children, in order, which the check addresses by position:
+//
+//	0  Text "MMMM" at 12        the width a 12-unit run of it should come out at
+//	1  100 × 20, stretched,      a start label at the middle with a 4-unit gap:
+//	   60px tall                 its left edge 4px past the box's middle
+//	2  120 × 64, fitted,         a middle label at the middle: centred in
+//	   160px tall                the box, whichever side binds the fit
+//	3  an absolutely placed Box  a shrink-to-fit parent: the canvas holding
+//	   holding a 100 × 50 canvas text must keep the default 300 × 150 box
+//
+// The two sized canvases scale differently on each axis at any phone or
+// desktop width, so a counter-scale that went missing would draw the labels
+// visibly wider or taller than the reference. The phone-width viewport the
+// check pins is where the static export's glyphs came out about twice as
+// wide before N-161.
+func canvasTextPage() canvasTextPageCase {
+	label := func(x, y float64, align core.CanvasAlign, gap float64) core.Shape {
+		return core.Shape{Fill: "#000000", Text: &core.CanvasText{
+			X: x, Y: y, Content: "MMMM", Size: 12, Align: align, Gap: gap,
+		}}
+	}
+	ctx := core.NewContext()
+	ctx.BeginRenderPass()
+	n := core.Column(
+		core.Text("MMMM", core.FontSize(12)),
+		core.Canvas(100, 20, []core.Shape{
+			{Path: core.Line(50, 0, 50, 20), Stroke: "#ff0000"},
+			label(50, 10, core.CanvasAlignStart, 4),
+		}, core.CanvasStretch, core.Height("60px")),
+		core.Canvas(120, 64, []core.Shape{label(60, 32, core.CanvasAlignMiddle, 0)}, core.Height("160px")),
+		core.Box(core.UseStyle(core.Style{Position: core.PositionAbsolute}),
+			core.Canvas(100, 50, []core.Shape{label(50, 25, core.CanvasAlignMiddle, 0)})),
+	).Render(ctx)
+	return canvasTextPageCase{Tree: jsonout.Export(n), HTML: htmlout.ExportHTML(n)}
 }
 
 // canvasTextCase is one internal/canvasfixture text placement, as a canvas

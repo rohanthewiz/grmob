@@ -43,6 +43,9 @@
 # check opens all eighty tutorial lessons through the site page, in the split
 # and at 390 and 360px, and fails on any box that spills, is cut off, runs off
 # the screen or is drawn smaller than its stated size (overflow.mjs).
+# After it, without the build, a static htmlout export and the same tree
+# mounted live are measured at 390px: each canvas label as wide and tall as
+# the same letters in a Text, and each text canvas the same box on both.
 # It skips when there is no Chrome to launch, which keeps the promise above
 # intact — see that file for the claims and why no amount of widening dom.mjs
 # would settle them.

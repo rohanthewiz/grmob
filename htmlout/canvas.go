@@ -41,7 +41,8 @@ import (
 // baseline at y = h) is half outside it, and an <svg> clips at its box by
 // default where the natives' canvases do not.
 
-// canvasChassis is the fixed CSS of a Canvas, as a function of its viewBox.
+// canvasChassis is the fixed CSS of a Canvas, as a function of its viewBox
+// and of whether it holds text.
 //
 // A core.CanvasMirrorsRTL canvas adds `scale: var(--grmob-inline, 1) 1`: the
 // individual property, so it composes with Rotate's `transform` and
@@ -49,13 +50,149 @@ import (
 // core.TranslateDirectionCSS sets to -1 under dir="rtl", so the drawing
 // reflects about its box's centre only in a right-to-left document. The WASM
 // runtime's applyCanvasProps writes the same declaration.
-func canvasChassis(props map[string]any) string {
+//
+// A canvas holding text adds CanvasTextContainment, which both web targets
+// write, and then canvasTextScaleVars, which only this exporter writes. See
+// CanvasTextContainment for both.
+func canvasChassis(node *core.Node) string {
+	props := node.Props
 	css := "display:block; width:100%; overflow:visible; aspect-ratio:" +
 		formatNumber(props["vw"]) + " / " + formatNumber(props["vh"])
 	if m := CanvasMirrorScale(props); m != "" {
 		css += "; scale:" + m
 	}
+	if c := CanvasTextContainment(node); c != nil {
+		decls := []string{css}
+		for i := 0; i+1 < len(c); i += 2 {
+			decls = append(decls, c[i]+":"+c[i+1])
+		}
+		decls = append(decls, canvasTextScaleVars(props))
+		css = strings.Join(decls, "; ")
+	}
 	return css
+}
+
+// canvasTextContainment is CanvasTextContainment's answer for a canvas that
+// holds text. A package variable rather than a literal in the function so the
+// tests can name it; nothing writes to it.
+var canvasTextContainment = []string{
+	"container-type", "size",
+	"contain-intrinsic-size", "300px 150px",
+}
+
+// CanvasTextContainment is the declarations, as name/value pairs, that make
+// a Canvas holding text a CSS size container, or nil for a canvas that holds
+// none. Both web targets write them: this exporter in canvasChassis, the
+// WASM runtime in syncCanvasTextScale, which wasm/verify holds to this list.
+// Exported for that check.
+//
+// # Why the <svg> is a container
+//
+// A CanvasText is written at its layout size and scaled back by the inverse
+// of the viewBox mapping, --grmob-canvas-ix and -iy (see CanvasTextAttrs).
+// Those are vw/W and vh/H for a W × H box, and CSS can only state W and H
+// as numbers inside a size container, through its query units: 100cqw is W
+// as a length, and tan(atan2(100cqw, 1px)) is W as a number. So the export
+// can give the text its size with no script once the <svg> is a container:
+//
+//	<svg style="…; container-type:size; contain-intrinsic-size:300px 150px;
+//	            --grmob-canvas-ix:calc(100 / tan(atan2(100cqw, 1px))); …">
+//	  <g><text style="…; scale:var(--grmob-canvas-ix, 1) …">
+//	                           └─ substituted here, so the cq units are
+//	                              resolved at the <text>, against the <svg>
+//
+// The variables are unregistered custom properties, which inherit as
+// unresolved tokens, so cqw means the <svg>'s width where the <text> reads
+// it and not the width of a container around the <svg>. No wrapper element
+// is needed. tan(atan2()) rather than typed division (100px / 100cqw):
+// the trigonometric functions reached every engine in 2023, within months
+// of container queries, and typed arithmetic is much newer. Checked in
+// headless Chrome 158 (2026-12-02): a 12 px label in stretched, fitted and
+// mirrored canvases came out as wide as 12 px HTML text. Browser check 26
+// (wasm/verify/browser.mjs) keeps that true.
+//
+// # Why size rather than inline-size, and what it costs
+//
+// inline-size would give cqw only. cqh is needed too: a stretched canvas's
+// iy is vh/H, and a fitted one's scale is the smaller of W/vw and H/vh. H is
+// the viewBox's ratio of W only when nothing else sizes the box, and a
+// stated Height or a Row's stretch does.
+//
+// Size containment lays the box out as if it were empty, which changes two
+// things:
+//
+//   - Its natural size becomes 0 × 0, where an <svg> without width or
+//     height attributes has the default 300 × 150. A shrink-to-fit parent
+//     (inline-block, max-content, an auto grid track, a table cell, an
+//     absolutely positioned box) would collapse it to nothing.
+//     contain-intrinsic-size:300px 150px gives the default back, and the
+//     aspect-ratio still sets the height. Checked at 2:1, 15:8, 1:1 and 1:2:
+//     every such parent laid out the same with and without containment.
+//   - Its automatic minimum size in a flex container becomes 0. Without
+//     containment, Chrome holds a width:100% canvas at its full width, so a
+//     canvas beside a label in a Row overflows the Row, and one in a
+//     fixed-height Column keeps its ratio and overflows the Column. With
+//     containment it shrinks to fit: measured 300 → 241 wide beside a label
+//     in a 300 px Row, and 150 → 70 tall in a 100 px Column with a 30 px
+//     sibling. Under size containment neither contain-intrinsic-size
+//     (300 px, or even 9999 px) nor min-width:min-content brought the
+//     Row's case back. Chrome's old minimum is the parent's full width
+//     (600 in a 600 px Row), which no fixed intrinsic size states. A
+//     growing canvas with min-width:0
+//     (comps.BarChart's plot) and a canvas in block flow (the tutorial's
+//     week chart) lay out the same either way.
+//
+// The second is why the WASM runtime writes the containment too, though
+// it measures the box itself and needs no query units: a text canvas then
+// lays out alike on both web targets. It is written only on a canvas that
+// holds text, because only text reads the units; a canvas without text
+// keeps the layout every canvas had before.
+func CanvasTextContainment(node *core.Node) []string {
+	for _, c := range node.Children {
+		if c.Type == "CanvasText" {
+			return canvasTextContainment
+		}
+	}
+	return nil
+}
+
+// canvasTextScaleVars is --grmob-canvas-ix and -iy as container-unit
+// expressions, for a static export, which has no script to measure the
+// <svg> with. The live runtime writes the same two properties as numbers
+// from its ResizeObserver (applyCanvasTextScale), so it never writes
+// these. The two are the same arithmetic, core.CanvasMapping's scale
+// inverted:
+//
+//	CanvasStretch  ix = vw / W               iy = vh / H
+//	CanvasFit      ix = iy = max(vw / W, vh / H)    (1 / min(W/vw, H/vh))
+//
+// with W and H the <svg>'s box as numbers of px (see CanvasTextContainment
+// for why tan(atan2()) is how CSS says that).
+//
+// A box with no width or height divides by zero. CSS clamps the infinity to
+// the largest number it holds rather than failing, and a box with no area
+// paints nothing, so no text is drawn at that scale (checked headless). A
+// browser without container query units cannot resolve the expressions.
+// There the text's scale and gap are invalid at computed-value time, so it
+// draws at the drawing's own scale with no gap.
+func canvasTextScaleVars(props map[string]any) string {
+	side := func(v any) string {
+		f, _ := v.(float64)
+		if f <= 0 {
+			// core.CanvasMapping's rule for a non-positive side.
+			f = 100
+		}
+		return strconv.FormatFloat(f, 'g', -1, 64)
+	}
+	vw, vh := side(props["vw"]), side(props["vh"])
+	const w, h = "tan(atan2(100cqw, 1px))", "tan(atan2(100cqh, 1px))"
+	ix := "calc(" + vw + " / " + w + ")"
+	iy := "calc(" + vh + " / " + h + ")"
+	if getStr(props["scale"]) != string(core.CanvasStretch) {
+		ix = "max(" + vw + " / " + w + ", " + vh + " / " + h + ")"
+		iy = ix
+	}
+	return "--grmob-canvas-ix:" + ix + "; --grmob-canvas-iy:" + iy
 }
 
 // CanvasMirrorScale is the value of a Canvas's CSS `scale` property: the
@@ -219,9 +356,12 @@ func renderCanvasText(b *element.Builder, node *core.Node, clipID string, mirror
 // browser implements. So the font is written at its layout size and the
 // <text> is scaled back by the inverse of the mapping, about its own anchor
 // point: the anchor stays where the drawing put it and the glyphs come out at
-// Size. --grmob-canvas-ix and -iy are 1/sx and 1/sy; the live runtime keeps
-// them on the <svg> as it resizes (syncCanvasTextScale). A static export has
-// no script to measure with, so they are unset and fall back to 1.
+// Size. --grmob-canvas-ix and -iy are 1/sx and 1/sy, set on the <svg>. The
+// live runtime writes them as numbers and rewrites them as the box resizes
+// (syncCanvasTextScale). A static export has no script, so canvasChassis
+// writes them as container-unit expressions that the browser resolves against
+// the <svg>'s box (see CanvasTextContainment). The fallback of 1 is the
+// drawing's own scale, for a <text> outside any canvas.
 //
 // # Why the clip is on a wrapper
 //
@@ -269,8 +409,9 @@ func renderCanvasText(b *element.Builder, node *core.Node, clipID string, mirror
 // (core.CanvasText.Fallback) is moved to its second by the live runtime,
 // which measures the <text> and the <svg> and rewrites the attributes from
 // CanvasTextFallbackProps. A static export has no script to measure with,
-// so it shows the first place, as it shows the text at the drawing's own
-// scale.
+// so it shows the first place. CSS cannot stand in here as it does for the
+// scale: choosing a place needs the text's width, and no CSS unit or query
+// reports how wide a run of text is drawn.
 func CanvasTextAttrs(props map[string]any, clipID string, mirror bool) (group, text []string) {
 	if _, ok := CanvasClip(props); ok {
 		group = []string{"clip-path", "url(#" + clipID + ")"}

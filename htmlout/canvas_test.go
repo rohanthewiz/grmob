@@ -256,6 +256,58 @@ func TestCanvasTextExportInAMirroredCanvas(t *testing.T) {
 	}
 }
 
+// A canvas holding text is a size container, and its text's counter-scale
+// is stated in container query units, because a static export has no script
+// to measure the box with: vw/W and vh/H when stretched, the larger of the
+// two when fitted. Both come after the fixed chassis (the mirror's scale
+// included) and ahead of the author's style. A canvas without text carries
+// neither, which TestCanvasExport pins by its exact chassis.
+func TestATextCanvasExportsAsASizeContainer(t *testing.T) {
+	const w, h = "tan(atan2(100cqw, 1px))", "tan(atan2(100cqh, 1px))"
+	const contained = "container-type:size; contain-intrinsic-size:300px 150px; "
+	label := core.Shape{Fill: "#000", Text: &core.CanvasText{X: 10, Y: 5, Content: "a"}}
+	for _, c := range []struct {
+		what string
+		v    core.View
+		want string
+	}{
+		{"stretched, with a stated Height",
+			core.Canvas(100, 20, []core.Shape{label}, core.CanvasStretch, core.Height("60px")),
+			`style="display:block; width:100%; overflow:visible; aspect-ratio:100 / 20; ` + contained +
+				`--grmob-canvas-ix:calc(100 / ` + w + `); --grmob-canvas-iy:calc(20 / ` + h + `); height:60px"`},
+		{"fitted",
+			core.Canvas(120, 64, []core.Shape{{Path: core.Line(0, 0, 1, 1), Stroke: "#000"}, label}),
+			`style="display:block; width:100%; overflow:visible; aspect-ratio:120 / 64; ` + contained +
+				`--grmob-canvas-ix:max(120 / ` + w + `, 64 / ` + h + `); --grmob-canvas-iy:max(120 / ` + w + `, 64 / ` + h + `)"`},
+		{"mirrored",
+			core.Canvas(100, 50, []core.Shape{label}, core.CanvasStretch, core.CanvasMirrorsRTL),
+			`aspect-ratio:100 / 50; scale:var(--grmob-inline, 1) 1; ` + contained + `--grmob-canvas-ix:calc(100 / ` + w + `)`},
+	} {
+		ctx := core.NewContext()
+		ctx.BeginRenderPass()
+		node := c.v.Render(ctx)
+		if out := ExportHTML(node); !strings.Contains(out, c.want) {
+			t.Errorf("%s: export missing\n  %s\n%s", c.what, c.want, out)
+		}
+		// The pairs the runtime is held to (wasm/verify) are the ones written.
+		if got := CanvasTextContainment(node); !reflect.DeepEqual(got, []string{
+			"container-type", "size", "contain-intrinsic-size", "300px 150px"}) {
+			t.Errorf("%s: CanvasTextContainment = %q", c.what, got)
+		}
+	}
+	ctx := core.NewContext()
+	ctx.BeginRenderPass()
+	if got := CanvasTextContainment(core.Canvas(10, 10, []core.Shape{{Path: core.Line(0, 0, 1, 1)}}).Render(ctx)); got != nil {
+		t.Errorf("a canvas without text is a container: %q", got)
+	}
+	// A non-positive side reads as 100, core.CanvasMapping's rule. Canvas
+	// never writes one, but decoded props are not Canvas's to vouch for.
+	if got := canvasTextScaleVars(map[string]any{"vw": 0.0, "vh": -2.0, "scale": "stretch"}); got !=
+		"--grmob-canvas-ix:calc(100 / "+w+"); --grmob-canvas-iy:calc(100 / "+h+")" {
+		t.Errorf("non-positive viewBox sides: %s", got)
+	}
+}
+
 // A gap is a translate of G·ix user units, signed by the anchor: +G for
 // start, −G for end, none for middle (which ignores it) or for no gap.
 func TestCanvasTextGapIsASignedTranslate(t *testing.T) {

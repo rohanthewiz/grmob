@@ -1952,7 +1952,7 @@ func checkTallies(t *testing.T, src string, want int) {
 		"thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
 		"seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20,
 		"twenty-one": 21, "twenty-two": 22, "twenty-three": 23, "twenty-four": 24,
-		"twenty-five": 25,
+		"twenty-five": 25, "twenty-six": 26,
 	}
 
 	if m := tallyByKind.FindStringSubmatch(src); m == nil {

@@ -37,6 +37,48 @@ const { canvases } = loadTranscript();
 
 test("the transcript carries canvas cases", () => {
     assert.ok(canvases && canvases.length > 0, "gen.go produced no canvas cases");
+    assert.ok(canvases.some((c) => c.container) && canvases.some((c) => !c.container),
+        "the cases reach a canvas with text and one without");
+});
+
+// The <svg>'s size containment (htmlout.CanvasTextContainment), compared
+// with the pairs Go wrote for the case: htmlout's kebab-case names, read
+// back from the runtime's style as the camelCase properties it assigns. A
+// canvas Go writes none for must carry none: never written, or cleared.
+const camel = (name) => name.replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+const CONTAINMENT_PROPS = ["containerType", "containIntrinsicSize"];
+function assertContainment(svg, container, what) {
+    const want = new Map();
+    for (let i = 0; container && i + 1 < container.length; i += 2) want.set(camel(container[i]), container[i + 1]);
+    for (const name of new Set([...CONTAINMENT_PROPS, ...want.keys()])) {
+        assert.equal(svg.style[name] || "", want.get(name) || "", `${name} on ${what}`);
+    }
+}
+
+// The containment follows the text: written when the canvas gains its first
+// text shape, taken back with its last, so a canvas without text lays out
+// as htmlout exports one. The custom properties follow the same way; they
+// are not read here because the test DOM's style has no custom properties
+// (see mountText).
+test("a canvas is a size container only while it holds text", () => {
+    const withText = canvases.find((c) => c.container);
+    const without = canvases.find((c) => !c.container);
+    const textTree = JSON.parse(withText.tree);
+    const { rt, svg } = mount(without.tree);
+    assertContainment(svg, null, "a canvas with no text");
+
+    // A text shape is added: the containment arrives with it.
+    const text = textTree.Children.find((ch) => ch.Type === "CanvasText");
+    const slot = JSON.parse(without.tree).Children.length;
+    rt.GrMob.patch(JSON.stringify([{ Type: "add-child", TargetID: "root/0", Changes: text }]));
+    rt.drainFrames();
+    assert.equal(svg.children[svg.children.length - 1].tagName, "g", "the text landed in the canvas");
+    assertContainment(svg, withText.container, "the canvas after a text was added");
+
+    // And leaves with it.
+    rt.GrMob.patch(JSON.stringify([{ Type: "remove-child", TargetID: `root/0/${slot}` }]));
+    rt.drainFrames();
+    assertContainment(svg, null, "the canvas after its text was removed");
 });
 
 for (const c of canvases ?? []) {
@@ -49,6 +91,9 @@ for (const c of canvases ?? []) {
         assert.equal(svg.style.display, "block");
         assert.equal(svg.style.width, "100%");
         assert.equal(svg.style.scale || "", c.scale || "", "the mirror's CSS scale, as htmlout writes it");
+        // htmlout.CanvasTextContainment: a canvas holding text is a size
+        // container on both web targets, and one without text is not.
+        assertContainment(svg, c.container, c.what);
         // The node children are the shapes; a leading <defs> is chrome.
         const gradients = c.gradients ?? [];
         const [defs, ...paths] = gradients.length ? [...svg.children] : [null, ...svg.children];
