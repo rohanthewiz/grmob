@@ -109,17 +109,12 @@ final class TutorialDevicePassUITests: XCTestCase {
         dump(app, "dp-4.25-inline")
         XCTAssertTrue(today.exists && before.exists, "the inline calendar's days are missing")
         shot("dp-4.25-inline")
-        // A cell's accessibility frame is its numeral's (see
-        // TutorialZeroBasisAndGradientsUITests), so the cell's extra height
-        // shows as today's numeral sitting lower than its neighbour's.
-        // The cell's own frame is no measure: today's ring gives its element
-        // the cell's visible edge where the others report their numeral. The
-        // numerals themselves are: a taller cell drops today's below its
-        // neighbour's.
-        let todayNumeral = today.staticTexts.firstMatch.frame
-        let beforeNumeral = before.staticTexts.firstMatch.frame
-        XCTAssertEqual(todayNumeral.minY, beforeNumeral.minY, accuracy: 0.5,
-                       "today's numeral is off its row: \(todayNumeral) vs \(beforeNumeral)")
+        // Whether today's ring makes its cell taller than its row-mates (it
+        // did, before every cell carried a transparent ring: comps' dayCell)
+        // is measured once the band is drawn, below. A plain cell's
+        // accessibility frame is its numeral's (see
+        // TutorialZeroBasisAndGradientsUITests) and today's is its ring's, so
+        // here the two are not alike.
 
         // Open the sheet and pick 10 → 16: the band crosses a week boundary
         // and holds today inside it.
@@ -138,6 +133,25 @@ final class TutorialDevicePassUITests: XCTestCase {
         scroll(app, to: end)
         shot("dp-4.25-band")
         dump(app, "dp-4.25-band")
+
+        // Today inside the band beside the 12th: both cells are painted to
+        // their edges now (the band's fill, today's ring over it), so each
+        // element's frame is its whole cell, and a ring that made today's
+        // cell taller shows as a taller frame that starts higher (the row
+        // grows to it and its row-mates centre or start inside it).
+        //
+        // Measured on the cells rather than on their numerals: until N-174
+        // XCUITest listed each cell's numeral as a StaticText child and its
+        // dot cluster as an Other, and this compared the numerals' tops.
+        // Since quiet containers (the cluster is an unlabelled Row) it lists
+        // neither: a cell is one element with no children.
+        let next = any(app, beginningWith: "12 March 2026")
+        XCTAssertTrue(next.exists, "the 12th is missing from the band")
+        let todayCell = today.frame, nextCell = next.frame
+        XCTAssertEqual(todayCell.minY, nextCell.minY, accuracy: 0.5,
+                       "today's cell is off its row: \(todayCell) vs the 12th's \(nextCell)")
+        XCTAssertEqual(todayCell.height, nextCell.height, accuracy: 0.5,
+                       "today's ring makes its cell taller than its row-mates: \(todayCell) vs the 12th's \(nextCell)")
     }
 
     // MARK: 4.26 — TimePicker's menus

@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-177
+**Next ID:** N-178
 
 ## Open
 
@@ -223,69 +223,6 @@ with each item's `raised` traced back through all session docs.
   would hide its edges with no way to reach them. A pinch (scale and focal
   point) and a pan on one node, mapped on all four targets, is the missing
   half. Nobody has asked for a magnifying zoom.
-- **N-174** · raised `2026-1202-1145-n171-ios-accessibility-hidden-outer-false` · value medium
-  **On iOS a labelled element beside hidden text reports a frame that takes
-  the text in.** With AccessibilityHidden working (N-171), StockTicker's
-  gliding tape group spans both copies (2194pt in XCUITest for 1085pt of
-  quotes) and the Gallery's current card spans the off-stage cards (724pt on
-  a 354pt stage, UIKit's `accessibilityFrame` too), which is where
-  VoiceOver draws its focus ring. What is read is right. Narrowed in a
-  scratch app over a copy of the runtime: hidden Text merges into the
-  adjacent labelled element (a group or a single labelled cell, before or
-  after it); hidden boxes with no text do not; a plain `if hidden` branch
-  merges the same, so it is not `isEnabled:`; dropping the box styling, the
-  text styling or RenderNode's wrappers did not stop it; removing GrMobLoop's
-  TimelineView fixed the Gallery card only. No plain SwiftUI arrangement
-  tried (HStack, a custom Layout, ForEach in a Layout, TimelineView)
-  reproduces it.
-  - Explained 2026-12-02 (`/work-next-list`), in plain SwiftUI on the iOS
-    26.5 simulator, read through UIKit's accessibilityFrame. SwiftUI folds a
-    view that is not an accessibility element, and states any accessibility
-    modifier, into its one visible element when it has exactly one, and
-    that element's frame becomes the union of the whole view, hidden Text
-    and Images included. An HStack of an 80pt labelled cell and a hidden
-    Text: stating nothing, the cell is 31pt (its text); with
-    `accessibilityAddTraits([])` or `accessibilityHidden(true, isEnabled:
-    false)`, 117pt; with a second visible cell, no fold. Nothing on the hidden
-    side stops it. Every GrMob node states both of those modifiers
-    (GrMobHidden, grMobRole) whatever it has to say. Bisected in a runtime
-    copy: only the parent's own modifiers matter, and dropping both fixes it.
-  - A candidate fix is in `ai_docs/plans/n174-quiet-containers.patch` (applies
-    to `e6fce5c`'s runtime). A Row, Column, Card, Box or ZStack with no label,
-    hint, role, selection, current state, value or tap is "quiet" and states
-    neither modifier. Its hiding reaches the elements below through
-    `\.grMobAccessibilityHidden`, and every other node states
-    `accessibilityHidden(true, isEnabled: hidden || inherited)`. Quietness
-    reads no hidden flag, so N-106's identity holds. iOS 17's arm is
-    unchanged. With it, a walk of UIKit's accessibility containers over the
-    old probe tree had the same members in the same order as HEAD, and only
-    folded frames changed: the Gallery card 724 → 354, StockTicker-like
-    groups 279 → 160. The shut Drawer test still passed, and ios/verify,
-    including the Release build, passed.
-  - Not landed. With it, XCUITest finds no hit point (`{-1, -1}`) for the back
-    face's Show picture after a live Turn flip
-    (`testTheTurnFlipShowsOneFaceAtATime` fails every run, passes on HEAD).
-    Inside the app nothing differs from HEAD. The button's object is stable,
-    its frame, activation point and `_accessibilityVisibleFrame` are the
-    same, and both `accessibilityHitTest(_:event:)` and the window's
-    `_accessibilityHitTest:withEvent:` at its centre return it. XCUITest's
-    tree differs only in shape: the Button gains a StaticText "⟲" child,
-    Details rows become StaticText, and empty 0×0 Others go. Bisected: the
-    inherited arm is the trigger (the turned-away front's leaves hiding
-    themselves rather than the face container). A static Turn-flipped Gallery
-    in the probe app is hittable both ways. Whether VoiceOver's touch
-    exploration is affected is the open question, and the simulator cannot
-    run VoiceOver.
-  - Pinned meanwhile with XCTExpectFailure:
-    `TutorialHiddenSubtreeUITests.testTheCurrentCardsFrameTakesInTheHiddenCards`
-    (card 734pt against its 426pt picture) and the frame check in
-    `TutorialStockTickerUITests`' glide test (2194pt against about 1080pt of
-    quotes). A fix shows as "Expected failure … but none recorded".
-  Next: find what XCUITest's hit-point computation reads that the app's hit
-  tests do not (an AX-server-side query, perhaps from a scratch XCUITest that
-  logs the snapshot's attributes for Show picture on both runtimes), or try
-  hiding a quiet container's leaves only when the container is a face that
-  turns. VoiceOver on a device would settle the real question.
 - **N-175** · raised `2026-1202-1145-n171-ios-accessibility-hidden-outer-false` · value low (user's decision)
   **On iOS 17 AccessibilityHidden still hides nothing.** N-171's fix needs
   iOS 18's `accessibilityHidden(_:isEnabled:)`; iOS 17 has no accessibility
@@ -996,6 +933,18 @@ defect, which then becomes its own Open item.
   queued polite announcement only because TTS is off. Hear it with TTS on (a
   person, or the Fold6's Display speech output). If it is real, the live
   region needs to stop changing on each phase step.
+- **N-177** · raised `2026-1202-1547-n174-ios-quiet-containers-button-label` · value low
+  **TutorialAlarmNotifyUITests' relaunch sweep fails when it runs after its
+  class-mate.** Run as a class (or in the full suite),
+  `testRelaunchSweepsWhatTheDeadProcessScheduled` fails in 34s with "the
+  dead process's alarm still rang after a relaunch swept it", on HEAD
+  (`3e51b15`) as well as with N-174's fix; run alone it passes on both
+  (111–122s). `testAlarmRingsAsANotificationWithTheAppClosed` runs first and
+  ends with its own "Try it" banner, and the sweep test's banner query
+  (springboard, label CONTAINS "Try it") likely finds that one, not one
+  rung by the dead process. Not confirmed: look at springboard's tree when
+  the sweep test starts. A repair is to wait for, or clear, any existing
+  banner before the sweep test's tap.
 
 ## Roadmap
 
@@ -1158,6 +1107,106 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-174** · raised `2026-1202-1145-n171-ios-accessibility-hidden-outer-false` · value medium
+  · closed 2026-12-02, `2026-1202-1547-n174-ios-quiet-containers-button-label` — the quiet-containers
+  patch landed, plus a fix for the hit point it broke. A Row, Column, Card,
+  Box or ZStack with no label, hint, role, selection, current state, value
+  or tap (`grMobStatesNoSemantics`) states neither GrMobHidden's nor
+  grMobRole's modifier on iOS 18+. Its hiding reaches the elements below
+  through `\.grMobAccessibilityHidden`, and every other node states
+  `accessibilityHidden(true, isEnabled: hidden || inherited)`. Quietness
+  reads no hidden flag (N-106); iOS 17's arm is unchanged (N-175). The lost
+  hit point: XCTest's own hit test (`XCAXClient_iOS
+  hitTestElement:withPoint:error:`, which asks the app's accessibility
+  runtime, not SwiftUI's view hit testing) answered at Show picture with a
+  "⟲" Text. In plain SwiftUI a Button that has been hidden and shown, by its
+  own modifier or an ancestor's, exposes its label Text as an element of its
+  own, and the quiet face now left the hiding to the Button. Of every
+  arrangement tried, only the label stating the same `accessibilityHidden(true,
+  isEnabled:)` kept the Button one element: `GrMobControlLabelHidden`, inside
+  GrMobButton's label (Menu items and the Toggles have no label Text). On the
+  iPhone 17 Pro simulator (iOS 26.5) both XCTExpectFailure pins reported
+  "none recorded" and are plain assertions now (the Gallery's current card
+  no wider than its picture, the StockTicker tape one copy's width), and
+  `testTheTurnFlipShowsOneFaceAtATime` passes. Two tests measured through
+  the old fold and were rewritten. NativeFloors' lesson 1.4 row read each
+  unlabelled box off its letter, whose frame had been the whole box's (A is
+  12pt now); it now derives the box from the letter (demoBox's fixed
+  padding, the centred letter). DevicePass' 4.25 read today's numeral as a
+  StaticText child of its cell, and a cell now lists no children (no
+  numeral, no dot Other); it now compares today's cell with the 12th's
+  inside the band, both painted to their edges (44×43.3pt). Those cells also
+  report Disabled on the cell itself now, where HEAD marked only their
+  children. Full UI suite on the fix: every tutorial test passed but those
+  two (before the rewrite) and AlarmNotify's relaunch sweep, which fails the
+  same way on HEAD when run after its class-mate (N-177). The six affected
+  suites (48 tests), ios/verify (Release included) and `go test ./...`
+  passed. Pinned by `TestAQuietContainerStatesNoAccessibilityModifier` and
+  `TestAButtonsLabelHidesInStepWithTheButton`. VoiceOver itself was not
+  heard (the simulator cannot run it); the frame and hit test measured are
+  the ones it reads. The item as it stood:
+  **On iOS a labelled element beside hidden text reports a frame that takes
+  the text in.** With AccessibilityHidden working (N-171), StockTicker's
+  gliding tape group spans both copies (2194pt in XCUITest for 1085pt of
+  quotes) and the Gallery's current card spans the off-stage cards (724pt on
+  a 354pt stage, UIKit's `accessibilityFrame` too), which is where
+  VoiceOver draws its focus ring. What is read is right. Narrowed in a
+  scratch app over a copy of the runtime: hidden Text merges into the
+  adjacent labelled element (a group or a single labelled cell, before or
+  after it); hidden boxes with no text do not; a plain `if hidden` branch
+  merges the same, so it is not `isEnabled:`; dropping the box styling, the
+  text styling or RenderNode's wrappers did not stop it; removing GrMobLoop's
+  TimelineView fixed the Gallery card only. No plain SwiftUI arrangement
+  tried (HStack, a custom Layout, ForEach in a Layout, TimelineView)
+  reproduces it.
+  - Explained 2026-12-02 (`/work-next-list`), in plain SwiftUI on the iOS
+    26.5 simulator, read through UIKit's accessibilityFrame. SwiftUI folds a
+    view that is not an accessibility element, and states any accessibility
+    modifier, into its one visible element when it has exactly one, and
+    that element's frame becomes the union of the whole view, hidden Text
+    and Images included. An HStack of an 80pt labelled cell and a hidden
+    Text: stating nothing, the cell is 31pt (its text); with
+    `accessibilityAddTraits([])` or `accessibilityHidden(true, isEnabled:
+    false)`, 117pt; with a second visible cell, no fold. Nothing on the hidden
+    side stops it. Every GrMob node states both of those modifiers
+    (GrMobHidden, grMobRole) whatever it has to say. Bisected in a runtime
+    copy: only the parent's own modifiers matter, and dropping both fixes it.
+  - A candidate fix is in `ai_docs/plans/n174-quiet-containers.patch` (applies
+    to `e6fce5c`'s runtime). A Row, Column, Card, Box or ZStack with no label,
+    hint, role, selection, current state, value or tap is "quiet" and states
+    neither modifier. Its hiding reaches the elements below through
+    `\.grMobAccessibilityHidden`, and every other node states
+    `accessibilityHidden(true, isEnabled: hidden || inherited)`. Quietness
+    reads no hidden flag, so N-106's identity holds. iOS 17's arm is
+    unchanged. With it, a walk of UIKit's accessibility containers over the
+    old probe tree had the same members in the same order as HEAD, and only
+    folded frames changed: the Gallery card 724 → 354, StockTicker-like
+    groups 279 → 160. The shut Drawer test still passed, and ios/verify,
+    including the Release build, passed.
+  - Not landed. With it, XCUITest finds no hit point (`{-1, -1}`) for the back
+    face's Show picture after a live Turn flip
+    (`testTheTurnFlipShowsOneFaceAtATime` fails every run, passes on HEAD).
+    Inside the app nothing differs from HEAD. The button's object is stable,
+    its frame, activation point and `_accessibilityVisibleFrame` are the
+    same, and both `accessibilityHitTest(_:event:)` and the window's
+    `_accessibilityHitTest:withEvent:` at its centre return it. XCUITest's
+    tree differs only in shape: the Button gains a StaticText "⟲" child,
+    Details rows become StaticText, and empty 0×0 Others go. Bisected: the
+    inherited arm is the trigger (the turned-away front's leaves hiding
+    themselves rather than the face container). A static Turn-flipped Gallery
+    in the probe app is hittable both ways. Whether VoiceOver's touch
+    exploration is affected is the open question, and the simulator cannot
+    run VoiceOver.
+  - Pinned meanwhile with XCTExpectFailure:
+    `TutorialHiddenSubtreeUITests.testTheCurrentCardsFrameTakesInTheHiddenCards`
+    (card 734pt against its 426pt picture) and the frame check in
+    `TutorialStockTickerUITests`' glide test (2194pt against about 1080pt of
+    quotes). A fix shows as "Expected failure … but none recorded".
+  Next: find what XCUITest's hit-point computation reads that the app's hit
+  tests do not (an AX-server-side query, perhaps from a scratch XCUITest that
+  logs the snapshot's attributes for Show picture on both runtimes), or try
+  hiding a quiet container's leaves only when the container is a face that
+  turns. VoiceOver on a device would settle the real question.
 - **N-176** · raised `2026-1202-1346-n066-n174-n002-numberpad-corner-swiftui-fold-talkback-compose` · value low
   · closed 2026-12-02, `2026-1202-1425-n176-n153-n139-p6b-traversal-group-food-cell-shared-climb` — a labelled container
   is a traversal group on Compose (`isTraversalGroup` in GrMobStyle.kt's

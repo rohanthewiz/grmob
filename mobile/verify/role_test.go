@@ -69,8 +69,14 @@ func TestBothNativesApplyTheRoleThroughTheirSemanticsPrimitive(t *testing.T) {
 		t.Errorf("%s: boxModifier never calls grMobRole — the mapping exists and nothing invokes it",
 			kotlinStyle)
 	}
-	if src := codeIn(t, swiftStyle); !strings.Contains(src, ".grMobRole(s)") {
-		t.Errorf("%s: grMobBox's chain never applies grMobRole — the mapping exists and nothing "+
+	// Since N-174 the chain applies it through GrMobRoleModifier, which
+	// skips it on a quiet container only; both links are pinned.
+	if src := codeIn(t, swiftStyle); !strings.Contains(src, ".modifier(GrMobRoleModifier(style: s, quiet: quiet))") {
+		t.Errorf("%s: grMobBox's chain never applies GrMobRoleModifier — the mapping exists and "+
+			"nothing invokes it", swiftStyle)
+	}
+	if body := swiftTypeBody(t, swiftStyle, "private struct GrMobRoleModifier: ViewModifier"); !strings.Contains(body, "content.grMobRole(style)") {
+		t.Errorf("%s: GrMobRoleModifier never calls grMobRole — the mapping exists and nothing "+
 			"invokes it", swiftStyle)
 	}
 }

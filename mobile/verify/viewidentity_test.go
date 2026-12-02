@@ -30,7 +30,7 @@ func TestTogglesKeepTheNodesIdentityOnBothNatives(t *testing.T) {
 	// Since N-171 the argument travels through GrMobHidden, whose iOS 18 arm
 	// is the two-argument form; TestAShownNodeStatesNothingAboutHiding pins
 	// what that arm says.
-	if !strings.Contains(style, ".modifier(GrMobHidden(hidden: hidden))") {
+	if !strings.Contains(style, ".modifier(GrMobHidden(hidden: hidden, quiet: quiet))") {
 		t.Errorf("%s: grMobAccessibility no longer passes hidden to GrMobHidden as an argument", swiftStyle)
 	}
 	if strings.Contains(style, "if s?.accessibilityHidden == true {") {
@@ -69,9 +69,11 @@ func TestTogglesKeepTheNodesIdentityOnBothNatives(t *testing.T) {
 //
 // The pins, on GrMobHidden alone:
 //
-//   - iOS 18 and later take `accessibilityHidden(true, isEnabled: hidden)`,
-//     which is SwiftUI's own "no effect" when hidden is false and the same
-//     modifier type either way, so N-106's identity holds;
+//   - iOS 18 and later take `accessibilityHidden(true, isEnabled: hidden ||
+//     inherited)`, which is SwiftUI's own "no effect" when neither the node
+//     nor an ancestor is hidden, and the same modifier type either way, so
+//     N-106's identity holds (inherited since N-174: see
+//     TestAQuietContainerStatesNoAccessibilityModifier);
 //   - it is not a branch on hidden, which would state nothing when shown but
 //     rebuild the node whenever hidden flips (N-106, the pin above);
 //   - and the only one-argument call left is the iOS 17 arm, under the
@@ -81,7 +83,7 @@ func TestTogglesKeepTheNodesIdentityOnBothNatives(t *testing.T) {
 // on the old modifier with "a shut drawer's ✕ is in the accessibility tree".
 func TestAShownNodeStatesNothingAboutHiding(t *testing.T) {
 	hide := swiftTypeBody(t, swiftStyle, "private struct GrMobHidden: ViewModifier")
-	if !strings.Contains(hide, "content.accessibilityHidden(true, isEnabled: hidden)") {
+	if !strings.Contains(hide, "content.accessibilityHidden(true, isEnabled: hidden || inherited)") {
 		t.Errorf("%s: GrMobHidden no longer hides with isEnabled; a shown node that states "+
 			"accessibilityHidden(false) re-exposes every hidden subtree below it", swiftStyle)
 	}
@@ -101,5 +103,111 @@ func TestAShownNodeStatesNothingAboutHiding(t *testing.T) {
 	if n := strings.Count(style, ".accessibilityHidden(") - strings.Count(style, ".accessibilityHidden(true"); n != 1 {
 		t.Errorf("%s: %d accessibilityHidden call(s) with a computed flag, want 1 (GrMobHidden's "+
 			"iOS 17 arm); stating false anywhere re-exposes hidden subtrees", swiftStyle, n)
+	}
+}
+
+// A container with nothing to say states no accessibility modifier on iOS
+// (N-174).
+//
+// SwiftUI folds a view that is not an accessibility element, and states any
+// accessibility modifier at all, into its one visible element when it has
+// exactly one, and that element's frame becomes the union of the whole view,
+// hidden Text included. Every GrMob node stated two such modifiers whatever
+// it had to say (GrMobHidden's `isEnabled: false` and grMobRole's empty
+// traits), so comps.StockTicker's tape reported both copies' width (2194pt
+// for 1085pt of quotes) and comps.Gallery's current card the off-stage cards
+// (724pt on a 354pt stage), which is where VoiceOver draws its focus ring.
+// GrMobHidden's doc has the plain-SwiftUI measurements.
+//
+// The pins:
+//
+//   - a quiet container skips both modifiers, through the concrete modifiers
+//     GrMobHidden and GrMobRoleModifier, never a branch in grMobBox's chain;
+//   - quietness reads none of AccessibilityHidden, so a node that is hidden
+//     and shown keeps its identity (N-106);
+//   - every node that does state hiding hides when an ancestor is hidden, so
+//     a quiet container's hiding still reaches the elements below it;
+//   - and Row (both arms), Column/Card/Box and ZStack are the containers that
+//     may be quiet, and nothing else.
+//
+// ios/GrMobUITests/TutorialHiddenSubtreeUITests'
+// testTheCurrentCardsFrameLeavesOutTheHiddenCards and the StockTicker glide
+// test are the runtime half: both fail on the old modifiers.
+func TestAQuietContainerStatesNoAccessibilityModifier(t *testing.T) {
+	hide := swiftTypeBody(t, swiftStyle, "private struct GrMobHidden: ViewModifier")
+	if !strings.Contains(hide, "if quiet {\n                content\n            } else {") {
+		t.Errorf("%s: GrMobHidden's iOS 18 arm no longer states nothing for a quiet container", swiftStyle)
+	}
+	if !strings.Contains(hide, "@Environment(\\.grMobAccessibilityHidden) private var inherited") {
+		t.Errorf("%s: GrMobHidden no longer reads the inherited hiding; a quiet hidden container's "+
+			"elements would be reachable", swiftStyle)
+	}
+	role := swiftTypeBody(t, swiftStyle, "private struct GrMobRoleModifier: ViewModifier")
+	if !strings.Contains(role, "if quiet {\n            content\n        } else {") {
+		t.Errorf("%s: GrMobRoleModifier no longer states nothing for a quiet container", swiftStyle)
+	}
+	quiet := codeOf(t, swiftStyle, "func grMobStatesNoSemantics(")
+	if strings.Contains(quiet, "accessibilityHidden") || strings.Contains(quiet, "display") {
+		t.Errorf("%s: grMobStatesNoSemantics reads whether the node is hidden; a node whose "+
+			"AccessibilityHidden flips would move between arms and be rebuilt (N-106)", swiftStyle)
+	}
+	style := codeIn(t, swiftStyle)
+	if !strings.Contains(style, "let quiet = quietable && grMobStatesNoSemantics(s, onTap: onTap, onLongPress: onLongPress)") {
+		t.Errorf("%s: GrMobBoxModifier no longer decides quietness from quietable and the node's semantics", swiftStyle)
+	}
+	renderer := codeIn(t, swiftRenderer)
+	if n := strings.Count(renderer, "quietable: true"); n != 4 {
+		t.Errorf("%s: %d grMobBox calls pass quietable: true, want 4 (GrMobRow's two arms, "+
+			"GrMobColumn, GrMobZStack); a List or a Scroll draws parts no node below it would hide",
+			swiftRenderer, n)
+	}
+}
+
+// A Button's label Text hides in step with the Button on iOS (N-174).
+//
+// Once a SwiftUI Button's hiding has gone from on to off, its own or an
+// ancestor's, its label Text comes back as an element of its own under the
+// Button, and XCTest's hit test at the Button, which asks the app's
+// accessibility runtime as an assistive technology does, answers with that
+// Text. In plain SwiftUI every arrangement
+// measured did it except one: the label Text stating the same
+// `accessibilityHidden(true, isEnabled:)` as the Button. Since quiet
+// containers leave their hiding to the elements below them, comps.Gallery's
+// back-face "Show picture" toggled with each Turn flip, gained a "⟲" child,
+// and XCUITest found no hit point for it. GrMobControlLabelHidden has the
+// measurements.
+//
+// The pins:
+//
+//   - GrMobControlLabelHidden reads the hiding from the environment, which
+//     inside the Button's label already holds the Button's own flag and every
+//     ancestor's, and states the two-argument form, never a branch on it
+//     (N-106);
+//   - GrMobButton applies it inside its label closure, where the Text is,
+//     not on the Button.
+//
+// ios/GrMobUITests/TutorialGallerySwipeUITests'
+// testTheTurnFlipShowsOneFaceAtATime is the runtime half: with quiet
+// containers and without this, its tap on Show picture fails "Not hittable".
+func TestAButtonsLabelHidesInStepWithTheButton(t *testing.T) {
+	label := swiftTypeBody(t, swiftStyle, "struct GrMobControlLabelHidden: ViewModifier")
+	if !strings.Contains(label, "@Environment(\\.grMobAccessibilityHidden) private var hidden") {
+		t.Errorf("%s: GrMobControlLabelHidden no longer reads the hiding from the environment; "+
+			"a Button hidden by an ancestor would keep a label that is not", swiftStyle)
+	}
+	if !strings.Contains(label, "content.accessibilityHidden(true, isEnabled: hidden)") {
+		t.Errorf("%s: GrMobControlLabelHidden no longer states the two-argument form", swiftStyle)
+	}
+	if strings.Contains(label, "if hidden") {
+		t.Errorf("%s: GrMobControlLabelHidden branches on hidden; a label whose hiding flips "+
+			"would be rebuilt instead of updated (N-106)", swiftStyle)
+	}
+	button := swiftTypeBody(t, swiftRenderer, "private struct GrMobButton: View")
+	open := strings.Index(button, "Button(action: press) {")
+	style := strings.Index(button, ".buttonStyle(GrMobButtonStyle(")
+	use := strings.Index(button, ".modifier(GrMobControlLabelHidden())")
+	if open < 0 || style < 0 || use < open || use > style {
+		t.Errorf("%s: GrMobButton no longer hides its label Text with GrMobControlLabelHidden "+
+			"inside the label closure; after a hide and show the Text is an element of its own", swiftRenderer)
 	}
 }

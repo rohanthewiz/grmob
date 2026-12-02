@@ -723,7 +723,7 @@ private struct GrMobRow: View {
             .grMobBox(s, grow: grow,
                         onTap: node.stringProp("onClick"),
                         onLongPress: node.stringProp("onLongPress"),
-                        axis: .horizontal)
+                        axis: .horizontal, quietable: true)
             .grMobInk(s)
             // core.AccessibilityChart: see GrMobChartAccessibility. A Row
             // because comps.FunnelChart's labelled root is one.
@@ -735,7 +735,7 @@ private struct GrMobRow: View {
             .grMobBox(s, grow: grow,
                         onTap: node.stringProp("onClick"),
                         onLongPress: node.stringProp("onLongPress"),
-                        axis: .horizontal)
+                        axis: .horizontal, quietable: true)
             .grMobInk(s)
             // core.AccessibilityChart: see GrMobChartAccessibility. A Row
             // because comps.FunnelChart's labelled root is one.
@@ -840,10 +840,12 @@ private struct GrMobColumn: View {
         GrMobFlexStack(axis: .vertical, style: s) {
             FlexChildren(node: node, axis: .vertical)
         }
+        // quietable: a Column, Card or Box with nothing to say states no
+        // accessibility modifier (N-174; see GrMobHidden).
         .grMobBox(s, grow: grow,
                     onTap: node.stringProp("onClick"),
                     onLongPress: node.stringProp("onLongPress"),
-                    axis: .vertical)
+                    axis: .vertical, quietable: true)
         .grMobInk(s)
         // core.AccessibilityChart: see GrMobChartAccessibility.
         .modifier(GrMobChartAccessibility(node: node))
@@ -905,9 +907,12 @@ private struct GrMobZStack: View {
                                  value: grMobStackAnchor(child.style?.stackAlign ?? ""))
             }
         }
+        // quietable, as GrMobColumn: comps.Gallery's stage is a ZStack whose
+        // one visible card sits beside the hidden ones (N-174).
         .grMobBox(s, grow: grow,
                     onTap: node.stringProp("onClick"),
-                    onLongPress: node.stringProp("onLongPress"))
+                    onLongPress: node.stringProp("onLongPress"),
+                    quietable: true)
         .grMobInk(s)
     }
 }
@@ -2673,6 +2678,10 @@ private struct GrMobButton: View {
                 .grMobMinimum(width: s?.minWidth ?? "", height: s?.minHeight ?? "", alignment: .center)
                 .frame(maxWidth: grow == .horizontal || fixedWidth ? .infinity : nil,
                        maxHeight: fixedHeight ? .infinity : nil)
+                // Hidden in step with the Button, or the label comes back
+                // as an element of its own once the Button has been hidden
+                // and shown (N-174): see GrMobControlLabelHidden.
+                .modifier(GrMobControlLabelHidden())
         }
         .buttonStyle(GrMobButtonStyle(
             background: s?.background ?? .accentColor,

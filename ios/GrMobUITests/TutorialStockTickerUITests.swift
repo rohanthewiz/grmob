@@ -86,14 +86,13 @@ final class TutorialStockTickerUITests: XCTestCase {
     /// the copy's leading padding.
     ///
     /// Read off the quotes rather than off the tape's own frame, which is
-    /// what the glide's period covers, and because the tape's frame is wrong
-    /// (N-174): since N-171 took the hidden second copy out of the tree,
-    /// SwiftUI folds the gliding Row into its one visible copy and reports
-    /// the union of both (2194pt on the iPhone 17 Pro simulator, against
-    /// about 1080pt for the quotes). testGlideMovesBothCopiesSeamlessly…
-    /// pins that defect with XCTExpectFailure. The spoken labels belong to
-    /// the first copy alone, since the second copy's quotes have no role or
-    /// label.
+    /// what the glide's period covers. The tape's frame was wrong for a
+    /// while (N-174): once N-171 took the hidden second copy out of the
+    /// tree, SwiftUI folded the gliding Row into its one visible copy and
+    /// reported the union of both (2194pt on the iPhone 17 Pro simulator,
+    /// against about 1080pt for the quotes). testGlideMovesBothCopiesSeamlessly…
+    /// holds the fix. The spoken labels belong to the first copy alone, since
+    /// the second copy's quotes have no role or label.
     private func quoteSpan(_ app: XCUIApplication) -> CGFloat {
         let spoken = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", ", up ", ", down ")
         let frames = app.buttons.matching(spoken).allElementsBoundByIndex.map(\.frame)
@@ -180,16 +179,13 @@ final class TutorialStockTickerUITests: XCTestCase {
         // The width here is the quotes' span (quoteSpan), a little under the
         // copy's own width, since its leading padding is not in it.
         let width = quoteSpan(app)
-        // The tape's own frame should be one copy's, its quotes and its
-        // leading padding. It is both copies' (N-174): the gliding Row states
-        // accessibility modifiers, so SwiftUI folds it, hidden copy and all,
-        // into the labelled one. When a fix lands this reports "Expected
-        // failure … but none recorded": delete the XCTExpectFailure then.
-        XCTExpectFailure("N-174: the gliding Row is folded into its one visible copy") {
-            XCTAssertLessThan(strip.frame.width, width * 1.25,
-                              "the tape's frame (\(strip.frame.width)pt) takes in the hidden second copy; "
-                              + "one copy's quotes span \(width)pt")
-        }
+        // The tape's own frame is one copy's, its quotes and its leading
+        // padding. It was both copies' (N-174) while the gliding Row stated
+        // accessibility modifiers with nothing to say: SwiftUI folded it,
+        // hidden copy and all, into the labelled one. A quiet Row states none.
+        XCTAssertLessThan(strip.frame.width, width * 1.25,
+                          "the tape's frame (\(strip.frame.width)pt) takes in the hidden second copy; "
+                          + "one copy's quotes span \(width)pt (N-174)")
         let v = velocities(app)
         let expected = -width / 15
         for each in v {

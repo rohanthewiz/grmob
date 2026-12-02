@@ -81,28 +81,28 @@ final class TutorialHiddenSubtreeUITests: XCTestCase {
         XCTAssertTrue(showing.exists, "the screen did not come back into the tree when the drawer shut")
     }
 
-    /// A hidden sibling is in a shown element's frame: a known defect,
-    /// N-174, pinned with XCTExpectFailure.
+    /// A hidden sibling is not in a shown element's frame (N-174).
     ///
     /// comps.Gallery's stage is a ZStack holding the current card and the
     /// cards off the stage, which are hidden. SwiftUI folds a view that is
     /// not an accessibility element, and states any accessibility modifier,
     /// into its one visible element, and that element's frame (where
     /// VoiceOver draws its ring) becomes the union of the whole view, hidden
-    /// content included. Every GrMob container states two such modifiers
-    /// (GrMobHidden's `isEnabled: false` and grMobRole's empty traits), so
-    /// the current card's frame takes in the off-stage cards: 734pt against
-    /// its own 426pt picture here. The Next list's N-174 has the plain-SwiftUI
-    /// measurements and ai_docs/plans/n174-quiet-containers.patch the
-    /// candidate fix. When a fix lands this test reports "Expected failure
-    /// … but none recorded": delete the XCTExpectFailure then.
+    /// content included. Every GrMob container used to state two such
+    /// modifiers (GrMobHidden's `isEnabled: false` and grMobRole's empty
+    /// traits), so the current card's frame took in the off-stage cards:
+    /// 734pt against its own 426pt picture here. A container with nothing to
+    /// say now states neither (see "A container with nothing to say" on
+    /// GrMobHidden). Until it landed this check was pinned with
+    /// XCTExpectFailure, which reported "Expected failure … but none
+    /// recorded" on the fix: the test measures the defect.
     ///
     /// The yardstick is the card's own picture, not the stage: a filled
     /// picture's frame is its scaled bitmap (426pt at x = −12 on a 402pt
     /// iPhone), wider than the stage that clips it, and the card's frame is
     /// the union of its content. A card holding the off-stage cards reaches
     /// far past the picture's trailing edge, where they wait.
-    func testTheCurrentCardsFrameTakesInTheHiddenCards() throws {
+    func testTheCurrentCardsFrameLeavesOutTheHiddenCards() throws {
         let app = XCUIApplication()
         app.launch()
         app.open(URL(string: "grmob://lesson/4.41")!)
@@ -121,11 +121,9 @@ final class TutorialHiddenSubtreeUITests: XCTestCase {
         XCTAssertTrue(picture.exists, "the first card's picture is not in the tree")
 
         let frame = card.frame, own = picture.frame
-        XCTExpectFailure("N-174: SwiftUI folds the stage into its one visible card, hidden cards' frames and all") {
-            XCTAssertLessThanOrEqual(frame.maxX, own.maxX + 1,
-                                     "the current card's frame (\(frame)) reaches past its picture (\(own)): "
-                                     + "the hidden cards beside it are folded into it")
-        }
+        XCTAssertLessThanOrEqual(frame.maxX, own.maxX + 1,
+                                 "the current card's frame (\(frame)) reaches past its picture (\(own)): "
+                                 + "the hidden cards beside it are folded into it (N-174)")
         XCTAssertGreaterThanOrEqual(frame.minX, own.minX - 1,
                                     "the current card's frame (\(frame)) starts before its picture (\(own))")
     }

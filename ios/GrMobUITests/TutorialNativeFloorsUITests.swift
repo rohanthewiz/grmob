@@ -88,22 +88,36 @@ final class TutorialNativeFloorsUITests: XCTestCase {
 
     /// Lesson 1.4's demo row, before and after its MinWidth("40%") toggle.
     ///
-    /// The boxes are unlabelled, but each demoBox's label reports its whole
-    /// box's frame to XCUITest, not the text's (measured: B's label started at
-    /// 95.3pt, the left edge of B's blue-green box in the screenshot, not 18pt
-    /// of padding inside it). So the labels are the boxes here:
+    /// The boxes are unlabelled Columns with nothing to say, so XCUITest has
+    /// no element for a box, only for its letter, and a letter's frame is the
+    /// letter's own (12pt for A). Until N-174 each letter reported its whole
+    /// box: SwiftUI folded the box, which stated empty accessibility
+    /// modifiers, into its one visible element. A quiet box states none.
+    ///
+    /// So the boxes are read off the letters, through two facts the lesson
+    /// fixes rather than the theme: demoBox's padding (A 10pt, B 18pt, from
+    /// `Padding(10 + extraPad)`), and A's letter staying centred in its box
+    /// (`Align(AlignCenter)`, the lesson's own promise):
     ///
     /// ```
-    ///   A's width        a.frame.width                 at least 40% of the row
-    ///   the row after    b.frame.minX == a.frame.maxX + 8 (the row's gap)
+    ///   A's leading edge   L = aBefore.minX - 10       an unfloored box hugs
+    ///                                                  its letter, so the
+    ///                                                  letter sits one
+    ///                                                  padding in; the row is
+    ///                                                  start-justified, so L
+    ///                                                  holds after the toggle
+    ///   A's width after    W = 2 × (aAfter.midX - L)   the letter is centred
+    ///   B's leading edge   bAfter.minX - 18            B is unfloored too
+    ///   the row after      B's edge == L + W + 8       the row's gap
     /// ```
+    ///
+    /// The last line also checks the centring: an off-centre letter gives a
+    /// W that does not put B one gap after A.
     ///
     /// The 40% is of the row's content width, which is the window less the
     /// page, panel and row insets on each side (32, 14 and 8pt). Loosely,
     /// because those insets are the theme's: the check is that the floor
-    /// binds, not that the theme kept its numbers. That A's letter sits in the
-    /// middle of the wider box is not in any frame, so it is left to the
-    /// i_1.4_floor screenshot.
+    /// binds, not that the theme kept its numbers.
     func testAPercentageMinWidthFloorsTheBox() throws {
         let app = XCUIApplication()
         app.launch()
@@ -117,18 +131,26 @@ final class TutorialNativeFloorsUITests: XCTestCase {
         let a = app.staticTexts["A"]
         let b = app.staticTexts["B"]
         XCTAssertTrue(a.exists && b.exists, "the demo row's A and B labels are missing")
-        let widthBefore = a.frame.width
+        // demoBox's padding: Padding(10 + extraPad), extraPad 0 for A, 8 for B.
+        let padA: CGFloat = 10, padB: CGFloat = 18
+        let aBefore = a.frame
+        let leading = aBefore.minX - padA
+        let widthBefore = aBefore.width + 2 * padA
         shot(app, "i_1.4")
 
         toggle.tap()
         sleep(1)
         shot(app, "i_1.4_floor")
+        let aAfter = a.frame
+        let width = 2 * (aAfter.midX - leading)
         let rowWidth = app.windows.firstMatch.frame.width - 2 * (32 + 14 + 8)
-        XCTAssertGreaterThan(a.frame.width, widthBefore + 40, "A did not widen: its 40% floor did not bind")
-        XCTAssertGreaterThanOrEqual(a.frame.width, rowWidth * 0.4 - 12,
-                                    "A is \(a.frame.width)pt wide, under 40% of a row of about \(rowWidth)pt")
-        XCTAssertEqual(b.frame.minX, a.frame.maxX + 8, accuracy: 1,
-                       "B does not start one gap after the floored A: the row placed A's floor without making room for it")
+        XCTAssertGreaterThan(width, widthBefore + 40,
+                             "A did not widen: its 40% floor did not bind (letter \(aBefore) → \(aAfter))")
+        XCTAssertGreaterThanOrEqual(width, rowWidth * 0.4 - 12,
+                                    "A is \(width)pt wide, under 40% of a row of about \(rowWidth)pt")
+        XCTAssertEqual(b.frame.minX - padB, leading + width + 8, accuracy: 1,
+                       "B does not start one gap after the floored A: the row placed A's floor without making "
+                       + "room for it, or A's letter is off its box's centre (B's letter at \(b.frame.minX))")
     }
 
     func testTheLinkPromptKeepsItsMinimumWidth() throws {
