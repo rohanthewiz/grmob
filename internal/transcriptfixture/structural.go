@@ -32,6 +32,16 @@ import (
 //
 // Each step below says which patches it is there for; TestStructuralCoversEveryShapeChange
 // holds the sequence to producing all of them.
+//
+// # Who replays it
+//
+//	android/verify  Replay.kt's checkReplay, through GrMobPatches.kt
+//	ios/verify      main.swift's checkStructural, through TreeStore.swift
+//
+// Both compare against After at every step, not only against Final: the
+// sequence replaces the root near its end, which would hide an earlier
+// step's mistake from a final-only comparison (on iOS a remove-child one slot
+// early did exactly that).
 func Structural() (Transcript, error) {
 	steps := []*core.Node{
 		// The starting tree: a keyed list, and a nested Row two levels down.

@@ -4,6 +4,16 @@
 // resulting tree against the Go side's final full render. Runs as a plain
 // macOS executable: the data layer is UI-free, so no Xcode or simulator is
 // needed to prove the Swift store agrees with the Go reconciler.
+//
+// Two replays go through the store:
+//
+//   the recording    the demo app driven through the bridge; only updates
+//                    props and styles, since the app switches tabs by props
+//   the structural   reconcile.Diff between hand-built trees: add-child,
+//   transcript       remove-child and replace, the root included, compared
+//                    with Go's tree after every step (checkStructural)
+//
+// android/verify's Replay.kt replays the same two through GrMobPatches.kt.
 import CoreGraphics
 import Foundation
 
@@ -11,6 +21,9 @@ struct Transcript: Decodable {
     let initial: String
     let steps: [String]
     let final: String
+    /// The shape-changing patches the recording above never produces. See
+    /// StructuralTranscript and checkStructural.
+    let structural: StructuralTranscript
     /// The picker-menu cases, which have nothing to do with the replay and
     /// ride along in the same file because this harness is one executable.
     /// See selectmenu.swift.
@@ -37,6 +50,17 @@ struct Transcript: Decodable {
     /// Bundled widgets rendered by Go, with the VoiceOver shape Go lists for
     /// each labelled container in them. See childmode.swift.
     let childModeCases: [ChildModeCase]
+}
+
+/// internal/transcriptfixture.Structural: a sequence of trees Go built by hand,
+/// each diffed against the one before by reconcile.Diff, so every patch is the
+/// reconciler's own. `after[i]` is the tree Go holds once `steps[i]` is
+/// applied; gen.go refuses to write a transcript without one per step.
+struct StructuralTranscript: Decodable {
+    let initial: String
+    let steps: [String]
+    let after: [String]
+    let final: String
 }
 
 /// One unweighted child of a pinned Row. `pinned` is core.FlexShrink(0),
@@ -152,7 +176,17 @@ func diff(_ got: GrMobNode?, _ want: GrMobNode?, path: String, into problems: in
     if !(got.props as NSDictionary).isEqual(to: want.props) {
         problems.append("\(path): props \(got.props) != \(want.props)")
     }
-    if got.style != want.style {
+    // An empty style is no style. reconcile's wireStyle sends {} for a style
+    // a node has lost, which TreeStore parses into a GrMobStyle with every
+    // property at its zero, while Go's tree simply omits the Style and parses
+    // to nil. The renderer reads the two alike (every read is
+    // `node.style?.x ?? zero`, and an omitted field parses to that same zero),
+    // so they differ only in spelling, and the comparison is made after
+    // spelling both the same way. android/verify's PlainCodec makes the same
+    // equation on its side. Without it the structural replay's style removal
+    // (step 3) would be reported as a difference that no screen can show.
+    let unset = GrMobStyle.parse([:])
+    if (got.style ?? unset) != (want.style ?? unset) {
         problems.append("\(path): style \(String(describing: got.style)) != \(String(describing: want.style))")
     }
     if got.children.count != want.children.count {
@@ -339,7 +373,120 @@ func run() -> Int32 {
         return 1
     }
     print("OK: \(transcript.steps.count) patch batches applied; tree matches Go's final render")
+
+    // The structural transcript, after the recording: the recording proves the
+    // update arms and the parse, so a failure here is about the arms that
+    // move sibling indices, and is named as that.
+    let structuralProblems = checkStructural(transcript.structural) + checkAdd()
+    if structuralProblems.isEmpty {
+        print("OK: \(transcript.structural.steps.count) reconciler diffs that add, remove and "
+            + "replace nodes, the root included, match Go's tree after every step")
+    } else {
+        print("FAIL: TreeStore disagrees with Go's structural diffs")
+        for p in structuralProblems { print("  " + p) }
+        return 1
+    }
+
     return checkResync(transcript, want: want)
+}
+
+/// Parses one of Go's full trees, or nil if it is not a JSON object.
+@MainActor
+func parseTree(_ json: String) -> GrMobNode? {
+    guard let data = json.data(using: .utf8),
+          let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    else { return nil }
+    return GrMobNode.parse(obj)
+}
+
+// checkStructural replays transcriptfixture.Structural through TreeStore
+// (N-159), the iOS half of what android/verify's checkReplay does with it.
+//
+// # Why a second transcript
+//
+// The recording above produces update-props and update-style and nothing
+// else, so TreeStore's add-child, remove-child and replace arms, the ones
+// that move sibling indices and so the ones a positional walk gets wrong,
+// had never run against anything Go emitted. On Android, before the
+// structural transcript existed, an applier that inserted every added node
+// one slot late passed the replay.
+//
+// # Why every step is compared
+//
+// The sequence ends by replacing the root, and then edits the new root. A
+// comparison made only at the end would see the replaced tree, which is
+// right no matter what the steps before it did. This is not hypothetical: a
+// remove-child that deleted one slot early passed a final-only comparison,
+// and checkResync too, because no remove happens after the root is replaced
+// (tried when this landed, on a copy of TreeStore.swift). Comparing against
+// Go's tree after each step fails it at step 1, names the first step that
+// went wrong, and stops there: every later step starts from a tree that is
+// already wrong, so its differences would only restate the first.
+//
+// # Why it must also be silent
+//
+// Every patch here is Go's own diff of two trees it holds, so each one
+// resolves. A drift reported on the way is a false alarm the store would
+// answer with a resync in every app (see checkResync), and is a failure even
+// when the trees match.
+@MainActor
+func checkStructural(_ st: StructuralTranscript) -> [String] {
+    // Guards on the generated table, as Replay.kt has: one that arrives
+    // empty, or with no trees to compare at, passes every step vacuously.
+    if st.steps.count < 5 { return ["only \(st.steps.count) structural steps were generated"] }
+    if st.after.count != st.steps.count {
+        return ["\(st.after.count) trees for \(st.steps.count) steps; the fixture must give one per step"]
+    }
+
+    let store = TreeStore()
+    var asked = 0
+    store.onDrift = { asked += 1 }
+    store.mount(st.initial)
+    if store.root == nil { return ["the structural initial tree did not mount"] }
+
+    var problems: [String] = []
+    for (i, step) in st.steps.enumerated() {
+        store.applyPatches(step)
+        if asked > 0 {
+            return ["step \(i) was reported as drift; Go's own diff must apply without one: \(step)"]
+        }
+        guard let want = parseTree(st.after[i]) else { return ["Go's tree after step \(i) is not valid JSON"] }
+        diff(store.root, want, path: "after step \(i): root", into: &problems)
+        if !problems.isEmpty {
+            // The patches that produced it, so the failure says what was
+            // applied as well as what came out.
+            return problems + ["step \(i)'s patches: \(step)"]
+        }
+    }
+
+    // And the final tree, which the last step's After already is; checked
+    // anyway so the two fields cannot disagree with the replay unnoticed.
+    guard let final = parseTree(st.final) else { return ["the structural final tree is not valid JSON"] }
+    diff(store.root, final, path: "root", into: &problems)
+    return problems
+}
+
+// checkAdd holds TreeStore's "add" arm, which no rendered tree produces any
+// more: reconcile.Diff emits it only for a nil child slot, and core.renderAll
+// drops nils (plan R9c), so neither transcript can carry one. It is still
+// Go's patch type and the store still answers it, so the rule is held here by
+// hand, with the same two patches android/verify's checkAdd applies: insert
+// at the slot, clamped to the child count.
+@MainActor
+func checkAdd() -> [String] {
+    let store = TreeStore()
+    var asked = 0
+    store.onDrift = { asked += 1 }
+    store.mount(#"{"Type":"Column","Children":[{"Type":"Text","Key":"a"},{"Type":"Text","Key":"c"}]}"#)
+    store.applyPatches(#"[{"Type":"add","TargetID":"root/1","Changes":{"Type":"Text","Key":"b"}}]"#)
+    store.applyPatches(#"[{"Type":"add","TargetID":"root/9","Changes":{"Type":"Text","Key":"z"}}]"#)
+    var problems: [String] = []
+    let keys = store.root?.children.map(\.key) ?? []
+    if keys != ["a", "b", "c", "z"] {
+        problems.append("add at root/1 then root/9 gave \(keys), want [a, b, c, z]")
+    }
+    if asked != 0 { problems.append("an add that resolves was reported as drift") }
+    return problems
 }
 
 // checkResync holds the TreeStore's half of a resync (N-133, the plan's R4).

@@ -126,18 +126,6 @@ with each item's `raised` traced back through all session docs.
   2" holding a TextView "Food"). The move to row 2 also scrolls the grid
   sideways (N-072), so the scroll may be what drops it. Find whether it is
   the scroll, and whether a Tab walk skips it too.
-- **N-159** · raised `2026-1130-1429-n134-process-runtime-off-main-decode-patch-replay` · value medium
-  **ios/verify replays only updates.** The bridge transcript both natives
-  replay (`internal/transcriptfixture.Record`) produces update-props and
-  update-style and nothing else: the demo app switches tabs by props. Android
-  now also replays `transcriptfixture.Structural`, reconcile.Diff between
-  built trees, which adds, removes and replaces nodes (the root included)
-  and carries Go's tree after every step (`After`), because a later root
-  replace hides an earlier mistake from a final-only comparison. Before it,
-  a mutation that inserted every added node one slot late passed Android's
-  replay. iOS's `TreeStore.swift` structural arms are still unreplayed: add
-  the structural transcript to `ios/verify/gen.go` and replay it in
-  `main.swift` with a per-step diff, as `android/verify/Replay.kt` does.
 - **N-161** · raised `2026-1201-1054-n024-canvas-text-fallback-host-placed-bar-values` · value low
   **A static htmlout export draws horizontal bar values at the drawing's
   scale, and always past the tip.** Since N-024 they are `core.CanvasText`,
@@ -995,6 +983,20 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-159** · raised `2026-1130-1429-n134-process-runtime-off-main-decode-patch-replay` · value medium
+  · closed 2026-12-01, `2026-1201-2310-n159-ios-verify-structural-replay` — `ios/verify/gen.go` writes
+  `transcriptfixture.Structural` (initial, steps, after, final) beside the
+  recording, refusing a transcript without one tree per step. `main.swift`'s
+  `checkStructural` replays it through `TreeStore.swift`, compares Go's tree
+  after every step, stops at the first divergent step, and fails on any
+  drift; `checkAdd` holds the `add` arm by hand, as Android does. `diff` now
+  reads an absent style as `GrMobStyle.parse([:])`, the `{}` wireStyle sends
+  for a lost style (Android's PlainCodec makes the same equation).
+  Break-tested on copies of TreeStore.swift: add-child a slot off fails at
+  step 0, a no-op replace and remove-child a slot early at step 1, and
+  dropping the style equation at step 2. A final-only comparison passed the
+  early remove-child (and checkResync), which is why the comparison runs
+  every step.
 - **N-164** · raised `2026-1201-1910-n155-rounded-box-clips-nothing-natives-follow-css` · value low
   · closed 2026-12-01, `2026-1201-1928-n164-border-under-content-natives` — both natives draw a box's border between its
   fill and its content, CSS's paint order. Compose: `borderUnder` (a

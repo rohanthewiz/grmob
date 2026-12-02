@@ -8,6 +8,12 @@
 // at that same final tree. The recording is internal/transcriptfixture,
 // which android/verify replays too.
 //
+// The recording only ever updates props and styles (the demo app switches tabs
+// by props), so the file also carries the fixture's structural transcript:
+// reconcile.Diff between hand-built trees, whose steps add, remove and replace
+// nodes, the root included, with Go's tree after each one. main.swift replays
+// it through the same TreeStore and compares at every step (N-159).
+//
 // This is the iOS analog of examples/mobileapp/app_test.go: it proves the
 // Swift TreeStore/parser agree with the Go reconciler without needing Xcode
 // or a simulator.
@@ -36,6 +42,12 @@ type transcript struct {
 	Initial string   `json:"initial"`
 	Steps   []string `json:"steps"`
 	Final   string   `json:"final"`
+
+	// The structural transcript (transcriptfixture.Structural), nested rather
+	// than flattened beside the recording because it is a second replay with
+	// the same shape plus one field, and main.swift decodes both halves of it
+	// the same way. See structuralTranscript.
+	Structural structuralTranscript `json:"structural"`
 
 	// The picker-menu cases, which have nothing to do with the replay above
 	// and ride along in the same file because the harness is one executable.
@@ -81,6 +93,20 @@ type transcript struct {
 	// Bundled widgets and the VoiceOver shape each labelled container in
 	// them takes (childmode.go, N-078).
 	ChildModeCases []childModeCase `json:"childModeCases"`
+}
+
+// structuralTranscript is transcriptfixture.Structural's transcript in the
+// JSON shape main.swift decodes.
+//
+// After carries the tree Go holds after each step, one per step. The replay
+// compares against it at every step rather than only at Final, because the
+// sequence ends by replacing the root: a final-only comparison would let that
+// replace wipe out any earlier step's misapplied patch before anything looked.
+type structuralTranscript struct {
+	Initial string   `json:"initial"`
+	Steps   []string `json:"steps"`
+	After   []string `json:"after"`
+	Final   string   `json:"final"`
 }
 
 // canvasCase is internal/canvasfixture's case and its answer, flattened into
@@ -170,6 +196,19 @@ func main() {
 	if err != nil {
 		fatal("record the transcript: %v", err)
 	}
+	// And the shape-changing patches the recording never produces, shared
+	// with android/verify too (replay.go).
+	st, err := transcriptfixture.Structural()
+	if err != nil {
+		fatal("build the structural transcript: %v", err)
+	}
+	// One tree per step is the whole point of After; a fixture that stopped
+	// giving them would leave the per-step comparison silently comparing
+	// nothing, so the side that owns the trees refuses to write that.
+	if len(st.After) != len(st.Steps) {
+		fatal("the structural transcript has %d trees for %d steps; it must give one per step",
+			len(st.After), len(st.Steps))
+	}
 
 	// The pin fixture states what would make it vacuous, and it is asked here
 	// rather than in the Swift harness: a Row that does not overflow squeezes
@@ -183,6 +222,9 @@ func main() {
 
 	out, err := json.Marshal(transcript{
 		Initial: tr.Initial, Steps: tr.Steps, Final: tr.Final,
+		Structural: structuralTranscript{
+			Initial: st.Initial, Steps: st.Steps, After: st.After, Final: st.Final,
+		},
 		MenuCases:   menufixture.Cases(),
 		RebaseCases: rebasefixture.Cases(),
 		CarryCases:  rebasefixture.CarryCases(),
