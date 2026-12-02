@@ -36,29 +36,13 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-173
+**Next ID:** N-174
 
 ## Open
 
 - **N-051** · raised `2026-0918-2310-mi-max-3-android-10-force-dark-theme-sweep` · value low
   **Why the decor-view force-dark flag stopped holding after an AndroidView
   attached is undiagnosed.** Moot for this app. (was #68)
-- **N-129** · raised `2026-1031-2336-n121-stock-ticker-natives` · value low
-  **The reconciler has no move patch, so a keyed reorder is a replace of
-  every slot whose key changed.** `reconcile/doc.go` says so ("What it does
-  not do yet"); identity-based node IDs are named as the prerequisite.
-  Found by N-121's "a step arrives as moves" check: on the web, after a
-  Step of `comps.StockTicker` with the interval paused, none of the five
-  quote elements was reused (a scratch CDP probe compared element identity
-  before and after). The widget's doc, lesson 4.42 and `docs/components.md`
-  claimed a step reorders the nodes on screen; all three now say a step
-  never patches one quote's figures into another's slot and name the
-  replace. Visually identical on every target. The cost is transient native
-  state: on the web, focus on a quote would go with its element at each
-  step; Compose's `key(child.key)` in RowChildren keeps the keyed
-  composable, so TalkBack re-read a focused quote's new price at a tick
-  without losing it (2026-10-31, emulator). Low until a consumer needs a
-  reorder to keep focus or a scroll offset.
 - **N-139** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value low
   **Host and library hot spots (plan P6-P9).** The one felt daily is P7:
   the dev watcher runs `go list -deps` on every 250 ms poll, about half a
@@ -204,6 +188,20 @@ with each item's `raised` traced back through all session docs.
   would hide its edges with no way to reach them. A pinch (scale and focal
   point) and a pan on one node, mapped on all four targets, is the missing
   half. Nobody has asked for a magnifying zoom.
+- **N-173** · raised `2026-1202-1024-n129-move-children-keyed-reorder` · value low
+  **A node that gains or loses a key in place is diffed as if nothing
+  changed, so the host keeps its old key.** `diff` replaces a slot only when
+  both sides are keyed and the keys differ; keyed on one side and unkeyed on
+  the other, under the same type and with nothing moving, it is diffed in
+  place, and no patch carries a key, so the host's node keeps the key it had
+  (or lacks the one it now has). Found by N-129's randomised check
+  (reconcile/move_test.go strips keys from its tree comparison for this
+  reason). Hosts read the key: SwiftUI's ForEach id (`viewID`), Compose's
+  `key(child.key)`, the web's `data-key` (captureListAnchors). A later pass
+  that adds a sibling with the stale key could give a host two children
+  with one id. The likely fix is React's rule, any key difference is a
+  replace, which changes behaviour for a view that toggles core.Keyed on a
+  node in place. Nobody has hit it.
 
 ## Validate
 
@@ -1032,6 +1030,56 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-129** · raised `2026-1031-2336-n121-stock-ticker-natives` · value low
+  · closed 2026-12-02, `2026-1202-1024-n129-move-children-keyed-reorder` — the reconciler has a
+  move patch, and node IDs were not needed. `move-children` targets the
+  parent and carries its whole new child list as `reconcile.Slot`s, a bare
+  number (keep the child now at that index) or a node object (build it
+  there); a child no slot names is removed. One patch for the whole list
+  means no path ever names a list half rearranged, and every later patch
+  inside the children uses the new index. `arrangeByKey` takes it only when
+  a key present on both sides changed index, so every pass without a reorder
+  emits exactly what it did; it declines on a repeated key or a nil slot.
+  Unkeyed children pair off in order (a heading and a footer around a moved
+  list stay themselves), a pair whose type changed is built anew. No cost
+  to an unchanged diff (one key compare per child, no allocation;
+  `BenchmarkDiffRotated` added). Hosts: GrMobPatches.kt and TreeStore.swift
+  check the slots whole and assign the list in one step; the web runtime
+  keeps the elements, moves only those outside the longest increasing run
+  (a ticker step moves one), uses `Node.moveBefore` where present and puts
+  focus back where not, renames each moved subtree's `data-node-path`, and
+  re-syncs the TabViews and Canvases whose ids derive from a path. Found on
+  the way and fixed: `canBeTabPanel` accepted only the present slot's panel
+  id, so a page moved inside a TabView lost its wiring for a sync, and a
+  page of a moved TabView for good (`mintedPanelId`). Measured: in headless
+  Chrome 152 on lesson 4.42, paused, Step kept all five quote elements and
+  focus on the moving quote, with no blur; with `moveBefore` deleted, focus
+  was still kept, and with the refocus also disabled it went to the body. On
+  the GrMob_Foldable emulator the ticking tape rotates with no drift in
+  logcat. Pinned by reconcile/move_test.go (exact patches, and 4,000
+  randomised passes applied as a host applies them, every keyed item kept as
+  itself), the structural transcript (a move step every host replays:
+  android/verify, ios/verify, and now wasm/verify's move_test.mjs, compared
+  after every step), `TestStockTickerStepIsAMoveOfEveryQuote`, and
+  move_test.mjs's identity, focus, chrome and bad-slot cases. Found on the
+  way: N-173. The StockTicker doc, `docs/components.md` and lesson 4.42 now
+  say a step moves the quotes on screen. The item as it stood:
+  **The reconciler has no move patch, so a keyed reorder is a replace of
+  every slot whose key changed.** `reconcile/doc.go` says so ("What it does
+  not do yet"); identity-based node IDs are named as the prerequisite.
+  Found by N-121's "a step arrives as moves" check: on the web, after a
+  Step of `comps.StockTicker` with the interval paused, none of the five
+  quote elements was reused (a scratch CDP probe compared element identity
+  before and after). The widget's doc, lesson 4.42 and `docs/components.md`
+  claimed a step reorders the nodes on screen; all three now say a step
+  never patches one quote's figures into another's slot and name the
+  replace. Visually identical on every target. The cost is transient native
+  state: on the web, focus on a quote would go with its element at each
+  step; Compose's `key(child.key)` in RowChildren keeps the keyed
+  composable, so TalkBack re-read a focused quote's new price at a tick
+  without losing it (2026-10-31, emulator). Low until a consumer needs a
+  reorder to keep focus or a scroll offset.
 
 - **N-113** · raised `2026-1017-2211-gallery-widget` · value low
   · closed 2026-12-02, `2026-1202-0231-n113-scale-rotatey-backface-gallery-turn` — core has three new paint transforms on all four
