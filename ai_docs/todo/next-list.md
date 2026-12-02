@@ -855,14 +855,6 @@ defect, which then becomes its own Open item.
     (Cross-Refs, not the default Interlinear). Done 2026-12-02 in Chrome 156
     on the emulator: the page opened on Psa 23:2 with the Cross-Refs tab
     selected and the Treasury of Scripture Knowledge under it.
-- **N-147** · raised 2026-11-13 (split from N-101) · value low
-  **VoiceOver on Discussion's header rows.** Android is heard and fixed
-  (N-101). On iOS a header row holds no controls, so grMobChildMode gives it
-  `.combine`, and its explicit label should replace the children: one stop,
-  "Ben, reply to Ana, 1h". That is reasoned, not heard. The simulator has no
-  VoiceOver, and the 2026-10-10 XCUITest tree listed "Ben" and "1h" as
-  nodes of their own, which does not fit a combine. Hear it on a device, or
-  check what that XCUITest tree really showed.
 - **N-148** · raised `2026-1114-0017-n009-ringing-alarms-alarmkit-full-screen-intent` · value medium
   **Ringing alarms on hardware.** Seen on the API 36 emulators and the iOS
   26.5 simulator (see N-009 in Closed). Still to see: the Fold6 behind a PIN
@@ -1063,6 +1055,25 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-147** · raised 2026-11-13 (split from N-101) · value low
+  · closed 2026-12-02 — the item's second route, done. On the iOS 26.5
+  simulator a temporary XCUITest (deleted) dumped 4.40's tree. Each header
+  row is one StaticText named for the row ("Ben, reply to Ana, 1h", "Chen,
+  reply to Ben, 45m", "Ana, 2h"), and "Ben", "Ben" and "1h" are its
+  *children* in that tree: the avatar (28 × 28), the name and the time. The
+  avatar is AccessibilityHidden in Go, so the subtree is SwiftUI's
+  automation view of a combined element, not stops VoiceOver makes. That is
+  a `.combine`'s shape and fits the reasoning; the 2026-10-10 reading listed
+  the children without their parent. VoiceOver itself is still unheard
+  (no device here), which N-002's iOS screen-reader checks carry. The item
+  as it stood:
+  **VoiceOver on Discussion's header rows.** Android is heard and fixed
+  (N-101). On iOS a header row holds no controls, so grMobChildMode gives it
+  `.combine`, and its explicit label should replace the children: one stop,
+  "Ben, reply to Ana, 1h". That is reasoned, not heard. The simulator has no
+  VoiceOver, and the 2026-10-10 XCUITest tree listed "Ben" and "1h" as
+  nodes of their own, which does not fit a combine. Hear it on a device, or
+  check what that XCUITest tree really showed.
 - **N-122** · raised `2026-1020-1933-core-swipe-gesture` · value medium
   · closed 2026-12-02, `2026-1202-0027-n114-n122-n123-n126-phone-browsers-cart-biblestudy-natives` — every check it lists is done. Compose and SwiftUI:
   a swipe from a tap zone steps once and fires no tap, a vertical drag over
