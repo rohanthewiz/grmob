@@ -180,7 +180,7 @@ with each item's `raised` traced back through all session docs.
   `<svg>`'s width as a number, which a container query unit could give
   inside a wrapper element. That wrapper would change the DOM both web
   targets share.
-- **N-170** · raised `SESSSTEM6` · value low
+- **N-170** · raised `2026-1202-0121-n162-n163-n165-n170-backglyph-rtl-overflow-floor-ios-percent-height` · value low
   **iOS resolves a percentage Width or Height other than 100% against the
   nearest container, not the parent.** grMobDimension maps "50%" to
   `containerRelativeFrame`, which takes a fraction of the nearest container
@@ -1023,7 +1023,7 @@ defect, which then becomes its own Open item.
 ## Closed
 
 - **N-165** · raised `2026-1201-1928-n164-border-under-content-natives` · value low
-  · closed 2026-12-02 — the guess was right: the flex layout measures a
+  · closed 2026-12-02, `2026-1202-0121-n162-n163-n165-n170-backglyph-rtl-overflow-floor-ios-percent-height` — the guess was right: the flex layout measures a
   child's base with no main-axis proposal, and "100%" is
   `frame(maxHeight: .infinity)`, which answers with its content's ideal
   height. FlexChildren now treats a Column child's `Height("100%")` as a
@@ -1086,7 +1086,7 @@ defect, which then becomes its own Open item.
     SwiftUI's transaction model, at the cost of an experimental API and a
     scope around every screen. (c) Leave the 240ms glitch.
 - **N-163** · raised `2026-1201-1910-n155-rounded-box-clips-nothing-natives-follow-css` · value low
-  · closed 2026-12-02 — both natives' Row floor reads Overflow. Android:
+  · closed 2026-12-02, `2026-1202-0121-n162-n163-n165-n170-backglyph-rtl-overflow-floor-ios-percent-height` — both natives' Row floor reads Overflow. Android:
   RowChildren's `scrollContainer` is a Scroll *or* a child whose Overflow is
   not "" or "visible", so rowChildWidth floors it at 0 (a declared MinWidth
   still floors it). iOS: `GrMobMinContent.flexItemWidth` returns 0 for such
@@ -1117,7 +1117,7 @@ defect, which then becomes its own Open item.
   that is too narrow for it: comps.StockTicker's tape is one (it pins its
   width, so not today).
 - **N-162** · raised `2026-1201-1130-n098-mirrors-rtl-disclosure-chevron` · value low
-  · closed 2026-12-02 — the comps check, the item's second option, chosen
+  · closed 2026-12-02, `2026-1202-0121-n162-n163-n165-n170-backglyph-rtl-overflow-floor-ios-percent-height` — the comps check, the item's second option, chosen
   over a `BackGlyphMirrors` field because a caller who picks an arrow wants it
   to point back. `backGlyphMirrors` gives the back control `core.MirrorsRTL()`
   when its label is one rune from Unicode's arrow and geometric-shape blocks
