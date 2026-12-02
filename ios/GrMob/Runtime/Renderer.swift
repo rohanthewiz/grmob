@@ -1060,8 +1060,29 @@ private struct FlexChildren: View {
             let stretches = GrMobFlexSolver.selfStretches(own, containerStretches: stretch)
             // A percentage floor along this stack's axis, resolved by the
             // layout against its own extent (GrMobFlexSolver.percentFloors).
-            let floor = GrMobMinSize.fraction(axis == .horizontal ? (child.style?.minWidth ?? "")
-                                                                  : (child.style?.minHeight ?? "")) ?? 0
+            //
+            // In a Column a percentage Height is one too (N-165). The
+            // child's own frame cannot resolve it: "100%" is
+            // frame(maxHeight: .infinity), and the layout measures a base
+            // with no main-axis proposal, which a flexible frame answers with
+            // its content's ideal height. An empty Box(Height("100%")) in a
+            // 60pt Box came out 0pt tall and drew nothing, where CSS resolves
+            // the percentage against the container's definite height. As a
+            // floor it gets fraction × extent when the extent is definite,
+            // and is unchanged when it is not (in a ScrollView), as CSS's
+            // percentage of an indefinite height is.
+            //
+            // "100%" only. It is the one percentage whose frame takes the
+            // slot it is given (a fill); every other percentage is
+            // containerRelativeFrame, a fraction of the nearest container
+            // (grMobDimension's documented approximation), which a floor here
+            // would not move. A Row's percentage Width is left alone too: as
+            // a floor it could not shrink, where CSS lets a 100% flex base
+            // shrink with its siblings.
+            let percentHeight: CGFloat = axis == .vertical && child.style?.height == "100%" ? 1 : 0
+            let floor = max(GrMobMinSize.fraction(axis == .horizontal ? (child.style?.minWidth ?? "")
+                                                                      : (child.style?.minHeight ?? "")) ?? 0,
+                            percentHeight)
             // A percentage cap along a Row, resolved the same way; a Column's
             // main axis is height, and MaxWidth is not read there.
             let cap = axis == .horizontal && resolvesPercentCaps
