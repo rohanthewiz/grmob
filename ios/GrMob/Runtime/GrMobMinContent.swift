@@ -187,6 +187,26 @@ enum GrMobMinContent {
         return capped(inner, node.style) + outerInsets(node.style)
     }
 
+    /// The CSS `min-width: auto` floor of a node as a flex item in a Row.
+    ///
+    /// Its min-content width (`width(of:)`), except for a box whose Overflow
+    /// is not "visible": CSS gives a scroll container an automatic minimum of
+    /// zero, so a squeezed Row can shrink an `Overflow("hidden")` child below
+    /// its content and the clip cuts it, as on the web. This is the width
+    /// twin of the overflow rule at the top of floorsHeightAtContent, and the
+    /// same rule Compose's rowChildWidth reads (N-163). A declared MinWidth
+    /// still floors the box, through its frame.
+    ///
+    /// At the item only, not inside `width(of:)`'s recursion. CSS zeroes the
+    /// item's own automatic minimum; the min-content size of a Row that
+    /// *holds* such a box, and so that Row's own floor in its parent, is still
+    /// measured from the content, overflow or not.
+    static func flexItemWidth(of node: GrMobNode) -> CGFloat {
+        let overflow = node.style?.overflow ?? ""
+        if !overflow.isEmpty && overflow != "visible" { return 0 }
+        return width(of: node)
+    }
+
     /// Whether a node is an `<img>` on the web targets: an Image with a src.
     /// htmlout writes a src-less Image as a `<div>`, which is not a replaced
     /// element and has no natural size. FlexChildren asks the same question

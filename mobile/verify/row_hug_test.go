@@ -140,10 +140,19 @@ func TestComposeDoesNotFloorAScrollContainerInARow(t *testing.T) {
 	// valuesOf, not codeOf: the check needs the "Scroll" literal, which
 	// codeOf masks out along with the comments.
 	children := valuesOf(t, kotlinRenderer, "private fun RowScope.RowChildren(")
-	if !strings.Contains(children, `scrollContainer = child.type == "Scroll",`) {
+	if !strings.Contains(children, `scrollContainer = child.type == "Scroll" ||`) {
 		t.Errorf("%s: RowChildren does not tell rowChildWidth that a Scroll child "+
 			"is a scroll container. Its min-content floor is then the whole strip, "+
 			"and a strip in a row overflows its siblings instead of scrolling.",
+			kotlinRenderer)
+	}
+	// Every scroll container CSS knows, not only core.Scroll: a box whose
+	// Overflow is not visible (N-163). Without it an Overflow("hidden") box in
+	// a squeezed Row is held open at its content where a browser and iOS
+	// (GrMobMinContent.flexItemWidth) shrink it and clip.
+	if !strings.Contains(children, `(child.style?.overflow ?: "").let { it.isNotEmpty() && it != "visible" }`) {
+		t.Errorf("%s: RowChildren does not count a box with a non-visible Overflow "+
+			"as a scroll container, so its min-content floor holds a squeezed row open.",
 			kotlinRenderer)
 	}
 	body := codeOf(t, kotlinRenderer, "private fun Modifier.rowChildWidth(")

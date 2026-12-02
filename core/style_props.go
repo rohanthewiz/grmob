@@ -89,11 +89,12 @@ func MinHeight(value string) StyleProp {
 // its curve, as a browser's scroll container does, and leave a square one
 // alone.
 //
-// On the web a box that is not "visible" has no automatic minimum size as a
-// flex item, as CSS specifies: a squeezed Row or Column can shrink it below
-// its content. iOS follows that for a height in a column; Android's floor does
-// not read Overflow. That is what a clipped strip wants, and the reason not to
-// spend "hidden" on a box only to round its corners when nothing reaches them.
+// A box that is not "visible" has no automatic minimum size as a flex item,
+// as CSS specifies: a squeezed Row or Column can shrink it below its content.
+// The web does this by CSS; both natives' Row floors read Overflow for it
+// (N-163), and iOS's Column floor does too. That is what a clipped strip
+// wants, and the reason not to spend "hidden" on a box only to round its
+// corners when nothing reaches them.
 func Overflow(value string) StyleProp {
 	return styleFunc(func(s *Style) {
 		s.Overflow = value // "hidden", "scroll", "visible"

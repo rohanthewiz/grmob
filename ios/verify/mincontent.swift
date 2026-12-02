@@ -369,6 +369,39 @@ func checkMinContent() -> [String] {
         problems.append("a Button with a declared width should floor at zero like any other node")
     }
 
+    // --- the row axis: a scroll container's floor is zero (N-163) ----------
+    //
+    // CSS gives a flex item whose overflow is not visible an automatic
+    // minimum of zero, so the Row's floor for it is zero while its own
+    // min-content, and that of a Row holding it, is still its content's.
+    let unbreakable = text("Supercalifragilistic")
+    var hiddenBox = GrMobStyle()
+    hiddenBox.overflow = "hidden"
+    let clippedBox = node("Box", style: hiddenBox, children: [unbreakable])
+    if GrMobMinContent.flexItemWidth(of: clippedBox) != 0 {
+        problems.append("an Overflow(hidden) child of a Row should floor at zero, as CSS's scroll containers do")
+    }
+    if GrMobMinContent.width(of: clippedBox) <= 0 {
+        problems.append("Overflow(hidden) must not change a box's own min-content width, only its floor as an item")
+    }
+    for value in ["scroll", "auto"] {
+        var s = GrMobStyle()
+        s.overflow = value
+        if GrMobMinContent.flexItemWidth(of: node("Box", style: s, children: [unbreakable])) != 0 {
+            problems.append("Overflow(\(value)) is a scroll container too and should floor at zero")
+        }
+    }
+    var shownBox = GrMobStyle()
+    shownBox.overflow = "visible"
+    let openBox = node("Box", style: shownBox, children: [unbreakable])
+    if GrMobMinContent.flexItemWidth(of: openBox) != GrMobMinContent.width(of: openBox) {
+        problems.append("Overflow(visible) is the initial value and should keep the content floor")
+    }
+    let rowHoldingIt = node("Row", children: [clippedBox])
+    if GrMobMinContent.flexItemWidth(of: rowHoldingIt) <= 0 {
+        problems.append("a Row holding a clipped box still floors at its content: the zero is the clipped item's own")
+    }
+
     // --- the column axis: which children floor at their base height -------
     //
     // No number is pinned, because the layout measures the height. The

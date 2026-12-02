@@ -1102,7 +1102,7 @@ private struct FlexChildren: View {
                 // deliberately floors at zero.
                 .layoutValue(key: GrMobFlexMin.self,
                              value: axis == .horizontal
-                                 ? GrMobMinContent.width(of: child)
+                                 ? GrMobMinContent.flexItemWidth(of: child)
                                  : (GrMobMinContent.floorsHeightAtContent(child) ? .infinity : 0))
         }
     }

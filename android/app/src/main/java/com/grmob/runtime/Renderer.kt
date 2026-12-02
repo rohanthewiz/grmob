@@ -2563,7 +2563,11 @@ private fun RowScope.RowChildren(
                     minWidth = child.style?.minWidth ?: "",
                     maxWidth = child.style?.maxWidth ?: "",
                     hug = hugsRowOffer(child),
-                    scrollContainer = child.type == "Scroll",
+                    // A Scroll, or any box whose Overflow is not visible:
+                    // CSS's scroll containers, whose automatic minimum is
+                    // zero (N-163; iOS's GrMobMinContent.flexItemWidth).
+                    scrollContainer = child.type == "Scroll" ||
+                        (child.style?.overflow ?: "").let { it.isNotEmpty() && it != "visible" },
                 )
             }
             // core.Style.AlignSelf overrides the row's verdict for this child
@@ -2682,6 +2686,13 @@ private fun isPlainStrip(child: GrMobNode): Boolean =
  * measured at min(offer, content) like any other plain strip (hugsRowOffer),
  * scrolling when the content is wider. The intrinsic query is skipped too,
  * since its answer would be thrown away. A declared MinWidth still floors it.
+ *
+ * The flag covers every scroll container CSS knows, not only core.Scroll:
+ * any child whose Overflow is not "visible" ("hidden", "scroll", "auto").
+ * An Overflow("hidden") box in a Row too narrow for it shrinks below its
+ * content and clips, as in a browser, rather than holding the row open at
+ * its min-content (N-163). iOS reads the same rule in
+ * GrMobMinContent.flexItemWidth.
  *
  * # The defect it exists for
  *

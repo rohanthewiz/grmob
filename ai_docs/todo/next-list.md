@@ -180,17 +180,6 @@ with each item's `raised` traced back through all session docs.
   `<svg>`'s width as a number, which a container query unit could give
   inside a wrapper element. That wrapper would change the DOM both web
   targets share.
-- **N-163** · raised `2026-1201-1910-n155-rounded-box-clips-nothing-natives-follow-css` · value low
-  **Neither native's flex floor reads `Overflow`.** CSS gives a flex item
-  whose overflow is not `visible` no automatic minimum (`min-width: auto`
-  computes to 0), so a squeezed Row can shrink an `Overflow("hidden")` child
-  below its content. iOS honours that only for a height in a column
-  (`GrMobMinContent.floorsHeightAtContent`); its width floor and Android's
-  (`scrollContainer` is `child.type == "Scroll"` alone) hold such a child at
-  its min-content. Found while documenting core.Overflow for N-155; nobody
-  has hit it. Matters as soon as an `Overflow("hidden")` box sits in a Row
-  that is too narrow for it: comps.StockTicker's tape is one (it pins its
-  width, so not today).
 - **N-165** · raised `2026-1201-1928-n164-border-under-content-natives` · value low
   **On iOS a child sized `Width("100%")`/`Height("100%")` with no content
   of its own draws nothing inside a fixed-size Box.** Found by N-164's probe:
@@ -1064,6 +1053,37 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-163** · raised `2026-1201-1910-n155-rounded-box-clips-nothing-natives-follow-css` · value low
+  · closed 2026-12-02 — both natives' Row floor reads Overflow. Android:
+  RowChildren's `scrollContainer` is a Scroll *or* a child whose Overflow is
+  not "" or "visible", so rowChildWidth floors it at 0 (a declared MinWidth
+  still floors it). iOS: `GrMobMinContent.flexItemWidth` returns 0 for such
+  a child and `width(of:)` otherwise, and the Row's GrMobFlexMin reads it.
+  The zero is the item's own floor only: a Row holding the box still floors
+  at its content, as CSS's min-content contribution does. Seen with a
+  temporary probe at the top of 4.41 (reverted, both devices reinstalled
+  from HEAD): a 220px Row of "Label" and a box holding
+  "Supercalifragilisticexpialidocious". With `Overflow("hidden")` the box
+  ends at the row's edge on the emulator, the simulator and in headless
+  Chrome (measured: box 76.4 + 175.6 = row 32 + 220), the word wrapping
+  inside it on all three. With `Overflow("visible")` it holds open at its
+  word and runs past the row on all three. ios/verify (new row-axis checks
+  in mincontent.swift, break-tested), mobile/verify (the
+  `TestComposeDoesNotFloorAScrollContainerInARow` pin now names the Overflow
+  read), android/verify and core pass. Nothing in comps or the tutorial
+  puts a non-visible Overflow box directly in a Row, so no screen moves.
+  `core.Overflow`'s doc no longer says Android ignores it. The item as it
+  stood:
+  **Neither native's flex floor reads `Overflow`.** CSS gives a flex item
+  whose overflow is not `visible` no automatic minimum (`min-width: auto`
+  computes to 0), so a squeezed Row can shrink an `Overflow("hidden")` child
+  below its content. iOS honours that only for a height in a column
+  (`GrMobMinContent.floorsHeightAtContent`); its width floor and Android's
+  (`scrollContainer` is `child.type == "Scroll"` alone) hold such a child at
+  its min-content. Found while documenting core.Overflow for N-155; nobody
+  has hit it. Matters as soon as an `Overflow("hidden")` box sits in a Row
+  that is too narrow for it: comps.StockTicker's tape is one (it pins its
+  width, so not today).
 - **N-162** · raised `2026-1201-1130-n098-mirrors-rtl-disclosure-chevron` · value low
   · closed 2026-12-02 — the comps check, the item's second option, chosen
   over a `BackGlyphMirrors` field because a caller who picks an arrow wants it
