@@ -1121,11 +1121,35 @@ internal fun animatedStyle(s: GrMobStyle?): GrMobStyle? {
     LaunchedEffect(s.opacity, s.transitionMs) {
         alpha.animateTo(s.opacity, s.transitionTween())
     }
+    // core.Rotate, core.RotateY and core.Scale under the same Transition: the
+    // angle and the factor eased as numbers, which is what CSS does between
+    // two rotate()/rotateY()/scale() functions and what SwiftUI's
+    // animatableData does. So 0 → 180 sweeps through 90 (a card turning
+    // over, its back face appearing the frame the angle passes it), and
+    // Rotate's winding is honoured: 350 → 370 turns 20 degrees forwards.
+    // Rotate used to snap here while the other targets eased it; a turn that
+    // snapped would be no turn at all, so all three go together. Each starts
+    // at the value the node arrived with, so nothing animates on first
+    // composition. s.scale is the resolved factor (GrMobStyle.scaleOf), so an
+    // undeclared Scale eases back to 1 like any other target.
+    val rot = remember { FloatAnimatable(s.rotate) }
+    val rotY = remember { FloatAnimatable(s.rotateY) }
+    val scl = remember { FloatAnimatable(s.scale) }
+    LaunchedEffect(s.rotate, s.rotateY, s.scale, s.transitionMs) {
+        launch { rot.animateTo(s.rotate, s.transitionTween()) }
+        launch { rotY.animateTo(s.rotateY, s.transitionTween()) }
+        launch { scl.animateTo(s.scale, s.transitionTween()) }
+    }
     return s.copy(
         background = bg.value,
         opacity = alpha.value.coerceIn(0f, 1f),
         translateX = GrMobShift(tx.value, txf.value),
         translateY = GrMobShift(ty.value, tyf.value),
+        rotate = rot.value,
+        rotateY = rotY.value,
+        // An overshooting easing may dip a shrink below zero for a frame,
+        // where a negative scale would reflect the box.
+        scale = scl.value.coerceAtLeast(0f),
     )
 }
 

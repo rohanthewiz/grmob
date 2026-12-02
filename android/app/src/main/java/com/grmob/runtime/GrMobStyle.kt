@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
@@ -63,6 +64,7 @@ import kotlin.math.roundToInt
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
@@ -157,6 +159,25 @@ data class GrMobStyle(
      * read as "unset" and the node would flash opaque as its fade ended.
      */
     val opacity: Float = 1f,
+    /**
+     * core.Scale, already resolved to the factor to draw with: 1 when the
+     * node declared nothing, 0 for core.ScaleNone. Resolved at parse for
+     * [opacity]'s reason: animatedStyle writes each frame's factor back with
+     * `copy`, and a frame that has reached 0 must stay a 0. See [scaleOf].
+     */
+    val scale: Float = 1f,
+    /**
+     * core.RotateY: degrees about the node's own vertical centre line, in
+     * perspective, leading-relative (a positive angle sends the trailing edge
+     * away). Applied by [TurnElement], between the spin and the reflection;
+     * see core.RotateY. Defaulted for the reason [glideMs] is.
+     */
+    val rotateY: Float = 0f,
+    /**
+     * core.BackfaceHidden: [TurnElement] draws the node at alpha 0 while its
+     * own [rotateY] has turned it away (core.Style.TurnedAway).
+     */
+    val backfaceHidden: Boolean = false,
     /**
      * core.Overflow, read as a clip in boxModifier. "hidden" clips the box
      * to its bounds, or to its shape when it has a corner radius: it is what
@@ -432,6 +453,20 @@ data class GrMobStyle(
         }
 
         /**
+         * The factor a wire Scale asks for: 1 when nothing was sent (the CSS
+         * initial value), 0 for core.ScaleNone, and the number otherwise, with
+         * any other negative read as 0 and a non-finite one as unset.
+         *
+         * The mirror of core.Style.ScaleFactor and of GrMobStyle.swift's
+         * scale(of:). wasm/verify's scale_test.go pins both arms.
+         */
+        fun scaleOf(scale: Float): Float = when {
+            scale == 0f || !scale.isFinite() -> 1f
+            scale < 0f -> 0f
+            else -> scale
+        }
+
+        /**
          * Reads one core.Style value where [r] stands, an object or null, on
          * whichever thread is decoding (GrMobPatches; the runtime's decode
          * thread). The style is read into a map and then decoded field by
@@ -470,6 +505,9 @@ data class GrMobStyle(
                 translateY = GrMobShift.parse(obj.optString("TranslateY")),
                 mirrorRTL = obj.optBoolean("MirrorRTL", false),
                 opacity = alphaOf(obj.optDouble("Opacity", 0.0).toFloat()),
+                scale = scaleOf(obj.optDouble("Scale", 0.0).toFloat()),
+                rotateY = obj.optDouble("RotateY", 0.0).toFloat(),
+                backfaceHidden = obj.optBoolean("BackfaceHidden", false),
                 overflow = obj.optString("Overflow"),
                 align = obj.optString("Align"),
                 display = obj.optString("Display"),
@@ -917,6 +955,16 @@ fun GrMobStyle?.boxModifier(
     // layout bounds' centre, so the order between the two alone draws the
     // same pixels. Guarded like rotate, so a still node gains no layout node.
     if (spinMs != 0) m = m.then(SpinElement(spinMs))
+    // core.RotateY, directly inside the spin and outside the reflection, the
+    // order core's turn.go fixes for every target: the web's transform list
+    // leads with the perspective and the turn, and Spin's individual `rotate`
+    // sits outside the whole list. A layout modifier node rather than
+    // Modifier.graphicsLayer because the turn is leading-relative and a
+    // layer's block cannot read the layout direction (MirrorNode's reason).
+    // Guarded like the rest: a node that neither turns nor hides its back
+    // gains no node. A BackfaceHidden node at zero takes one anyway, so its
+    // layer is already there when a Transition starts turning it.
+    if (rotateY != 0f || backfaceHidden) m = m.then(TurnElement(rotateY, backfaceHidden))
     // core.MirrorsRTL, between the two rotations, and there the order stops
     // being free: a reflection does not commute with a turn. Outside the
     // fixed angle, so the node is turned first and the turned node reflected
@@ -931,6 +979,15 @@ fun GrMobStyle?.boxModifier(
     // gains no layout node.
     if (mirrorRTL) m = m.then(MirrorElement)
     if (rotate != 0f) m = m.rotate(rotate)
+    // core.Scale, innermost of the transforms (CSS's last function in the
+    // list), about the layout bounds' centre like the rotations. A uniform
+    // scale commutes with the in-plane turn and the reflection, so only its
+    // place inside the RotateY layer matters: a scaled card turns over as a
+    // bigger card. A graphics layer, so the whole painted box below it
+    // (shadow, fill, border, content) scales and pointer input is mapped
+    // through it, which is how the touch target follows the pixels.
+    // Guarded: an unscaled node gains no layer.
+    if (scale != 1f) m = m.scale(scale)
 
     val shape = grMobShape(this)
     if (alphaOnShadow) {
@@ -1950,6 +2007,97 @@ private class MirrorNode : Modifier.Node(), LayoutModifierNode {
         val rtl = layoutDirection == LayoutDirection.Rtl
         return layout(placeable.width, placeable.height) {
             if (rtl) placeable.placeWithLayer(0, 0) { scaleX = -1f } else placeable.place(0, 0)
+        }
+    }
+}
+
+/**
+ * core.RotateY and core.BackfaceHidden on Compose: a graphics layer turned
+ * about its vertical centre line (rotationY, about the layer's default
+ * origin, its centre), seen from core.TurnPerspective, and drawn at alpha 0
+ * while turned away if the node hides its back.
+ *
+ * # The camera distance
+ *
+ * A layer's cameraDistance is not in pixels. Compose hands it to
+ * RenderNode.setCameraDistance unchanged (checked in the 1.10 bytecode:
+ * GraphicsLayerOwnerLayer and GraphicsLayerV29 pass it straight through), and
+ * the render node places Skia's camera that many inches away at 72 points an
+ * inch, so the projection's distance is 72 × cameraDistance device pixels.
+ * CSS's perspective(1000px) is 1000 CSS px, which this runtime draws as dp, so
+ * the distance that matches it is 1000 × density / 72. The platform's default
+ * of 8 is 576 device pixels at any density: a much steeper perspective on a
+ * dense screen, which is why it is never left in place here.
+ *
+ * # Direction
+ *
+ * A layer's rotationY is physical, and core.RotateY is leading-relative, so
+ * the angle is negated under RTL here, where the MeasureScope knows the
+ * direction (MirrorNode's reason for being a layout node). The sign in LTR,
+ * [ROTATION_Y_SIGN], makes a positive angle send the right edge away, as
+ * CSS's rotateY() does.
+ *
+ * # The back face
+ *
+ * Facing is core.Style.TurnedAway, transliterated: a negative cosine of the
+ * node's own angle. The alpha is read in the layer block, which runs again
+ * whenever the angle changes, so under a Transition the face disappears in
+ * the frame the eased angle passes 90 degrees. An alpha-0 layer still takes
+ * pointer input on Compose; core.BackfaceHidden says so, and a caller marks
+ * the turned-away face Inert.
+ *
+ * Layout-transparent like [SpinNode]: measured and sized exactly as without
+ * the turn. A data class, so a recomposition with the same angle keeps the
+ * node, and a changed one updates it in place: the angle is state the layer
+ * block reads, so only that block runs again.
+ */
+private data class TurnElement(val degrees: Float, val backfaceHidden: Boolean) :
+    ModifierNodeElement<TurnNode>() {
+    override fun create() = TurnNode(degrees, backfaceHidden)
+
+    override fun update(node: TurnNode) {
+        node.degrees = degrees
+        node.backfaceHidden = backfaceHidden
+    }
+}
+
+/**
+ * The sign that turns CSS's rotateY() into Compose's rotationY: positive
+ * there sends the right edge away from the viewer. A named constant because
+ * it is the one number here a screenshot, not a type check, settles. Settled
+ * on the GrMob_Foldable emulator (2026-12-02): a 200 × 100 dp probe at
+ * RotateY(40) drew its left edge 281 px tall and its right 247 px, CSS's
+ * 280.5 and 246.6 at density 2.625, and the reverse under an `ar` locale.
+ * Skia's camera turns about -y, so the platform's positive is CSS's.
+ */
+private const val ROTATION_Y_SIGN = 1f
+
+/** core.TurnPerspective, restated; mobile/verify holds it to the Go constant. */
+private const val TURN_PERSPECTIVE_DP = 1000f
+
+private class TurnNode(degrees: Float, backfaceHidden: Boolean) :
+    Modifier.Node(), LayoutModifierNode {
+    // State, read only inside the layer block, so a changed angle (every
+    // frame of a Transition, through animatedStyle) re-runs that block alone:
+    // no re-measure and no re-placement, SpinNode's economy. Auto-invalidation
+    // is off for the same reason; it would re-measure on every update.
+    var degrees by mutableFloatStateOf(degrees)
+    var backfaceHidden by mutableStateOf(backfaceHidden)
+    override val shouldAutoInvalidate: Boolean get() = false
+
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        val leading = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
+        val camera = TURN_PERSPECTIVE_DP * density / 72f
+        return layout(placeable.width, placeable.height) {
+            placeable.placeWithLayer(0, 0) {
+                rotationY = ROTATION_Y_SIGN * leading * degrees
+                cameraDistance = camera
+                // core.Style.TurnedAway: a negative cosine of the node's own
+                // angle. The direction does not change it (cos is even).
+                val away = kotlin.math.cos(Math.toRadians(degrees.toDouble())) < 0.0
+                alpha = if (backfaceHidden && away) 0f else 1f
+            }
         }
     }
 }

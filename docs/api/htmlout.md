@@ -58,6 +58,7 @@ Package htmlout exports a rendered core.Node tree as a standalone HTML document.
 - [`func TextAlignFor`](#func-textalignfor)
 - [`func TextAligns`](#func-textaligns)
 - [`func TransparentTypes`](#func-transparenttypes)
+- [`func TurnTransform`](#func-turntransform)
 - [`func ZeroesFieldFloor`](#func-zeroesfieldfloor)
 
 ## Constants
@@ -92,7 +93,7 @@ MirrorTransform is core.MirrorsRTL's transform function: a horizontal reflection
 const MirrorTransform = "scale(var(--grmob-inline, 1), 1)"
 ```
 
-<small>[htmlout/export.go:288](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L288)</small>
+<small>[htmlout/export.go:293](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L293)</small>
 
 ## Functions
 
@@ -446,7 +447,7 @@ func InputModeFor(kind string) string
 
 InputModeFor maps a core.KeyboardKind to HTML's inputmode: the attribute a mobile browser reads to choose its software keyboard. "" is no attribute, the browser's text keyboard. Exported for the WASM runtime's table to be checked against, as InputTypeFor is.
 
-<small>[htmlout/export.go:1029](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L1029)</small>
+<small>[htmlout/export.go:1076](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L1076)</small>
 
 ### func InputTypeFor
 
@@ -514,7 +515,7 @@ display and background are deliberately not in it. Both are prop-driven, and the
 
 A copy, not the slice itself, for the reason StackAxes returns one: a package-level slice is reachable and writable by any importer.
 
-<small>[htmlout/export.go:1375](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L1375)</small>
+<small>[htmlout/export.go:1422](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L1422)</small>
 
 ### func ObjectFitFor
 
@@ -695,6 +696,16 @@ func TransparentTypes() []string
 TransparentTypes returns the transparent node types, sorted so that a test looping over them reports in a stable order. Exported for the same reason Tags is: the WASM conformance test has to know which types are excluded from the tag comparison, and a hand-written list there would be exactly the untracked second copy this file exists to remove.
 
 <small>[htmlout/tag.go:264](https://github.com/rohanthewiz/grmob/blob/master/htmlout/tag.go#L264)</small>
+
+### func TurnTransform
+
+```go
+func TurnTransform(deg float64) string
+```
+
+TurnTransform is core.RotateY's two transform functions for an angle: the fixed perspective, then the turn, its angle multiplied by --grmob-inline so that a positive angle sends the trailing edge away in either layout direction. Exported so wasm/verify can hold the WASM runtime's restatement to it, as MirrorTransform is held.
+
+<small>[htmlout/export.go:370](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L370)</small>
 
 ### func ZeroesFieldFloor
 

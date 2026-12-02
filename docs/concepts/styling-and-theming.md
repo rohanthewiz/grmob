@@ -46,7 +46,7 @@ difference is structural rather than an oversight:
 
 | group | Android | iOS | WASM DOM | `htmlout` |
 |---|---|---|---|---|
-| typography, color, box model, borders, `Shadow`, `Gap`, `RowGap`/`ColumnGap`, `Justify`, `AlignItems`, `AlignSelf`, `FlexWrap`, `StackAlign`, `Transition`, `Rotate`, `Spin`, `Translate`, `Glide`, `Opacity`, `MirrorsRTL`, accessibility, `Disabled` | yes | yes | yes | yes |
+| typography, color, box model, borders, `Shadow`, `Gap`, `RowGap`/`ColumnGap`, `Justify`, `AlignItems`, `AlignSelf`, `FlexWrap`, `StackAlign`, `Transition`, `Rotate`, `Spin`, `Translate`, `Glide`, `Opacity`, `MirrorsRTL`, `Scale`, `RotateY`, `BackfaceHidden`, accessibility, `Disabled` | yes | yes | yes | yes |
 | `Position` + `Top`/`Right`/`Bottom`/`Left`/`ZIndex`, `MaxHeight`, `WhiteSpace`, `FlexBasis`, `FlexDirection`, `Inert` | — | — | yes | yes |
 | `MinWidth`, `MinHeight` | px, % | px, % | yes | yes |
 | `Overflow` | `hidden` only | `hidden` only | yes | yes |
@@ -1751,6 +1751,49 @@ RTL. `Spin` turns the reflected node in the direction it was asked for, and
 
 On a `Canvas` it becomes the canvas's own `CanvasMirrorsRTL`, which also reflects
 taps back into the drawing and keeps `CanvasText` readable.
+
+## Scaling and turning over
+
+`Scale(f)` magnifies a node about its own centre: 2 is twice the size, 0 is
+nothing. `RotateY(deg)` turns it about its vertical centre line in
+perspective, so one edge comes toward you and the other recedes.
+`BackfaceHidden()` stops a node drawing while its own `RotateY` has turned it
+past 90 degrees. Two faces that each hide their backs make a card that turns
+over:
+
+```go
+turn := core.Transition(450, core.EaseOut)
+front := core.Box(core.RotateY(angle), core.BackfaceHidden(), turn /* … */)
+back := core.Box(core.RotateY(angle-180), core.BackfaceHidden(), turn /* … */)
+// angle 0 shows the front; 180 shows the back, the two turning as one card.
+```
+
+**Paint only.** Like `Rotate`, the box keeps its size and place. A grown or
+turned box draws past its edges, and a parent's `Overflow("hidden")` clips it.
+
+**Leading, not left.** A positive `RotateY` sends the trailing edge away: the
+right edge in English, the left in Arabic, as `Translate` follows the layout.
+
+**One perspective.** The viewer is `core.TurnPerspective` (1000) px from the
+screen on every target. A 200 × 100 card at 40 degrees draws its near edge
+about 107 tall and its far edge about 94, measured the same on the Android
+emulator, in SwiftUI and in CSS.
+
+**Order.** From the outside in: `Translate`, `Spin`, the turn, `MirrorsRTL`,
+`Rotate`, `Scale`. A scaled card turns over as a bigger card.
+
+**A hidden face is only not drawn.** It is still read by screen readers, and on
+Compose it still takes taps. Mark the face that is turned away `Inert` and
+`AccessibilityHidden` as well, as `comps.Gallery`'s turn does.
+
+| target | mapping |
+|---|---|
+| htmlout / WASM | `transform: perspective(1000px) rotateY(calc(var(--grmob-inline, 1) * Ndeg)) … scale(N)`, `backface-visibility: hidden` |
+| Compose | `Modifier.scale`; a layout modifier node with a graphics layer's `rotationY`, `cameraDistance = 1000 × density / 72`, and alpha 0 while turned away |
+| SwiftUI | one GeometryEffect (`GrMobTurn`) that builds CSS's projection matrix and shrinks a turned-away hidden face to nothing |
+
+`Scale(0)` is stored as `core.ScaleNone` (-1) for `Opacity`'s reason: an
+unset scale is 1, so a zero has to be told apart from "not set".
 
 ## Transitions
 

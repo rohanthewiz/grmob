@@ -218,6 +218,65 @@ func TestGalleryFlipShowsTheBack(t *testing.T) {
 	}
 }
 
+// The turn: each face on its own layer, both hiding their backs, the front
+// at 0 and the back half a revolution round; flipping moves both by +180, so
+// they turn as one card, and the face turned away leaves the reader and the
+// pointer as the crossfade's hidden face does.
+func TestGalleryTurnTurnsBothFacesTogether(t *testing.T) {
+	g := Gallery{Items: galleryItems(), Motion: GalleryMotion{Flip: GalleryFlipTurn}}
+	ctx, n := renderDebug(t, g)
+
+	// The turning layers of the current card, front first.
+	layers := func(n *core.Node) []*core.Node {
+		var out []*core.Node
+		walk(galleryCard(n, "1 of 3, Fjord"), func(x *core.Node) {
+			if x.Style != nil && x.Style.BackfaceHidden {
+				out = append(out, x)
+			}
+		})
+		return out
+	}
+	check := func(n *core.Node, front, back float64) {
+		t.Helper()
+		l := layers(n)
+		if len(l) != 2 {
+			t.Fatalf("want two turning layers, found %d", len(l))
+		}
+		if l[0].Style.RotateY != front || l[1].Style.RotateY != back {
+			t.Errorf("front at %v and back at %v, want %v and %v",
+				l[0].Style.RotateY, l[1].Style.RotateY, front, back)
+		}
+		if findFirst(l[0], func(x *core.Node) bool { return x.Type == "Image" }) == nil {
+			t.Error("the first layer holds the picture: the front")
+		}
+		if findText(l[1], "Length") == nil {
+			t.Error("the second layer holds the Details: the back")
+		}
+		// Each layer carries a whole frame, so the corners turn with it.
+		for _, layer := range l {
+			if frame := layer.Children[0]; frame.Style.Overflow != "hidden" {
+				t.Errorf("a turning layer's child is not a clipped frame: %+v", frame.Style)
+			}
+		}
+	}
+	check(n, 0, -180)
+
+	galleryTap(t, ctx, n, "Details")
+	n = galleryPass(t, ctx, g)
+	check(n, 180, 0)
+
+	// The face turned away is out of reach; the one facing is not.
+	front := findFirst(layers(n)[0], func(x *core.Node) bool { return x.Style != nil && x.Style.Inert })
+	if front == nil || !front.Style.AccessibilityHidden {
+		t.Error("the turned-away front is hidden from readers and inert")
+	}
+	if back := layers(n)[1]; findFirst(back, func(x *core.Node) bool {
+		return x.Style != nil && x.Style.AccessibilityHidden && x.Type == "Scroll"
+	}) != nil {
+		t.Error("the back that faces the reader is hidden from them")
+	}
+}
+
 // The Back slot replaces Details on the back face.
 func TestGalleryBackSlotWins(t *testing.T) {
 	_, n := renderDebug(t, Gallery{Items: galleryItems(), State: GalleryState{Index: 2, Flipped: true}})

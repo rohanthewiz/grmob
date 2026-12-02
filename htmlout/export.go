@@ -156,8 +156,9 @@ func motionRule(b *element.Builder, wanted bool, rule string) (x any) {
 // here so that one walk answers "is there a head, and what is in it".
 //
 // translatesX is named for its first reader and now means "something reads
-// --grmob-inline": a translate along x, a glide, a CanvasMirrorsRTL canvas
-// and a core.MirrorsRTL node all do, and all need the one direction rule.
+// --grmob-inline": a translate along x, a glide, a CanvasMirrorsRTL canvas,
+// a core.MirrorsRTL node and a core.RotateY turn all do, and all need the one
+// direction rule.
 type motion struct {
 	spins, glides, transitions, translatesX bool
 	borderBox                               bool
@@ -227,7 +228,11 @@ func treeMotion(n *core.Node) (m motion) {
 		// so a mirroring node needs the rule a translate along x does.
 		// Without it the export draws unmirrored, which is right for every
 		// left-to-right document and wrong for every right-to-left one.
-		m.translatesX = m.glides || translateLength(n.Style.TranslateX) != "" || n.Style.MirrorRTL
+		m.translatesX = m.glides || translateLength(n.Style.TranslateX) != "" || n.Style.MirrorRTL ||
+			// core.RotateY is leading-relative too: its angle is multiplied
+			// by the same --grmob-inline, so a turned node, or a
+			// BackfaceHidden one whose turn is always written, needs the rule.
+			turns3D(n.Style)
 		m.borderBox = needsBorderBox(n)
 	}
 	// A core.CanvasMirrorsRTL canvas reads --grmob-inline as well (see
@@ -288,7 +293,7 @@ func translateDecl(s *core.Style) string {
 const MirrorTransform = "scale(var(--grmob-inline, 1), 1)"
 
 // transformDecl is the value of the CSS `transform` property for a style, or
-// "" when the node neither mirrors nor turns. Nothing at all rather than an
+// "" when the node neither mirrors, turns nor scales. Nothing at all rather than an
 // identity transform, for translateDecl's reason: any transform declaration
 // makes the element a containing block for its fixed-position descendants.
 //
@@ -311,10 +316,27 @@ const MirrorTransform = "scale(var(--grmob-inline, 1), 1)"
 // still points down under RTL). Spin's `rotate` and Translate's `translate`
 // stay outside the whole list, as they were.
 //
-// The WASM runtime's styleFromGrMob builds the same string from the same two
+// # The turn and the scale join the same list
+//
+// core.RotateY and core.Scale are functions in this list too, at the two
+// ends, which is the order core's turn.go fixes for every target:
+//
+//	perspective(1000px) rotateY(…)  scale(var(--grmob-inline, 1), 1)  rotate(…)  scale(N)
+//	└──── turned over last ───────┘ └──── reflected ────────────────┘ └ turned ┘ └ first ┘
+//
+// The perspective has to lead: it projects whatever the functions to its
+// right have built, so anywhere else it would flatten the turn. Scale could
+// have been the individual `scale` property, but that is a Canvas's own
+// (CanvasMirrorsRTL, above), and inside the list it sits where every native
+// puts it, innermost.
+//
+// The WASM runtime's styleFromGrMob builds the same string from the same
 // fields.
 func transformDecl(s *core.Style) string {
 	var parts []string
+	if turns3D(s) {
+		parts = append(parts, TurnTransform(s.RotateY))
+	}
 	if s.MirrorRTL {
 		parts = append(parts, MirrorTransform)
 	}
@@ -322,7 +344,32 @@ func transformDecl(s *core.Style) string {
 	if s.Rotate != 0 {
 		parts = append(parts, fmt.Sprintf("rotate(%gdeg)", s.Rotate))
 	}
+	// core.Scale, read through ScaleFactor so the ScaleNone rule is core's
+	// statement: -1 on the wire is scale(0). Undeclared writes nothing.
+	if factor, declared := s.ScaleFactor(); declared {
+		parts = append(parts, fmt.Sprintf("scale(%g)", factor))
+	}
 	return strings.Join(parts, " ")
+}
+
+// turns3D reports whether a style's transform list leads with the turn: a
+// non-zero RotateY, or BackfaceHidden at any angle. The second arm is what
+// keeps a card face's perspective constant through a turn to or from zero
+// (see core.RotateY, "Zero"): with the turn always written, CSS interpolates
+// rotateY() against rotateY() instead of against `none`, whose identity
+// perspective would flatten the visible half of the turn.
+func turns3D(s *core.Style) bool {
+	return s.RotateY != 0 || s.BackfaceHidden
+}
+
+// TurnTransform is core.RotateY's two transform functions for an angle: the
+// fixed perspective, then the turn, its angle multiplied by --grmob-inline
+// so that a positive angle sends the trailing edge away in either layout
+// direction. Exported so wasm/verify can hold the WASM runtime's restatement
+// to it, as MirrorTransform is held.
+func TurnTransform(deg float64) string {
+	return fmt.Sprintf("perspective(%dpx) rotateY(calc(var(--grmob-inline, 1) * %gdeg))",
+		core.TurnPerspective, deg)
 }
 
 // translateLength normalises one axis of core.Translate: "Npx" or a bare
@@ -2197,6 +2244,12 @@ func styleValue(s *core.Style, nodeType string) string {
 	// is a function inside `transform` and not the `scale` property.
 	if decl := transformDecl(s); decl != "" {
 		styles = append(styles, "transform:"+decl)
+	}
+	// core.BackfaceHidden: the browser decides facing from the element's own
+	// transform, which is the rule the natives transliterate (Style.TurnedAway).
+	// The turn itself is always in the list above when this is set.
+	if s.BackfaceHidden {
+		styles = append(styles, "backface-visibility:hidden")
 	}
 	// core.Opacity, read through OpacityFactor so that the OpacityClear rule
 	// (-1 on the wire is an alpha of zero) is core's statement and not a

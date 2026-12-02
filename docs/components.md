@@ -3464,9 +3464,13 @@ Other notes:
 - Details states its expansion, and the in-place Zoom and Autoplay state
   whether they are on. Autoplay always has a pause control (WCAG 2.2.2) and
   pauses while a card is flipped or zoomed.
-- What core does not have yet: a 3-D flip (`Rotate` turns only about the
-  axis out of the screen), and a scale transform or pinch. The gallery uses
-  the closest portable stand-in for each and says so in its doc.
+- `Motion.Flip` is a crossfade (the zero value), a rise, a turn or none.
+  `GalleryFlipTurn` turns the whole card over in perspective with
+  `core.RotateY` and `core.BackfaceHidden`, each face on its own layer. At
+  the turn's widest the near edge grows past the card and is clipped by the
+  stage for a few frames.
+- Zoom is still a bigger box, not a magnification: core has `Scale` now, but
+  no pinch or pan gesture to choose what a magnified picture shows.
 - Controlled with no `OnChange` raises `ConcernGalleryFrozen`.
 
 ## ActionSheet

@@ -175,8 +175,8 @@ var Packages = []Pkg{
 		}, {
 			Slug:  "style-props",
 			Title: "Styling: style props",
-			Blurb: "The StyleProp constructors: spacing and per-side insets, flex, typography, colour, borders, per-corner radii, right-to-left mirroring and animation.",
-			Files: []string{"style_props.go", "margin_sides.go", "padding_sides.go", "corners.go", "opacity.go", "mirror.go", "animation.go"},
+			Blurb: "The StyleProp constructors: spacing and per-side insets, flex, typography, colour, borders, per-corner radii, right-to-left mirroring, scaling and turning over, and animation.",
+			Files: []string{"style_props.go", "margin_sides.go", "padding_sides.go", "corners.go", "opacity.go", "mirror.go", "turn.go", "animation.go"},
 		}, {
 			Slug:  "theme",
 			Title: "Theming",

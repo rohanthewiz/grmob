@@ -1742,9 +1742,9 @@ Motion.Transition picks how cards change:
 	              the leading edge, and Previous brings it back on top
 	none          cards swap with no motion
 
-Motion.Flip picks how the back face appears: a crossfade (zero), a rise from the bottom edge, or none. Every duration is a field whose zero is a default, whose negative snaps, and which shares one Easing. Under the platform's reduce-motion setting every one of them snaps whatever it says, which is core.Transition's rule and is not overridable here.
+Motion.Flip picks how the back face appears: a crossfade (zero), a rise from the bottom edge, a turn, or none. Every duration is a field whose zero is a default, whose negative snaps, and which shares one Easing. Under the platform's reduce-motion setting every one of them snaps whatever it says, which is core.Transition's rule and is not overridable here.
 
-A flip is not a 3-D turn. core.Rotate turns a node about the axis out of the screen, and core has no rotation about the vertical axis, no perspective and no scale, so "card turns over" cannot be drawn the same way on every target. That is a gap in core's paint transforms rather than something this widget can paper over with platform code.
+The turn is a real one: the card turns over about its vertical centre line, in perspective, frame and all, with core.RotateY and core.BackfaceHidden (each face its own layer; see turnFrame). Its direction follows the layout, so it turns toward the reading direction in either language. It is not the zero value because the crossfade was there first, and a turn is the busiest of the four on a screen of cards.
 
 #### Touch, mouse and keyboard
 
@@ -1783,7 +1783,7 @@ Cinema is dark in a light app and polaroid is light in a dark app: that is what 
 
 #### Zoom
 
-Zoom picks what zooming the current card does. The zero value grows it in place: the stage animates from Height to ZoomedHeight, and the card drops its inset, corner radius and shadow, so the picture fills the stage edge to edge. GalleryZoomFullscreen opens the card's picture in a comps.Lightbox instead, letterboxed and uncropped, and GalleryZoomOff removes zooming. core has no scale transform or pinch gesture, so a zoom is a bigger box, not a magnification inside one box.
+Zoom picks what zooming the current card does. The zero value grows it in place: the stage animates from Height to ZoomedHeight, and the card drops its inset, corner radius and shadow, so the picture fills the stage edge to edge. GalleryZoomFullscreen opens the card's picture in a comps.Lightbox instead, letterboxed and uncropped, and GalleryZoomOff removes zooming. A zoom is a bigger box, not a magnification inside one box. core.Scale could magnify the picture in place, but core has no pinch or pan gesture to choose what is magnified, and a fixed zoom on the picture's centre would hide its edges with no way to reach them.
 
 #### Learn more and Share
 
@@ -1809,7 +1809,7 @@ Every glyph button has a spoken name. Details states its expansion (core.Accessi
 	             TextSecondary (in the card's theme)
 	Spacing      XS, SM and MD for gaps and insets
 
-<small>[comps/gallery.go:249](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L249)</small>
+<small>[comps/gallery.go:252](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L252)</small>
 
 #### func (Gallery) Render
 
@@ -1819,7 +1819,7 @@ func (g Gallery) Render(ctx *core.Context) *core.Node
 
 Render builds the tree drawn in the type doc.
 
-<small>[comps/gallery.go:549](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L549)</small>
+<small>[comps/gallery.go:556](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L556)</small>
 
 ### type GalleryFlip
 
@@ -1829,7 +1829,7 @@ type GalleryFlip string
 
 GalleryFlip is how a Gallery card shows its back.
 
-<small>[comps/gallery.go:432](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L432)</small>
+<small>[comps/gallery.go:435](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L435)</small>
 
 ```go
 const (
@@ -1840,6 +1840,10 @@ const (
 	GalleryFlipRise GalleryFlip = "rise"
 	// GalleryFlipNone swaps the faces with no motion.
 	GalleryFlipNone GalleryFlip = "none"
+	// GalleryFlipTurn turns the card over about its vertical centre line,
+	// in perspective: the whole card, frame, corners and shadow included,
+	// with the back coming round as the front goes away. See "Motion".
+	GalleryFlipTurn GalleryFlip = "turn"
 )
 ```
 
@@ -1851,7 +1855,7 @@ type GalleryIndicator string
 
 GalleryIndicator is what a Gallery draws between its arrows.
 
-<small>[comps/gallery.go:457](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L457)</small>
+<small>[comps/gallery.go:464](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L464)</small>
 
 ```go
 const (
@@ -1921,7 +1925,7 @@ type GalleryItem struct {
 
 GalleryItem is one card of a Gallery.
 
-<small>[comps/gallery.go:343](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L343)</small>
+<small>[comps/gallery.go:346](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L346)</small>
 
 ### type GalleryLabels
 
@@ -1957,7 +1961,7 @@ type GalleryLabels struct {
 
 GalleryLabels are a Gallery's words. Every empty field takes the English default noted, so a localised app sets the ones it translates.
 
-<small>[comps/gallery.go:493](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L493)</small>
+<small>[comps/gallery.go:500](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L500)</small>
 
 ### type GalleryLook
 
@@ -1967,7 +1971,7 @@ type GalleryLook string
 
 GalleryLook is a Gallery's visual style; see "Looks" on Gallery.
 
-<small>[comps/gallery.go:402](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L402)</small>
+<small>[comps/gallery.go:405](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L405)</small>
 
 ```go
 const (
@@ -2003,7 +2007,7 @@ type GalleryMotion struct {
 
 GalleryMotion configures a Gallery's animations. Every duration is in milliseconds: zero is the default noted, and negative snaps.
 
-<small>[comps/gallery.go:476](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L476)</small>
+<small>[comps/gallery.go:483](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L483)</small>
 
 ### type GalleryState
 
@@ -2022,7 +2026,7 @@ type GalleryState struct {
 
 GalleryState is what a Gallery shows. It is comparable, so a caller can test two for equality, and OnChange is never called with an unchanged one.
 
-<small>[comps/gallery.go:390](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L390)</small>
+<small>[comps/gallery.go:393](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L393)</small>
 
 ### type GalleryTransition
 
@@ -2032,7 +2036,7 @@ type GalleryTransition string
 
 GalleryTransition is how a Gallery moves between cards.
 
-<small>[comps/gallery.go:416](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L416)</small>
+<small>[comps/gallery.go:419](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L419)</small>
 
 ```go
 const (
@@ -2057,7 +2061,7 @@ type GalleryZoom string
 
 GalleryZoom is what zooming a Gallery card does; see "Zoom" on Gallery.
 
-<small>[comps/gallery.go:445](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L445)</small>
+<small>[comps/gallery.go:452](https://github.com/rohanthewiz/grmob/blob/master/comps/gallery.go#L452)</small>
 
 ```go
 const (

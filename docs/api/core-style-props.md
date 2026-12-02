@@ -4,13 +4,13 @@
 import "github.com/rohanthewiz/grmob/core"
 ```
 
-The StyleProp constructors: spacing and per-side insets, flex, typography, colour, borders, per-corner radii, right-to-left mirroring and animation.
+The StyleProp constructors: spacing and per-side insets, flex, typography, colour, borders, per-corner radii, right-to-left mirroring, scaling and turning over, and animation.
 
-One of 11 topic pages of [package core](core.md), which has the package overview and an index of every topic. This page documents the declarations in `core/style_props.go`, `core/margin_sides.go`, `core/padding_sides.go`, `core/corners.go`, `core/opacity.go`, `core/mirror.go`, `core/animation.go`.
+One of 11 topic pages of [package core](core.md), which has the package overview and an index of every topic. This page documents the declarations in `core/style_props.go`, `core/margin_sides.go`, `core/padding_sides.go`, `core/corners.go`, `core/opacity.go`, `core/mirror.go`, `core/turn.go`, `core/animation.go`.
 
 ## Index
 
-- [Constants](#constants) — `GlideKeyframes`, `OpacityClear`, `ReducedMotionCSS`, `SpinKeyframes`, `TranslateDirectionCSS`
+- [Constants](#constants) — `GlideKeyframes`, `OpacityClear`, `ReducedMotionCSS`, `ScaleNone`, `SpinKeyframes`, `TranslateDirectionCSS`, `TurnPerspective`
 - [`func AccentColor`](#func-accentcolor)
 - [`func AccessibilityControls`](#func-accessibilitycontrols)
 - [`func AccessibilityCurrent`](#func-accessibilitycurrent)
@@ -30,6 +30,7 @@ One of 11 topic pages of [package core](core.md), which has the package overview
 - [`func Align`](#func-align)
 - [`func AlignItemsProp`](#func-alignitemsprop)
 - [`func AlignSelf`](#func-alignself)
+- [`func BackfaceHidden`](#func-backfacehidden)
 - [`func Background`](#func-background)
 - [`func BackgroundColor`](#func-backgroundcolor)
 - [`func BorderRadius`](#func-borderradius)
@@ -76,7 +77,9 @@ One of 11 topic pages of [package core](core.md), which has the package overview
 - [`func Responsive`](#func-responsive)
 - [`func Right`](#func-right)
 - [`func Rotate`](#func-rotate)
+- [`func RotateY`](#func-rotatey)
 - [`func RowGap`](#func-rowgap)
+- [`func Scale`](#func-scale)
 - [`func Shadow`](#func-shadow)
 - [`func Spin`](#func-spin)
 - [`func TextColor`](#func-textcolor)
@@ -144,6 +147,21 @@ const ReducedMotionCSS = `@media (prefers-reduced-motion:reduce){[style*="transi
 
 <small>[core/animation.go:117](https://github.com/rohanthewiz/grmob/blob/master/core/animation.go#L117)</small>
 
+ScaleNone is what core.Scale(0) stores, and what every renderer must read as a scale of zero: the node shrunk to nothing at its centre.
+
+It is OpacityClear's argument again, for the same reason: Scale's initial value is 1, so a plain zero would mean "unset" to \`omitzero\`, to applyTo's "non-zero wins" merge and to every renderer's guard, and the zero a pop-in starts from would compile and do nothing. -1 because core.Scale clamps a negative factor to zero (a reflection is MirrorsRTL's job, and a scale of -1 is Rotate(180)), so no stored factor can mean it. The same number as OpacityClear and ShrinkNone on purpose: one rule, "-1 is this property's zero", in each runtime.
+
+	htmlout        writes scale(0) in the transform list
+	WASM runtime   writes scale(0)
+	Compose        Modifier.scale(0f), eased under a Transition
+	SwiftUI        a zero scale inside GrMobTurn, eased under a Transition
+
+```go
+const ScaleNone = -1
+```
+
+<small>[core/turn.go:49](https://github.com/rohanthewiz/grmob/blob/master/core/turn.go#L49)</small>
+
 SpinKeyframes is the stylesheet rule both web targets pair with Style.Spin. It animates the individual \`rotate\` property rather than \`transform\`, so the spin composes with Style.Rotate's \`transform: rotate()\` instead of replacing it (see Spin). One constant, read by htmlout and restated in the WASM runtime, because the two web targets must name and shape it identically for an export and a live page to turn the same way.
 
 ```go
@@ -159,6 +177,32 @@ const TranslateDirectionCSS = "[dir=rtl]{--grmob-inline:-1}[dir=ltr]{--grmob-inl
 ```
 
 <small>[core/style_props.go:352](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L352)</small>
+
+TurnPerspective is the distance, in px (dp on Compose, points on SwiftUI), from the viewer to the plane a RotateY turns in: CSS's perspective(1000px), the same number on every target.
+
+#### Why a constant and not a second argument
+
+A perspective is a viewing distance, and one screen has one viewer. The only use so far is a card turning over in comps.Gallery, where 1000 reads as a card held at arm's length: at 45 degrees a 340px card's near edge draws about 14% taller than its far one. CSS cannot make the distance relative to the box (perspective() takes a length, not a percentage), so a per-node distance would have to be a pixel count every caller chose by eye. A caller that needs a different one is the trigger for an argument.
+
+#### What each target makes of it
+
+	CSS       perspective(1000px) before rotateY() in the transform list
+	Compose   graphicsLayer cameraDistance = 1000 × density / 72. The layer's
+	          camera distance is in Skia's inches at 72 points an inch, so
+	          the platform's own default (8) is a perspective of 576 device
+	          pixels whatever the density; dividing out the 72 and
+	          multiplying in the density is what makes 1000 the same 1000dp
+	          that CSS's 1000px is on the web.
+	SwiftUI   GrMobTurn's ProjectionTransform carries -1/1000 in its
+	          perspective row: CSS's own matrix, built by hand rather than
+	          through rotation3DEffect, whose perspective parameter is a
+	          fraction of the view's size.
+
+```go
+const TurnPerspective = 1000
+```
+
+<small>[core/turn.go:144](https://github.com/rohanthewiz/grmob/blob/master/core/turn.go#L144)</small>
 
 ## Functions
 
@@ -446,6 +490,35 @@ AlignSelf places this child across its Row's or Column's line, in place of the c
 	core.Box(core.Width("2px"), core.AlignSelf(core.AlignItemsStretch)) // a rule as tall as its Row
 
 <small>[core/style_props.go:40](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L40)</small>
+
+### func BackfaceHidden
+
+```go
+func BackfaceHidden() StyleProp
+```
+
+BackfaceHidden stops the node drawing while its RotateY has turned it away from the viewer, which is CSS's backface-visibility: hidden. Two nodes laid on one another (a ZStack's layers) make a card with two faces:
+
+	front := core.Box(core.RotateY(angle), core.BackfaceHidden(), turn, ...)
+	back  := core.Box(core.RotateY(angle-180), core.BackfaceHidden(), turn, ...)
+
+Moving angle from 0 to 180 under a Transition turns the front away as the back comes round, and each face disappears at the instant it is edge-on.
+
+#### Its own angle alone
+
+Facing is decided by the node's own RotateY: it is turned away when the cosine of that angle is negative (TurnedAway), so between 90 and 270 degrees, and every 360 after. An ancestor's turn does not count, which is CSS's rule for an element in a flat parent and the only rule the natives can follow, since neither composes 3-D transforms down a tree. Rotate, Scale and MirrorsRTL never change which way a node faces.
+
+#### What a hidden face still does
+
+It is not drawn, and that is all the flag promises. Whether it still takes taps differs (Compose's layer alpha keeps hit-testing, the web's hidden backface and SwiftUI's collapsed projection do not), and every target still reads it to a screen reader. A face that is turned away should say so as well: Inert and AccessibilityHidden, which is what comps.Gallery puts on the face that is not showing.
+
+	CSS       backface-visibility: hidden, with the 3-D transform always
+	          written (see RotateY, "Zero")
+	Compose   the turn layer's alpha is 0 while TurnedAway
+	SwiftUI   GrMobTurn collapses its projection to the centre while turned
+	          away
+
+<small>[core/turn.go:236](https://github.com/rohanthewiz/grmob/blob/master/core/turn.go#L236)</small>
 
 ### func Background
 
@@ -1060,6 +1133,43 @@ Unlike UseStyle, this setter can force zero: Rotate(0) writes the field, which i
 
 <small>[core/style_props.go:287](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L287)</small>
 
+### func RotateY
+
+```go
+func RotateY(deg float64) StyleProp
+```
+
+RotateY turns the node by deg degrees about its own vertical centre line, in perspective: at 0 it faces the viewer, at 90 it is edge-on and draws nothing, at 180 it shows its back. A positive angle sends the trailing edge away from the viewer and brings the leading edge toward them.
+
+	core.RotateY(180), core.BackfaceHidden(), core.Transition(450, core.EaseOut)
+
+#### Leading, not left
+
+The direction follows the layout, as Translate's x does: under RTL a positive angle sends the left edge away, so a card that turns "forward" turns toward the reading direction in either language. On the web the angle is multiplied by --grmob-inline (core.TranslateDirectionCSS); SwiftUI mirrors a GeometryEffect under RTL by itself; Compose negates the layer's angle where the MeasureScope says the layout is right to left.
+
+#### Paint, not layout
+
+Like Rotate: the box keeps its size and place, its siblings never reflow, and a parent's Overflow("hidden") clips the near edge where it grows past the box. The turn is about the box's own centre, through TurnPerspective, and composes with the other transforms in the order turn.go's header gives (inside Spin and Translate, outside MirrorsRTL, Rotate and Scale).
+
+	CSS       perspective(1000px) rotateY(calc(var(--grmob-inline, 1) * Ndeg))
+	Compose   a graphics layer's rotationY, in a layout modifier node that
+	          reads the layout direction (TurnNode)
+	SwiftUI   a GeometryEffect whose ProjectionTransform is CSS's matrix
+
+All three hit-test the turned box where it is drawn.
+
+#### Under a Transition
+
+The angle is eased, not the matrix, on every target: CSS interpolates rotateY() functions pairwise, Compose's animatedStyle eases the float, and GrMobTurn's animatableData is the angle. So 0 → 180 sweeps through 90, and 350 → 10 sweeps 340 degrees back, Rotate's winding rule. Under reduced motion it snaps, with everything core.Transition eases.
+
+#### Zero, and why a turning face should also hide its back
+
+RotateY(0) writes no turn on the web, so an unturned node is not made a containing block for its fixed-position descendants. That costs a turn to or from zero its constant perspective there: CSS interpolates "perspective(1000px) rotateY(180deg)" to \`none\` through an identity perspective, so the visible half of the turn flattens. BackfaceHidden keeps the 3-D form written at every angle, zero included, which is one more reason a card's faces carry it. A single node that turns to or from zero with its back showing (a coin) should rest at 360 instead.
+
+Unlike UseStyle, this setter can force zero: RotateY(0) writes the field.
+
+<small>[core/turn.go:197](https://github.com/rohanthewiz/grmob/blob/master/core/turn.go#L197)</small>
+
 ### func RowGap
 
 ```go
@@ -1067,6 +1177,35 @@ func RowGap(px float64) StyleProp
 ```
 
 <small>[core/style_props.go:54](https://github.com/rohanthewiz/grmob/blob/master/core/style_props.go#L54)</small>
+
+### func Scale
+
+```go
+func Scale(factor float64) StyleProp
+```
+
+Scale magnifies the node's painted box by factor about its own centre, on both axes alike: 2 draws it twice the size, 0.5 half, 1 as it was.
+
+	core.Scale(1.6), core.Transition(300, core.EaseOut) // zooms in place
+	core.Scale(0), core.Transition(200, core.EaseIn)    // shrinks away
+
+#### Paint, not layout
+
+The box keeps the size and place it laid out with, so a scaled node never reflows its siblings: it draws over them when it grows, and a parent with Overflow("hidden") clips what spills, which is how a zoom stays inside its frame. The touch target scales with the pixels on every target, and so does everything the box paints: its shadow, border, corner radius and text.
+
+	CSS       scale(N), last in the transform list
+	Compose   Modifier.scale(N), a graphics layer about the layout centre
+	SwiftUI   the scale part of GrMobTurn's projection, about the centre
+
+#### One factor
+
+Uniform, because a zoom is what it was added for and the one case a per-axis scale serves that nothing else does (squashing a box flat to fake a card flip) is RotateY's job now. A second axis would be a second field on every renderer for no consumer.
+
+#### The values at the edges
+
+Negative factors and zero are stored as ScaleNone, a box shrunk to nothing; 1 is stored as 1, so a later Scale(1) or a merged style carrying one brings a zoomed node back. NaN and the infinities are stored as unset, which draws at 1. There is no upper clamp: a factor that blows the box past the screen is the caller's to choose, and the parent's Overflow is what bounds it.
+
+<small>[core/turn.go:83](https://github.com/rohanthewiz/grmob/blob/master/core/turn.go#L83)</small>
 
 ### func Shadow
 

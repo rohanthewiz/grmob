@@ -107,6 +107,7 @@ const FULL_STYLE = {
     Display: "hidden", FlexDirection: "row",
     Transition: "200ms ease", Animation: "pulse 2s infinite", Spin: 1000, Glide: 12000,
     TranslateX: "-100%", TranslateY: "3px",
+    RotateY: 30, BackfaceHidden: true, Scale: 1.5,
     MinWidth: "1px", MinHeight: "2px", MaxWidth: "300px", MaxHeight: "400px", WhiteSpace: "nowrap",
     MaxLines: 2,
     AccentColor: "#123456",

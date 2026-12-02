@@ -29,7 +29,9 @@ One of 11 topic pages of [package core](core.md), which has the package overview
     - [`func (*Style) Equal`](#func-style-equal)
     - [`func (Style) OpacityFactor`](#func-style-opacityfactor)
     - [`func (*Style) Radii`](#func-style-radii)
+    - [`func (Style) ScaleFactor`](#func-style-scalefactor)
     - [`func (Style) ShrinkFactor`](#func-style-shrinkfactor)
+    - [`func (Style) TurnedAway`](#func-style-turnedaway)
     - [`func (Style) With`](#func-style-with)
 - [`type StyleProp`](#type-styleprop)
     - [`func PaddingHorizontal`](#func-paddinghorizontal)
@@ -59,7 +61,7 @@ const (
 )
 ```
 
-<small>[core/style.go:1491](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1491)</small>
+<small>[core/style.go:1527](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1527)</small>
 
 ShrinkNone is what core.FlexShrink(0) stores, and what every renderer must read as a shrink factor of zero.
 
@@ -98,7 +100,7 @@ The Compose arm is the one that needed an argument, and it is worth having here 
 const ShrinkNone = -1
 ```
 
-<small>[core/style.go:1591](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1591)</small>
+<small>[core/style.go:1627](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1627)</small>
 
 ## Variables
 
@@ -113,7 +115,7 @@ var TextInputStyle = UseStyle(Style{
 })
 ```
 
-<small>[core/style.go:1436](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1436)</small>
+<small>[core/style.go:1472](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1472)</small>
 
 ## Functions
 
@@ -123,7 +125,7 @@ var TextInputStyle = UseStyle(Style{
 func DangerColor() string
 ```
 
-<small>[core/style.go:1427](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1427)</small>
+<small>[core/style.go:1463](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1463)</small>
 
 ### func PrimaryColor
 
@@ -135,7 +137,7 @@ PrimaryColor and DangerColor are the theme-blind convenience accessors that pred
 
 They read DefaultTheme rather than repeating its literals. Both used to be hard-coded, and the copy was not free: when Colors.Primary moved to Apple's accessible blue (white over systemBlue was 4.02:1, under WCAG AA, and the theme's own Button base declares white), this function kept the old hex — so examples/chat, its one caller, went on painting white on a fill nobody could read it on, in the one place the fix could not reach.
 
-<small>[core/style.go:1426](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1426)</small>
+<small>[core/style.go:1462](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1462)</small>
 
 ## Types
 
@@ -145,7 +147,7 @@ They read DefaultTheme rather than repeating its literals. Both used to be hard-
 type AlignItems string
 ```
 
-<small>[core/style.go:1489](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1489)</small>
+<small>[core/style.go:1525](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1525)</small>
 
 #### func (AlignItems) Apply
 
@@ -167,7 +169,7 @@ Without these methods that expression is a type conversion producing a bare stri
 type Alignment string
 ```
 
-<small>[core/style.go:1466](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1466)</small>
+<small>[core/style.go:1502](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1502)</small>
 
 ```go
 const (
@@ -186,7 +188,7 @@ const (
 type DisplayMode string
 ```
 
-<small>[core/style.go:1477](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1477)</small>
+<small>[core/style.go:1513](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1513)</small>
 
 ```go
 const (
@@ -248,7 +250,7 @@ Small next to the 370KB the Style-level tags took off, and free in a way that on
 
 Under a right-to-left layout, Left is the right edge and Right the left, on all four targets. The natives always drew it that way — Compose writes \`padding(start = left)\` and SwiftUI \`EdgeInsets(leading: left)\` — while both web targets wrote the physical \`padding-left\`, so an indent (PaddingLeft(16\*depth)) or a label's gap landed on opposite sides of the same Arabic screen in a browser and on a phone. The web now writes \`padding-inline\`/\`margin-inline\` (htmlout.EdgeLogicalCSS and the runtime's edgeLogicalCSS), which in LTR resolve to exactly the sides they replaced. The field names were kept rather than renamed Start/End: every call site is LTR-correct as written, and a rename would have cost every one of them for no change in any LTR picture. Corners, by contrast, are physical everywhere (see CornerRadii), because a shape does not follow the text.
 
-<small>[core/style.go:1023](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1023)</small>
+<small>[core/style.go:1044](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1044)</small>
 
 ### type FlexDirection
 
@@ -256,7 +258,7 @@ Under a right-to-left layout, Left is the right edge and Right the left, on all 
 type FlexDirection string
 ```
 
-<small>[core/style.go:1488](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1488)</small>
+<small>[core/style.go:1524](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1524)</small>
 
 #### func (FlexDirection) Apply
 
@@ -272,7 +274,7 @@ func (d FlexDirection) Apply(s *Style)
 type JustifyContent string
 ```
 
-<small>[core/style.go:1487](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1487)</small>
+<small>[core/style.go:1523](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1523)</small>
 
 #### func (JustifyContent) Apply
 
@@ -288,7 +290,7 @@ func (j JustifyContent) Apply(s *Style)
 type Position string
 ```
 
-<small>[core/style.go:1509](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1509)</small>
+<small>[core/style.go:1545](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1545)</small>
 
 ```go
 const (
@@ -305,7 +307,7 @@ const (
 type ResponsiveStyle map[string]Style
 ```
 
-<small>[core/style.go:1464](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1464)</small>
+<small>[core/style.go:1500](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1500)</small>
 
 ### type Style
 
@@ -431,6 +433,27 @@ type Style struct {
 	// and each renderer's mapping. A Canvas never carries it on the wire:
 	// core.Canvas turns it into the canvas's own CanvasMirrorsRTL.
 	MirrorRTL bool `json:",omitzero"`
+
+	// Scale magnifies the node's painted box about its own centre, uniformly
+	// on both axes, and it is the third number in this struct whose zero is
+	// not its own value: 0 is "unset", which draws at 1, and a box shrunk to
+	// nothing is stored as ScaleNone. Read it through ScaleFactor; write it
+	// through core.Scale, which clamps and places the sentinel. A paint-time
+	// property like Rotate: the box keeps its size and place.
+	Scale float64 `json:",omitzero"`
+
+	// RotateY turns the node about its own vertical centre line by this many
+	// degrees, seen through a fixed perspective (TurnPerspective), so one edge
+	// comes toward the viewer and the other recedes: a card turning over. A
+	// positive angle sends the trailing edge away. See core.RotateY for each
+	// renderer's mapping and the composition order with Rotate and Spin.
+	RotateY float64 `json:",omitzero"`
+
+	// BackfaceHidden stops the node drawing while it is turned away from the
+	// viewer: past 90 degrees of RotateY, by its own angle alone. It is what
+	// lets two faces share one place, each turning with the other. See
+	// core.BackfaceHidden.
+	BackfaceHidden bool `json:",omitzero"`
 
 	HoverStyle   *Style           `json:",omitzero"`
 	FocusStyle   *Style           `json:",omitzero"`
@@ -1227,7 +1250,7 @@ func (s *Style) Equal(o *Style) bool
 
 Equal reports whether s and o hold the same style, field by field: what reflect.DeepEqual would say, without the reflection. reconcile asks it of every node on every pass. Either side may be nil; two nils are equal.
 
-Generated from the struct's 71 fields by internal/styleeq, whose test fails when a field is added and this file is not regenerated.
+Generated from the struct's 74 fields by internal/styleeq, whose test fails when a field is added and this file is not regenerated.
 
 <small>[core/style_equal_gen.go:11](https://github.com/rohanthewiz/grmob/blob/master/core/style_equal_gen.go#L11)</small>
 
@@ -1258,6 +1281,21 @@ Radii returns the four radii a renderer draws, with BorderRadius standing in for
 
 <small>[core/corners.go:44](https://github.com/rohanthewiz/grmob/blob/master/core/corners.go#L44)</small>
 
+#### func (Style) ScaleFactor
+
+```go
+func (s Style) ScaleFactor() (factor float64, declared bool)
+```
+
+ScaleFactor returns the effective scale and whether one was declared, the pair OpacityFactor answers for Opacity:
+
+	declared == false   nothing was set. Write no declaration; the factor is 1.
+	declared == true    write factor, which may be 0.
+
+It is the Go-side statement of the ScaleNone rule (htmlout reads it), and the reference the three other runtimes transliterate. A stored value the door would not have stored (another negative, from a hand-built Style) reads as zero, the way any negative did on its way in.
+
+<small>[core/turn.go:106](https://github.com/rohanthewiz/grmob/blob/master/core/turn.go#L106)</small>
+
 #### func (Style) ShrinkFactor
 
 ```go
@@ -1273,7 +1311,17 @@ The two returns are the two questions a renderer has, and they are separate beca
 
 It exists so the ShrinkNone rule is stated once rather than in each renderer. The two DOM renderers spell their guards independently — that is deliberate elsewhere in this framework — but the mapping from a stored number to a meaning is not a spelling, it is the contract, and three copies of it is how this field got into trouble in the first place.
 
-<small>[core/style.go:1608](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1608)</small>
+<small>[core/style.go:1644](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1644)</small>
+
+#### func (Style) TurnedAway
+
+```go
+func (s Style) TurnedAway() bool
+```
+
+TurnedAway reports whether a node with this style shows its back to the viewer: its RotateY's cosine is negative. It ignores BackfaceHidden, which decides what to do about it. The natives transliterate it (TurnNode on Compose, GrMobTurn on SwiftUI); the web leaves the question to the browser.
+
+<small>[core/turn.go:246](https://github.com/rohanthewiz/grmob/blob/master/core/turn.go#L246)</small>
 
 #### func (Style) With
 
@@ -1291,7 +1339,7 @@ type StyleProp interface {
 }
 ```
 
-<small>[core/style.go:1038](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1038)</small>
+<small>[core/style.go:1059](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1059)</small>
 
 #### func PaddingHorizontal
 
@@ -1303,7 +1351,7 @@ PaddingHorizontal sets the left and right insets.
 
 It writes the explicit Left/Right sides as well as the Horizontal shorthand. The renderers resolve a side as "the explicit value if non-zero, otherwise the axis shorthand" (see htmlout.EdgeCSS), so a prop that wrote only the shorthand could never override a side that was already set: a theme Column carries Left/Right 16, and PaddingHorizontal(0) after it used to leave the 16 in place — and PaddingHorizontal(24) used to render as 16. Writing the sides too gives this prop the same last-one-wins ordering every other StyleProp has, and a zero clears the theme value in all four renderers without any of them changing their resolution rule.
 
-<small>[core/style.go:1456](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1456)</small>
+<small>[core/style.go:1492](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1492)</small>
 
 #### func RoundedShadowBox
 
@@ -1311,7 +1359,7 @@ It writes the explicit Left/Right sides as well as the Horizontal shorthand. The
 func RoundedShadowBox() StyleProp
 ```
 
-<small>[core/style.go:1428](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1428)</small>
+<small>[core/style.go:1464](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1464)</small>
 
 #### func UseStyle
 
@@ -1327,7 +1375,7 @@ The rule's one unavoidable edge is that a zero value is indistinguishable from "
 
 This merges every field of Style. It previously covered only fourteen of them, which meant Width, Height, the whole flex group, and the accessibility fields were silently dropped — a style value carrying them applied cleanly and did nothing. Any field added to Style must be added here too; TestUseStyleMergesEveryField walks the struct reflectively and fails if one is missed.
 
-<small>[core/style.go:1070](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1070)</small>
+<small>[core/style.go:1091](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L1091)</small>
 
 ### type Weight
 
@@ -1335,7 +1383,7 @@ This merges every field of Style. It previously covered only fourteen of them, w
 type Weight int
 ```
 
-<small>[core/style.go:955](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L955)</small>
+<small>[core/style.go:976](https://github.com/rohanthewiz/grmob/blob/master/core/style.go#L976)</small>
 
 ```go
 const (

@@ -118,6 +118,29 @@ struct GrMobStyle: Equatable {
     /// `.flipsForRightToLeftLayoutDirection`, between the fixed rotation and
     /// the spin; see core.MirrorsRTL for the order.
     var mirrorRTL: Bool = false
+    /// core.Scale, as written on the wire, which is NOT the factor: zero means
+    /// "unset" (1), and a scale of zero arrives as core.ScaleNone (-1).
+    /// `scaleFactor` below is the reading, the arrangement opacity and alpha
+    /// have.
+    var scale: CGFloat = 0
+
+    /// The factor this style asks for: 1 when nothing was set, 0 for
+    /// core.ScaleNone or any other negative, the number otherwise, and 1 for
+    /// a non-finite one. The mirror of core.Style.ScaleFactor and of
+    /// GrMobStyle.kt's scaleOf; wasm/verify's scale_test.go pins both arms.
+    var scaleFactor: CGFloat {
+        if scale == 0 || !scale.isFinite { return 1 }
+        if scale < 0 { return 0 }
+        return scale
+    }
+
+    /// core.RotateY: degrees about the node's own vertical centre line, in
+    /// perspective, leading-relative. Applied by GrMobTurn inside GrMobMotion,
+    /// outside the reflection and inside the spin; see core.RotateY.
+    var rotateY: CGFloat = 0
+    /// core.BackfaceHidden: GrMobTurn collapses the node while its own
+    /// rotateY has turned it away (core.Style.TurnedAway).
+    var backfaceHidden: Bool = false
     /// core.Overflow. Only "hidden" is read, as a clip to the box (see
     /// grMobShape): it keeps a child translated out of its parent
     /// (a Drawer's shut panel) from drawing over what sits beside the parent.
@@ -332,6 +355,9 @@ struct GrMobStyle: Equatable {
         s.translateX = GrMobShift.parse(str("TranslateX"))
         s.translateY = GrMobShift.parse(str("TranslateY"))
         s.mirrorRTL = obj["MirrorRTL"] as? Bool ?? false
+        s.scale = num("Scale")
+        s.rotateY = num("RotateY")
+        s.backfaceHidden = obj["BackfaceHidden"] as? Bool ?? false
         s.overflow = str("Overflow")
         s.align = str("Align")
         s.display = str("Display")
@@ -1067,10 +1093,16 @@ struct GrMobBoxModifier: ViewModifier {
             // the order against grMobRotate does not change the pixels.
             // core.Spin, core.Glide and then core.Translate, as one modifier
             // (see GrMobMotion for why one and not three).
+            // core.Scale and core.RotateY ride the same modifier, innermost
+            // in it (see GrMobTurn): outside the reflection and the fixed
+            // angle above, inside the spin, as core's turn.go orders them.
             .modifier(GrMobMotion(spinMs: s?.spin ?? 0,
                                   glideMs: s?.glide ?? 0,
                                   translateX: s?.translateX ?? .zero,
-                                  translateY: s?.translateY ?? .zero))
+                                  translateY: s?.translateY ?? .zero,
+                                  scale: s?.scaleFactor ?? 1,
+                                  rotateY: s?.rotateY ?? 0,
+                                  backfaceHidden: s?.backfaceHidden ?? false))
             .padding((s?.margin ?? .zero).insets)
             // core.MaxWidth, outermost of the sizing layers and after
             // grMobGrow on purpose. A stretched or FlexGrow child carries a
@@ -1940,17 +1972,127 @@ struct GrMobShift: Hashable {
 /// A gliding node's fixed shift is passed as zero, on every target alike
 /// (core.Glide, "It replaces Translate on its node"); the glide's own offset
 /// is the GeometryEffect inside GrMobLoop.
+///
+/// # Scale and the turn, innermost
+///
+/// core.Scale and core.RotateY are GrMobTurn, applied first in this body, so
+/// they sit inside the spin and the translation and outside everything
+/// grMobBox applied before this modifier (the fixed angle and the
+/// reflection): the order core's turn.go fixes for every target. They joined
+/// this modifier rather than the chain for the reason above: one more
+/// `.modifier` in grMobBox is one more layer of a type the compiler already
+/// struggles with.
 struct GrMobMotion: ViewModifier {
     let spinMs: Int
     let glideMs: Int
     let translateX: GrMobShift
     let translateY: GrMobShift
+    var scale: CGFloat = 1
+    var rotateY: CGFloat = 0
+    var backfaceHidden: Bool = false
 
     func body(content: Content) -> some View {
         content
+            .modifier(GrMobTurn(scale: scale, degrees: rotateY, backfaceHidden: backfaceHidden))
             .modifier(GrMobLoop(spinMs: spinMs, glideMs: glideMs))
             .modifier(GrMobTranslate(x: glideMs != 0 ? .zero : translateX,
                                      y: glideMs != 0 ? .zero : translateY))
+    }
+}
+
+/// core.Scale, core.RotateY and core.BackfaceHidden as one GeometryEffect: the
+/// node scaled about its centre, then turned about its vertical centre line
+/// and seen from core.TurnPerspective, or collapsed to its centre while it
+/// hides a back that is turned toward the viewer.
+///
+/// # CSS's matrix, by hand
+///
+/// `rotation3DEffect` would turn the view, but its `perspective` argument is
+/// not a distance: it is scaled by the view's own size, so one value draws a
+/// small chip and a full-screen card at different depths, and neither matches
+/// CSS's perspective(1000px). The projection is built here instead, as CSS
+/// builds it. In SwiftUI's row-vector convention ([x y 1] · M, then divide by
+/// the third component), with u and v measured from the centre:
+///
+///	                 ┌ cos θ   0   sin θ / d ┐
+///	[u v 1] · S(s) · │   0     1       0     │  =  [s·u·cos θ,  s·v,  1 + s·u·sin θ / d]
+///	                 └   0     0       1     ┘
+///
+/// so a point right of centre is divided by more than 1 for a positive θ and
+/// draws smaller: the right edge recedes, CSS's rotateY(). d is
+/// core.TurnPerspective. The whole thing is conjugated by the move to and
+/// from the centre, the one origin every transform here has.
+///
+/// # Direction
+///
+/// The angle is not negated for RTL. SwiftUI runs a GeometryEffect in the
+/// mirrored space of a right-to-left layout, as it does GrMobTranslate's, so a
+/// positive angle sends the left (trailing) edge away there by itself: the
+/// leading-relative rule core.RotateY asks for, which the web gets from
+/// --grmob-inline and Compose by negating its layer's angle. ios/verify's
+/// turn.swift renders both directions to hold this.
+///
+/// # The back face
+///
+/// While backfaceHidden and the angle's cosine is negative (core.Style's
+/// TurnedAway), the projection shrinks the view to its centre: nothing
+/// draws, and nothing hit-tests, which is how a GeometryEffect can hide a view
+/// without an opacity layer of its own. Read per frame, from the eased angle,
+/// so a face disappears in the frame its turn passes 90 degrees.
+///
+/// # Never a factor of exactly zero
+///
+/// SwiftUI draws a singular ProjectionTransform as if it were the identity:
+/// rendered with ImageRenderer, a 200 × 100 view under a zero scale filled all
+/// 20,000 of its pixels, where the built-in `.scaleEffect(0)` and this effect
+/// at a factor of 1e-6 drew none (2026-12-02). So the shrink, and core.Scale's
+/// zero, use [vanish] instead: a millionth of the box, which draws nothing and
+/// leaves the matrix invertible.
+///
+/// # Under a Transition
+///
+/// animatableData is the factor and the angle, so grMobTransition's
+/// `.animation(value:)` eases the numbers, not the matrix: 0 → 180 sweeps
+/// through 90 as CSS's rotateY() interpolation does. Always applied, like
+/// GrMobLoop: at a factor of 1 and an angle of 0 it is the identity.
+struct GrMobTurn: GeometryEffect {
+    var scale: CGFloat
+    var degrees: CGFloat
+    var backfaceHidden: Bool
+
+    /// core.TurnPerspective, restated; mobile/verify holds it to the Go
+    /// constant.
+    static let perspective: CGFloat = 1000
+
+    /// The smallest factor drawn; see "Never a factor of exactly zero".
+    static let vanish: CGFloat = 1e-6
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(scale, degrees) }
+        set {
+            scale = newValue.first
+            degrees = newValue.second
+        }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        if scale == 1 && degrees == 0 { return ProjectionTransform() }
+        let cx = size.width / 2, cy = size.height / 2
+        let radians = degrees * .pi / 180
+        // Turned away with its back hidden: shrunk to a point at the centre.
+        // An easing that overshoots may dip a shrink below zero for a frame,
+        // where a negative factor would reflect the box; and zero itself is
+        // singular, which SwiftUI would draw at full size. Both floor at
+        // vanish.
+        let s = backfaceHidden && cos(radians) < 0 ? GrMobTurn.vanish : max(scale, GrMobTurn.vanish)
+        var turn = ProjectionTransform()
+        turn.m11 = cos(radians)
+        turn.m13 = sin(radians) / GrMobTurn.perspective
+        let toCentre = CGAffineTransform(translationX: -cx, y: -cy).concatenating(
+            CGAffineTransform(scaleX: s, y: s))
+        return ProjectionTransform(toCentre)
+            .concatenating(turn)
+            .concatenating(ProjectionTransform(CGAffineTransform(translationX: cx, y: cy)))
     }
 }
 

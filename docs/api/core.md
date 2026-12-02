@@ -47,8 +47,8 @@ Package core's reference is split into 11 topic pages by source file. The index 
 | --- | --- | --- |
 | [Views & state](core-views.md) | View, Node, Context and state slots; text and inline runs; conditionals, caching, error boundaries and debug-mode concerns. | 13 types, 69 functions and methods |
 | [Layout](core-layout.md) | Rows, columns, stacks, scrolls and lists, and the alignment vocabulary they are placed with. | 2 types, 28 functions and methods |
-| [Styling: the Style struct](core-style.md) | Style and the value types its fields take: alignment, flex, position, weights and edge insets. | 11 types, 13 functions and methods |
-| [Styling: style props](core-style-props.md) | The StyleProp constructors: spacing and per-side insets, flex, typography, colour, borders, per-corner radii, right-to-left mirroring and animation. | 2 types, 75 functions and methods |
+| [Styling: the Style struct](core-style.md) | Style and the value types its fields take: alignment, flex, position, weights and edge insets. | 11 types, 15 functions and methods |
+| [Styling: style props](core-style-props.md) | The StyleProp constructors: spacing and per-side insets, flex, typography, colour, borders, per-corner radii, right-to-left mirroring, scaling and turning over, and animation. | 2 types, 78 functions and methods |
 | [Theming](core-theme.md) | Themes, palettes, typography and spacing scales, and per-component defaults. | 5 types, 22 functions and methods |
 | [Controls](core-controls.md) | Buttons, text inputs, switches, sliders, selects, images, tab views, text grids and vector canvases. | 24 types, 49 functions and methods |
 | [Editors](core-editors.md) | The code editor and the rich text editor, and the refs and commands that drive them. | 2 types, 15 functions and methods |
@@ -161,7 +161,7 @@ Package core's reference is split into 11 topic pages by source file. The index 
         - [`func UseStyle`](core-style.md#func-usestyle)
     - [`type Weight`](core-style.md#type-weight)
 - [Styling: style props](core-style-props.md)
-    - [Constants](core-style-props.md#constants) — `GlideKeyframes`, `OpacityClear`, `ReducedMotionCSS`, `SpinKeyframes`, `TranslateDirectionCSS`
+    - [Constants](core-style-props.md#constants) — `GlideKeyframes`, `OpacityClear`, `ReducedMotionCSS`, `ScaleNone`, `SpinKeyframes`, `TranslateDirectionCSS`, `TurnPerspective`
     - [`func AccentColor`](core-style-props.md#func-accentcolor)
     - [`func AccessibilityControls`](core-style-props.md#func-accessibilitycontrols)
     - [`func AccessibilityCurrent`](core-style-props.md#func-accessibilitycurrent)
@@ -181,6 +181,7 @@ Package core's reference is split into 11 topic pages by source file. The index 
     - [`func Align`](core-style-props.md#func-align)
     - [`func AlignItemsProp`](core-style-props.md#func-alignitemsprop)
     - [`func AlignSelf`](core-style-props.md#func-alignself)
+    - [`func BackfaceHidden`](core-style-props.md#func-backfacehidden)
     - [`func Background`](core-style-props.md#func-background)
     - [`func BackgroundColor`](core-style-props.md#func-backgroundcolor)
     - [`func BorderRadius`](core-style-props.md#func-borderradius)
@@ -227,7 +228,9 @@ Package core's reference is split into 11 topic pages by source file. The index 
     - [`func Responsive`](core-style-props.md#func-responsive)
     - [`func Right`](core-style-props.md#func-right)
     - [`func Rotate`](core-style-props.md#func-rotate)
+    - [`func RotateY`](core-style-props.md#func-rotatey)
     - [`func RowGap`](core-style-props.md#func-rowgap)
+    - [`func Scale`](core-style-props.md#func-scale)
     - [`func Shadow`](core-style-props.md#func-shadow)
     - [`func Spin`](core-style-props.md#func-spin)
     - [`func TextColor`](core-style-props.md#func-textcolor)

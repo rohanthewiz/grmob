@@ -210,6 +210,55 @@ final class TutorialGallerySwipeUITests: XCTestCase {
         expectReadout(app, "card 2 of 5", "a tap on Show picture should turn the card back")
     }
 
+    /// N-113: the Turn flip on SwiftUI, in the real app. GrMobTurn's matrix,
+    /// its direction under RTL and its vanishing back are measured headless
+    /// by ios/verify's turn.swift; this is the part only the app can show.
+    /// At rest each card's back is the top layer of its ZStack, turned to
+    /// -180 and hidden, so a back that failed to vanish would cover the
+    /// picture with its own mirror image: the first shot would show no
+    /// picture. Then the turn over and back, by the named controls.
+    func testTheTurnFlipShowsOneFaceAtATime() throws {
+        let app = XCUIApplication()
+        app.launch()
+        _ = openGallery(app, "turn")
+
+        // The Flip control is above the stage; back up the page to it.
+        let turn = app.buttons["Turn"]
+        var ups = 0
+        while !(turn.exists && turn.isHittable) && ups < 8 {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.3))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 160)),
+                       withVelocity: .slow, thenHoldForDuration: 0.3)
+            ups += 1
+        }
+        XCTAssertTrue(turn.isHittable, "the Flip control's Turn segment never came on screen")
+        turn.tap()
+        let details = app.buttons["Details"]
+        var downs = 0
+        while !(details.exists && details.isHittable && readout(app).isHittable) && downs < 8 {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -160)),
+                       withVelocity: .slow, thenHoldForDuration: 0.3)
+            downs += 1
+        }
+        shot(app, "i_4.41_turn_front")
+        XCTAssertTrue(app.images[firstAlt].exists, "the front's picture is not showing under Turn")
+
+        details.tap()
+        expectReadout(app, "card 1 of 5, flipped", "Details should turn the card over")
+        let showPicture = app.buttons["Show picture"]
+        XCTAssertTrue(showPicture.waitForExistence(timeout: 2), "the back never came round")
+        // Not asserted: that the turned-away front leaves the accessibility
+        // tree. Its picture is still found here, and it is under the
+        // crossfade too (2026-12-02), so it is not the turn's; see N-171.
+        shot(app, "i_4.41_turn_back")
+
+        showPicture.tap()
+        expectReadout(app, "card 1 of 5", "Show picture should turn the card back")
+        XCTAssertTrue(app.images[firstAlt].waitForExistence(timeout: 2), "the front never came back")
+        shot(app, "i_4.41_turn_front_again")
+    }
+
     func testRightToLeftAFingerMovingRightIsNext() throws {
         let app = XCUIApplication()
         // The tutorial ships no Arabic localization, so the language alone

@@ -213,6 +213,27 @@ type Style struct {
 	// core.Canvas turns it into the canvas's own CanvasMirrorsRTL.
 	MirrorRTL bool `json:",omitzero"`
 
+	// Scale magnifies the node's painted box about its own centre, uniformly
+	// on both axes, and it is the third number in this struct whose zero is
+	// not its own value: 0 is "unset", which draws at 1, and a box shrunk to
+	// nothing is stored as ScaleNone. Read it through ScaleFactor; write it
+	// through core.Scale, which clamps and places the sentinel. A paint-time
+	// property like Rotate: the box keeps its size and place.
+	Scale float64 `json:",omitzero"`
+
+	// RotateY turns the node about its own vertical centre line by this many
+	// degrees, seen through a fixed perspective (TurnPerspective), so one edge
+	// comes toward the viewer and the other recedes: a card turning over. A
+	// positive angle sends the trailing edge away. See core.RotateY for each
+	// renderer's mapping and the composition order with Rotate and Spin.
+	RotateY float64 `json:",omitzero"`
+
+	// BackfaceHidden stops the node drawing while it is turned away from the
+	// viewer: past 90 degrees of RotateY, by its own angle alone. It is what
+	// lets two faces share one place, each turning with the other. See
+	// core.BackfaceHidden.
+	BackfaceHidden bool `json:",omitzero"`
+
 	HoverStyle   *Style           `json:",omitzero"`
 	FocusStyle   *Style           `json:",omitzero"`
 	PseudoStates map[string]Style `json:",omitzero"` // ":hover", ":focus"
@@ -1283,6 +1304,21 @@ func (s Style) applyTo(target *Style) {
 	// not be un-mirrored by a theme it never heard of.
 	if s.MirrorRTL {
 		target.MirrorRTL = true
+	}
+	// Scale merges like Opacity: both ends of its useful range are stored
+	// non-zero (1 as 1, nothing as ScaleNone), so "non-zero wins" loses
+	// nothing and a role style can zoom a node in and back out.
+	if s.Scale != 0 {
+		target.Scale = s.Scale
+	}
+	// RotateY merges like Rotate, with Rotate's edge: a role style cannot
+	// merge a node back to facing front. The RotateY(0) prop can.
+	if s.RotateY != 0 {
+		target.RotateY = s.RotateY
+	}
+	// One way, like MirrorRTL: a false means "this Style did not say".
+	if s.BackfaceHidden {
+		target.BackfaceHidden = true
 	}
 
 	// Accessibility semantics.

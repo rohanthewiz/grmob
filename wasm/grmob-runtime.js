@@ -7574,6 +7574,16 @@ const GrMob = (() => {
     // string to the Go constant.
     const MIRROR_TRANSFORM = "scale(var(--grmob-inline, 1), 1)";
 
+    // htmlout.TurnTransform up to its angle: core.RotateY's fixed perspective
+    // (core.TurnPerspective) and the turn, its angle multiplied by
+    // --grmob-inline so a positive angle sends the trailing edge away in
+    // either layout direction. turnTransform closes the call. wasm/verify
+    // holds this prefix to the Go function.
+    const TURN_HEAD = "perspective(1000px) rotateY(calc(var(--grmob-inline, 1) * ";
+    function turnTransform(deg) {
+        return `${TURN_HEAD}${deg}deg))`;
+    }
+
     // translateLength normalises one axis of core.Translate to a CSS length:
     // "Npx" or a bare number to "Npx", "N%" to "N%", and zero or any other
     // form to "", which is "this axis does not move". The natives parse the
@@ -7686,13 +7696,34 @@ const GrMob = (() => {
         // htmlout's transformDecl argues it in full and builds the same
         // string. The reflection reads --grmob-inline, so it brings the
         // direction rule a translate along x brings.
+        //
+        // core.RotateY and core.Scale join the list at its two ends: the
+        // perspective and the turn first (outermost, so the perspective
+        // projects everything to its right), the scale last (innermost), the
+        // order core's turn.go fixes for every target and htmlout's
+        // transformDecl draws as a diagram. The turn is written for a
+        // non-zero angle or for any BackfaceHidden node, zero included, so a
+        // card face turning to or from zero interpolates rotateY() against
+        // rotateY() at one perspective rather than against `none`. Its angle
+        // reads --grmob-inline, so it brings the direction rule too.
         const transforms = [];
+        if (style.RotateY || style.BackfaceHidden) {
+            transforms.push(turnTransform(style.RotateY || 0));
+            ensureRule(TRANSLATE_DIRECTION_CSS);
+        }
         if (style.MirrorRTL) {
             transforms.push(MIRROR_TRANSFORM);
             ensureRule(TRANSLATE_DIRECTION_CSS);
         }
         if (style.Rotate) transforms.push(`rotate(${style.Rotate}deg)`);
+        // core.ScaleNone (-1) is a scale of zero, Opacity's sentinel rule;
+        // an unset Scale writes nothing. See core.Style.ScaleFactor.
+        if (style.Scale === -1) transforms.push("scale(0)");
+        else if (style.Scale) transforms.push(`scale(${style.Scale})`);
         out.transform = transforms.join(" ");
+        // core.BackfaceHidden. Total like transform: a face that stops hiding
+        // its back sends no BackfaceHidden, and the declaration has to go.
+        out.backfaceVisibility = style.BackfaceHidden ? "hidden" : "";
         // core.Opacity. core.OpacityClear (-1) is how the Go side spells an
         // alpha of zero, because a plain zero is what an unset field looks
         // like (and `omitzero` would not even send it). Total like transform:

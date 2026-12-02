@@ -38,6 +38,7 @@ swiftc -o "$out/harness" -target arm64-apple-macos14.0 \
   pin.swift \
   selectmenu.swift \
   canvas.swift \
+  turn.swift \
   rebase.swift \
   childmode.swift \
   ../GrMob/Runtime/GrMobSelectMenu.swift \

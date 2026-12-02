@@ -7074,7 +7074,7 @@ func lessonGallery() Lesson {
 
 			looks := []comps.GalleryLook{comps.GalleryLookTheme, comps.GalleryLookMinimal, comps.GalleryLookCinema, comps.GalleryLookPolaroid}
 			motions := []comps.GalleryTransition{comps.GalleryTransitionSlide, comps.GalleryTransitionFade, comps.GalleryTransitionDeck, comps.GalleryTransitionNone}
-			flips := []comps.GalleryFlip{comps.GalleryFlipFade, comps.GalleryFlipRise, comps.GalleryFlipNone}
+			flips := []comps.GalleryFlip{comps.GalleryFlipFade, comps.GalleryFlipRise, comps.GalleryFlipTurn, comps.GalleryFlipNone}
 			indicators := []comps.GalleryIndicator{comps.GalleryIndicatorDots, comps.GalleryIndicatorCounter, comps.GalleryIndicatorThumbnails}
 
 			zoom := comps.GalleryZoomExpand
@@ -7118,7 +7118,7 @@ func lessonGallery() Lesson {
 					comps.SegmentedControl{Style: segWrap, Labels: []string{"Slide", "Fade", "Deck", "None"},
 						Selected: motion.Get(), OnSelect: motion.Set, KeyPrefix: "gal-motion-"},
 					caption("Flip:"),
-					comps.SegmentedControl{Style: segWrap, Labels: []string{"Fade", "Rise", "None"},
+					comps.SegmentedControl{Style: segWrap, Labels: []string{"Fade", "Rise", "Turn", "None"},
 						Selected: flip.Get(), OnSelect: flip.Set, KeyPrefix: "gal-flip-"},
 					caption("Indicator:"),
 					comps.SegmentedControl{Style: segWrap, Labels: []string{"Dots", "Counter", "Thumbnails"},
@@ -7141,8 +7141,13 @@ func lessonGallery() Lesson {
 					"changes each layer's Translate, Opacity and Rotate under a Transition, so "+
 					"every target animates the move on its own frame clock and nothing is "+
 					"stepped from Go. Motion picks the transition (slide, fade, deck or none), "+
-					"the flip (fade, rise or none), each duration and the easing. Under the "+
+					"the flip (fade, rise, turn or none), each duration and the easing. Under the "+
 					"platform's reduce-motion setting all of them snap."),
+				prose("The turn is a real one: the card turns over about its vertical centre line, "+
+					"in perspective, corners and shadow included. Each face is its own layer with "+
+					"core.RotateY and core.BackfaceHidden, the front at 0 and the back at -180, and "+
+					"flipping moves both by 180 degrees, so the back comes round as the front goes "+
+					"away. A face turned past 90 degrees is not drawn, on every target."),
 				prose("The gallery owns its state by default: which card, and whether it is "+
 					"flipped, zoomed or paused. OnChange hears every change, which is how the "+
 					"readout above works. An app that deep-links to a card sets Controlled and "+
@@ -7158,7 +7163,7 @@ func lessonGallery() Lesson {
 					"screen readers skip them and use the named buttons."),
 				keyPoints(
 					"Zero values work: Gallery{Items} has a themed look, slide motion, dots, in-place zoom, share and Learn more.",
-					"Motion is a field: slide, fade, deck or none, a flip of fade, rise or none, durations and easing.",
+					"Motion is a field: slide, fade, deck or none, a flip of fade, rise, turn or none, durations and easing.",
 					"Looks: Theme and Minimal follow the app; Cinema and Polaroid are fixed, rendered under a bundled theme.",
 					"Owned state by default, Controlled on request; OnChange hears every change either way.",
 					"Two hooks: render it every pass, and keep any Back view hook-free.",

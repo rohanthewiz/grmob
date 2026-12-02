@@ -124,6 +124,23 @@ func TestRuntimeMirrorTransformMatchesHTMLOut(t *testing.T) {
 	}
 }
 
+// The runtime's TURN_HEAD is htmlout.TurnTransform up to its angle, restated:
+// the perspective and the opening of the turn. A drift flattens or deepens
+// core.RotateY on the live page only, or turns it physical under RTL, while
+// an export of the same tree draws it as the natives do.
+func TestRuntimeTurnTransformMatchesHTMLOut(t *testing.T) {
+	head, ok := strings.CutSuffix(htmlout.TurnTransform(7), "7deg))")
+	if !ok {
+		t.Fatalf("htmlout.TurnTransform(7) = %q no longer ends in the angle; "+
+			"update this pin with it", htmlout.TurnTransform(7))
+	}
+	want := `const TURN_HEAD = "` + head + `";`
+	if !strings.Contains(runtimeSource(t), want) {
+		t.Errorf("grmob-runtime.js: no %s — the live page's turn has drifted "+
+			"from htmlout.TurnTransform, which the exporter writes", want)
+	}
+}
+
 // parseRuntimeTable lifts the object literal out of the named runtime lookup
 // and returns it as a map, having first proved that it found the right braces:
 // the literal must be followed by the `[type] || "<fallback>"` that makes it a

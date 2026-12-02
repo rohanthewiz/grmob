@@ -325,6 +325,19 @@ func run() -> Int32 {
         return 1
     }
 
+    // core.Scale and core.RotateY: GrMobTurn's matrix against CSS's formula,
+    // and the effect rendered in both directions (turn.swift). Independent of
+    // the transcript; before the replay so a wrong turn is reported first.
+    let turnProblems = checkTurn()
+    if turnProblems.isEmpty {
+        print("OK: GrMobTurn projects as CSS's perspective(1000px) rotateY() scale() does, "
+            + "turns leading-relative under RTL, and draws nothing for a hidden back or a zero scale")
+    } else {
+        print("FAIL: \(turnProblems.count) turn difference(s)")
+        for p in turnProblems { print("  " + p) }
+        return 1
+    }
+
     // And where a canvas text goes, from the same table's text half.
     let textProblems = checkCanvasText(transcript.canvasTextCases)
     if textProblems.isEmpty {

@@ -108,16 +108,17 @@ const ConcernGalleryFrozen = "gallery-frozen"
 //	none          cards swap with no motion
 //
 // Motion.Flip picks how the back face appears: a crossfade (zero), a rise
-// from the bottom edge, or none. Every duration is a field whose zero is a
+// from the bottom edge, a turn, or none. Every duration is a field whose zero is a
 // default, whose negative snaps, and which shares one Easing. Under the
 // platform's reduce-motion setting every one of them snaps whatever it says,
 // which is core.Transition's rule and is not overridable here.
 //
-// A flip is not a 3-D turn. core.Rotate turns a node about the axis out of
-// the screen, and core has no rotation about the vertical axis, no
-// perspective and no scale, so "card turns over" cannot be drawn the same
-// way on every target. That is a gap in core's paint transforms rather than
-// something this widget can paper over with platform code.
+// The turn is a real one: the card turns over about its vertical centre
+// line, in perspective, frame and all, with core.RotateY and
+// core.BackfaceHidden (each face its own layer; see turnFrame). Its
+// direction follows the layout, so it turns toward the reading direction in
+// either language. It is not the zero value because the crossfade was there
+// first, and a turn is the busiest of the four on a screen of cards.
 //
 // # Touch, mouse and keyboard
 //
@@ -199,8 +200,10 @@ const ConcernGalleryFrozen = "gallery-frozen"
 // its inset, corner radius and shadow, so the picture fills the stage edge to
 // edge. GalleryZoomFullscreen opens the card's picture in a comps.Lightbox
 // instead, letterboxed and uncropped, and GalleryZoomOff removes zooming.
-// core has no scale transform or pinch gesture, so a zoom is a bigger box,
-// not a magnification inside one box.
+// A zoom is a bigger box, not a magnification inside one box. core.Scale
+// could magnify the picture in place, but core has no pinch or pan gesture
+// to choose what is magnified, and a fixed zoom on the picture's centre
+// would hide its edges with no way to reach them.
 //
 // # Learn more and Share
 //
@@ -439,6 +442,10 @@ const (
 	GalleryFlipRise GalleryFlip = "rise"
 	// GalleryFlipNone swaps the faces with no motion.
 	GalleryFlipNone GalleryFlip = "none"
+	// GalleryFlipTurn turns the card over about its vertical centre line,
+	// in perspective: the whole card, frame, corners and shadow included,
+	// with the back coming round as the front goes away. See "Motion".
+	GalleryFlipTurn GalleryFlip = "turn"
 )
 
 // GalleryZoom is what zooming a Gallery card does; see "Zoom" on Gallery.
@@ -879,8 +886,73 @@ func (r galleryRender) zOrder(d int) int {
 func (r galleryRender) tapZOrder() int { return r.n + 3 }
 
 // frame builds a card: a clipped ZStack of the front and back faces, in the
-// look's fill, radius and shadow, with CardStyle last.
+// look's fill, radius and shadow, with CardStyle last. A turning card is
+// built by turnFrame instead.
 func (r galleryRender) frame(i int, height float64) core.View {
+	if r.g.Motion.Flip == GalleryFlipTurn {
+		return r.turnFrame(i, height)
+	}
+	items := r.frameStyle(height)
+	items = append(items, r.front(i, height), r.back(i, height))
+	return core.ZStack(items...)
+}
+
+// turnFrame builds a card that turns over: one frame per face, each in its
+// own turning layer, so the card's corners, fill and shadow turn with the
+// face they hold.
+//
+//	ZStack (the card's box; no fill, no clip)
+//	├─ ZStack  RotateY 0 → 180, BackfaceHidden, flip timing
+//	│  └─ frame (frameStyle) ── front face
+//	└─ ZStack  RotateY -180 → 0, BackfaceHidden, flip timing
+//	   └─ frame (frameStyle) ── back face
+//
+// One frame holding both faces cannot turn over: core.RotateY turns a node
+// and everything in it as one flat picture (no target composes 3-D turns
+// down a tree), so the turned frame would show the front's mirror image, and
+// the back would never come round. Two faces that each hide their back, each
+// turned by half a revolution from the other, are core.BackfaceHidden's own
+// two-faced card. Both turn by +180 degrees on the way over and back the way
+// they came, so they move as one card.
+//
+// The turn is on a layer of its own rather than on the frame because a node
+// takes one Transition and the frame's is the zoom's (its height, corners and
+// shadow ease on the zoom's timing); the layer carries the flip's.
+//
+// The stage clips its cards (Overflow, for the slide and the deck), and at
+// the turn's widest the near edge draws taller than the card (17% at 60
+// degrees, at core.TurnPerspective), so a card inset by less than that is
+// cut at the top and bottom for those few frames.
+func (r galleryRender) turnFrame(i int, height float64) core.View {
+	flipped := r.cur.Flipped && i == r.cur.Index
+	frontAngle, backAngle := 0.0, -180.0
+	if flipped {
+		frontAngle, backAngle = 180, 0
+	}
+	layer := func(angle float64, face core.View) core.View {
+		frame := r.frameStyle(height)
+		frame = append(frame, face)
+		return core.ZStack(
+			core.Width("100%"),
+			core.Height(px(height)),
+			core.RotateY(angle),
+			core.BackfaceHidden(),
+			r.motion.flip,
+			core.ZStack(frame...),
+		)
+	}
+	return core.ZStack(
+		core.Width("100%"),
+		core.Height(px(height)),
+		layer(frontAngle, r.front(i, height)),
+		layer(backAngle, r.back(i, height)),
+	)
+}
+
+// frameStyle is a card frame's own style: the card's box clipped to the
+// look's rounded corners, in its fill and shadow, eased on the zoom's timing,
+// with CardStyle last.
+func (r galleryRender) frameStyle(height float64) []core.PropsAndChildren {
 	zoomed := r.expanded()
 
 	items := make([]core.PropsAndChildren, 0, len(r.g.CardStyle)+10)
@@ -904,8 +976,7 @@ func (r galleryRender) frame(i int, height float64) core.View {
 		items = append(items, core.BorderRadius(r.look.radius), core.Shadow(r.look.shadow))
 	}
 	items = append(items, asProps(r.g.CardStyle)...)
-	items = append(items, r.front(i, height), r.back(i, height))
-	return core.ZStack(items...)
+	return items
 }
 
 // front builds the picture with its caption strip along the bottom.
@@ -1097,6 +1168,7 @@ func (r galleryRender) back(i int, height float64) core.View {
 //	fade     front 1, back 0    front 0, back 1
 //	rise     back below +100%   back at 0, over the front
 //	none     as fade, with no duration (motion.flip carries the timing)
+//	turn     nothing here: the turn is on the face's layer (turnFrame)
 //
 // The hidden face is also out of the accessibility tree and inert, so a
 // reader meets one face at a time and, on the web, Tab and the pointer pass
@@ -1104,7 +1176,11 @@ func (r galleryRender) back(i int, height float64) core.View {
 func (r galleryRender) facePose(back, flipped bool) []core.PropsAndChildren {
 	shown := back == flipped
 	var out []core.PropsAndChildren
-	if r.g.Motion.Flip == GalleryFlipRise {
+	if r.g.Motion.Flip == GalleryFlipTurn {
+		// The face that is turned away is not drawn (BackfaceHidden on its
+		// layer), so it needs no opacity; only the reader and the pointer
+		// below have to be told.
+	} else if r.g.Motion.Flip == GalleryFlipRise {
 		if back {
 			y := "100%"
 			if shown {

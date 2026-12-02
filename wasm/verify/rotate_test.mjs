@@ -221,3 +221,50 @@ test("stopping a glide clears the animation and lets a fixed translate through a
     assert.equal(at(0).style.animation, "", "the node kept gliding after its Glide was removed");
     assert.equal(at(0).style.translate, "calc(var(--grmob-inline, 1) * 10px) 0px");
 });
+
+// core.RotateY, core.BackfaceHidden and core.Scale: the two ends of the same
+// transform list, in the order core's turn.go fixes for every target, and the
+// same totality rule as Rotate when a node stops turning or scaling.
+
+const TURN = (deg) => `perspective(1000px) rotateY(calc(var(--grmob-inline, 1) * ${deg}deg))`;
+
+test("a turned node leads its list with the perspective and brings the direction rule", () => {
+    const { rt, at } = mount([box({ RotateY: 30 })]);
+    assert.equal(at(0).style.transform, TURN(30));
+    // Leading-relative, like Translate: the angle reads --grmob-inline.
+    const sheets = rt.document.head.children.map((n) => n.textContent);
+    assert.ok(sheets.includes("[dir=rtl]{--grmob-inline:-1}[dir=ltr]{--grmob-inline:1}"),
+        "a turn without the direction rule turns the same way under RTL");
+});
+
+test("the full list composes turn, reflection, rotation and scale in that order", () => {
+    const { at } = mount([box({ RotateY: 180, MirrorRTL: true, Rotate: 90, Scale: 1.5 })]);
+    assert.equal(at(0).style.transform,
+        `${TURN(180)} scale(var(--grmob-inline, 1), 1) rotate(90deg) scale(1.5)`);
+});
+
+test("a hidden-back face writes its turn at zero, and its backface rule", () => {
+    // The turn at zero is the point: a face turning to or from zero must
+    // interpolate rotateY() against rotateY(), not against `none`.
+    const { at } = mount([box({ BackfaceHidden: true }), box({ BackfaceHidden: true, RotateY: -180 })]);
+    assert.equal(at(0).style.transform, TURN(0));
+    assert.equal(at(0).style.backfaceVisibility, "hidden");
+    assert.equal(at(1).style.transform, TURN(-180));
+});
+
+test("the scale sentinel is a scale of zero, and an unscaled node writes none", () => {
+    const { at } = mount([box({ Scale: -1 }), box({ Scale: 2 }), box({})]);
+    assert.equal(at(0).style.transform, "scale(0)");
+    assert.equal(at(1).style.transform, "scale(2)");
+    assert.equal(at(2).style.transform, "");
+});
+
+test("a node that stops turning, hiding its back or scaling loses all three", () => {
+    const { rt, at } = mount([box({ RotateY: 180, BackfaceHidden: true, Scale: 2 })]);
+    rt.GrMob.patch(JSON.stringify([
+        { Type: "update-style", TargetID: "root/0", Changes: {} },
+    ]));
+    rt.drainFrames();
+    assert.equal(at(0).style.transform, "");
+    assert.equal(at(0).style.backfaceVisibility, "");
+});
