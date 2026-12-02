@@ -142,17 +142,6 @@ with each item's `raised` traced back through all session docs.
   same corners poking out. So decide which target moves: drop the implicit
   clip and let `Overflow("hidden")` ask for it everywhere, or keep it and
   record the divergence. iOS not checked.
-- **N-156** · raised `2026-1130-1157-n047-compose-bom-1-10-secure-field-wrapper-gone` · value medium
-  **Under TalkBack, Tab never reaches lesson 4.16's RadioGroup.** Tab on
-  the emulator cycles ‹ Contents → Copy → Copy → Next → Copy → "Advance the
-  order" → ‹ Prev → Next › and back, skipping the RadioGroup (and nothing
-  on the StepIndicator or Timeline is a stop either). Heard the same with
-  Compose 1.7.6 and 1.10.0, 14 Tabs each, so the BOM bump did not cause
-  it. N-077 reached the group only by stepping Compose's focus with
-  TalkBack off and then pressing Shift+Tab, which suggests Tab with
-  TalkBack off does reach it. 5.9's swatches, also radios, are reached by
-  Tab under TalkBack. Start with where Compose's focus goes on each Tab
-  with TalkBack off (uiautomator's `focused="true"`), then with it on.
 - **N-159** · raised `2026-1130-1429-n134-process-runtime-off-main-decode-patch-replay` · value medium
   **ios/verify replays only updates.** The bridge transcript both natives
   replay (`internal/transcriptfixture.Record`) produces update-props and
@@ -999,6 +988,36 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-156** · raised `2026-1130-1157-n047-compose-bom-1-10-secure-field-wrapper-gone` · value medium
+  · closed 2026-12-01, `2026-1201-1829-n156-radiogroup-hidden-until-shipping-step` — not a bug: the RadioGroup
+  was not on the page. 4.16's demo draws it only while the checkout is on
+  its Shipping step (`core.If(steps[step.Get()] == "Shipping", …)`), and the
+  lesson opens on Account. N-047's walk pressed Tab and never Next, so the
+  group never appeared. The cycle it heard is exactly the Account page's
+  stops: Back is disabled on the first step, no step is done yet so none is
+  tappable, and the Timeline holds no control. 5.9's swatches are always
+  drawn, which is why they were reached. Seen on GrMob_Foldable at
+  `c836d49`:
+  - On Account, TalkBack off, Compose's focus (uiautomator's
+    `focused="true"`) cycles ‹ Contents → Copy → Copy → Next → Copy →
+    "Advance the order" → ‹ Prev → Next ›, the order N-047 heard.
+  - After one tap on Next, TalkBack off: Copy → "Step 1: Account, done" →
+    Standard → Express → Back → Next → Copy → "Advance the order" →
+    ‹ Prev → Next › → ‹ Contents → Copy. The disabled "Pick up in store"
+    is skipped.
+  - The same with TalkBack on, stop for stop: "Selected, Standard. 3–5
+    days · free, Radio button, 1 of 3, In list, 3 items", then "Not
+    selected, Express. Next day · $9, Radio button, 2 of 3", then "Back,
+    Button, Out of list". Shift+Tab walks Express → Standard → "Step 1:
+    Account, done".
+  Two things in the harness, not the app. First, the emulator came up with
+  a 2026-09-17 install of the app: it boots the `default_boot` quickboot
+  snapshot, saved 2026-11-06, which restores /data. That install predates
+  read-only code blocks leaving the Tab order, so Tab stuck in the first
+  snippet until the app was rebuilt and reinstalled. Second, one wrap from
+  Next › to ‹ Contents was heard as "Copy code" and the next lap said
+  "‹ Contents". That is the stray read during a long scroll, already known.
+  No code changed.
 - **N-099** · raised `2026-0919-1254-fold6-talkback-hid-harness-focus-after-navigation-inert-named-controls` · value low
   · closed 2026-12-01, `2026-1201-1314-n099-ios-inert-keyboard-gate` — the iOS text controls now refuse focus and
   the keyboard under an Inert node. A scratch probe on the iPad simulator
