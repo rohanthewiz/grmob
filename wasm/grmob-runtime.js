@@ -1266,28 +1266,52 @@ const GrMob = (() => {
     // re-stamping is the overlay somewhere above it. An "add" lands a brand
     // new child under a ZStack that was itself untouched, so a pass over the
     // touched elements alone would leave exactly the new layer unplaced.
-    function syncTouchedOverlays(touched) {
-        const done = new Set();
-        for (const start of touched) {
-            for (let el = start; el; el = el.parentNode) {
-                if (el.dataset && OVERLAY_TYPES.has(el.dataset.nodeType) && !done.has(el)) {
-                    done.add(el);
-                    syncOverlay(el);
-                }
-            }
+    //
+    // Takes touchedAncestry's list, as the other ancestor passes do.
+    function syncTouchedOverlays(ancestry) {
+        for (const el of ancestry) {
+            if (el.dataset && OVERLAY_TYPES.has(el.dataset.nodeType)) syncOverlay(el);
         }
     }
 
-    function syncTouchedTabViews(touched) {
-        const done = new Set();
+    function syncTouchedTabViews(ancestry) {
+        for (const el of ancestry) {
+            if (el.dataset && el.dataset.nodeType === "TabView") syncTabView(el);
+        }
+    }
+
+    // Every element at or above the ones a patch batch touched, once each, in
+    // the order the per-pass climbs used to meet them (N-139, plan P6b).
+    //
+    // Five end-of-batch passes (tab views, overlays, end reached, start
+    // reached, maps) each climbed from every touched element to the root,
+    // keeping a done set only for the elements it acted on. A theme flip
+    // touches every element, so that was five root walks per element: 67 of
+    // 313 ms busy over 20 flips in the plan's profile. One climb serves all
+    // five, and it stops at the first element already met, because
+    // everything above it was met on the climb that found it.
+    //
+    // The order is first discovery: start A's chain bottom up, then the part
+    // of start B's chain below where it joins A's, and so on. That is the
+    // order each pass acted in before, since a pass skipped an element its
+    // done set already held, and its done set filled in this order. Computed
+    // once, before the first pass: none of the passes, nor the scroll
+    // restoration between them, moves an element to another parent, so the
+    // chains do not change while they run.
+    //
+    // syncTouchedComposites keeps its own walk. It also walks down from each
+    // touched element (syncCompositesIn), interleaved with the climb, and the
+    // two halves share their sets.
+    function touchedAncestry(touched) {
+        const seen = new Set();
+        const out = [];
         for (const start of touched) {
-            for (let el = start; el; el = el.parentNode) {
-                if (el.dataset && el.dataset.nodeType === "TabView" && !done.has(el)) {
-                    done.add(el);
-                    syncTabView(el);
-                }
+            for (let el = start; el && !seen.has(el); el = el.parentNode) {
+                seen.add(el);
+                out.push(el);
             }
         }
+        return out;
     }
 
 
@@ -3976,16 +4000,12 @@ const GrMob = (() => {
     // The observer property is tested alongside the dataset entry so a list
     // that just *lost* its onEndReached — pruneStaleListeners having already
     // deleted the entry — is still visited, and torn down.
-    function syncTouchedEndReached(touched) {
-        const done = new Set();
-        for (const start of touched) {
-            for (let el = start; el; el = el.parentNode) {
-                if (!el.dataset || done.has(el)) continue;
-                if (el.dataset.listener_onEndReached || el[END_OBSERVER]) {
-                    done.add(el);
-                    syncEndReached(el);
-                }
-            }
+    //
+    // Takes touchedAncestry's list, which holds each element once.
+    function syncTouchedEndReached(ancestry) {
+        for (const el of ancestry) {
+            if (!el.dataset) continue;
+            if (el.dataset.listener_onEndReached || el[END_OBSERVER]) syncEndReached(el);
         }
     }
 
@@ -4081,16 +4101,12 @@ const GrMob = (() => {
         el[START_OBSERVER].observe(first);
     }
 
-    function syncTouchedStartReached(touched) {
-        const done = new Set();
-        for (const start of touched) {
-            for (let el = start; el; el = el.parentNode) {
-                if (!el.dataset || done.has(el)) continue;
-                if (el.dataset.listener_onStartReached || el[START_OBSERVER]) {
-                    done.add(el);
-                    syncStartReached(el);
-                }
-            }
+    // The post-batch pass for start reached, over touchedAncestry's list as
+    // syncTouchedEndReached is, and for the same reason.
+    function syncTouchedStartReached(ancestry) {
+        for (const el of ancestry) {
+            if (!el.dataset) continue;
+            if (el.dataset.listener_onStartReached || el[START_OBSERVER]) syncStartReached(el);
         }
     }
 
@@ -4596,16 +4612,11 @@ const GrMob = (() => {
     // ancestor chains for the same reason: a patch addressed to a *marker* is a
     // change to the map that holds it, and the map is the element with the
     // Leaflet state to reconcile.
-    function syncTouchedMaps(touched) {
-        const done = new Set();
-        for (const start of touched) {
-            for (let el = start; el; el = el.parentNode) {
-                if (!el.dataset || done.has(el)) continue;
-                if (el.dataset.nodeType === "MapView") {
-                    done.add(el);
-                    syncMap(el);
-                }
-            }
+    //
+    // Takes touchedAncestry's list, which holds each element once.
+    function syncTouchedMaps(ancestry) {
+        for (const el of ancestry) {
+            if (el.dataset && el.dataset.nodeType === "MapView") syncMap(el);
         }
     }
 
@@ -10121,8 +10132,10 @@ const GrMob = (() => {
             requestResync(`a patch threw (${err && err.message ? err.message : err})`);
         }
 
-        syncTouchedTabViews(touched);
-        syncTouchedOverlays(touched);
+        // One climb for the five ancestor passes (see touchedAncestry).
+        const ancestry = touchedAncestry(touched);
+        syncTouchedTabViews(ancestry);
+        syncTouchedOverlays(ancestry);
         // After the tab pass, and this ordering is load-bearing: syncTabView
         // is what writes aria-selected onto the bar's buttons, and the tab
         // stop follows the selection. Running first would move the stop from
@@ -10131,13 +10144,13 @@ const GrMob = (() => {
         // After the tab pass, and after every add-child/remove has landed:
         // the observation target is the list's last child, and this batch is
         // exactly what may have replaced it.
-        syncTouchedEndReached(touched);
+        syncTouchedEndReached(ancestry);
         // Then the thread lists: the reader's row back in place first, so the
         // start observer, re-pointed next at a first row that may be new,
         // sees the list where the reader will see it.
         restoreListAnchors(anchors);
         openListsAtEnd();
-        syncTouchedStartReached(touched);
+        syncTouchedStartReached(ancestry);
         // After every structural patch for the same reason the map pass is:
         // an editor re-decides the stale-line rule against the rows this batch
         // added, changed or removed, and draws a gutter sized to how many
@@ -10146,7 +10159,7 @@ const GrMob = (() => {
         // Last, and after every structural patch for the same reason: a map's
         // Leaflet layer is reconciled against the Marker children this batch
         // added, moved or removed.
-        syncTouchedMaps(touched);
+        syncTouchedMaps(ancestry);
         // After every structural patch as well: a gradient's id follows its
         // shape's slot, which an add or remove in this batch may have moved.
         syncTouchedCanvases(touched);

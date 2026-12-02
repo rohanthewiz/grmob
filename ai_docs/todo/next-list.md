@@ -112,6 +112,18 @@ with each item's `raised` traced back through all session docs.
       answers `undefined` for a property nothing wrote, where a browser
       answers "". wasm/verify/run.sh passed, browser checks included.
     - P6b (one ancestor walk instead of six) is untouched.
+      Landed 2026-12-02 for five of the six. `touchedAncestry` climbs once
+      from the touched elements and stops at the first element already met.
+      Tab views, overlays, end reached, start reached and maps act on its
+      list, in the order their own climbs acted in. Composites keep their own
+      walk, which also descends from each touched element, interleaved. In
+      Chrome 158, on a 4,180-element tree with every element touched (a theme
+      flip's shape), the same 1,651 elements were acted on in the same order,
+      and the walk took 1.5 ms instead of 20.0 ms per batch. Pinned by
+      `TestTheAncestorPassesShareOneClimb` (wasm/verify/batchcost_test.go,
+      which now also holds P6a's pin). run.sh, browser checks included, and
+      `go test ./wasm/verify` passed. P6 is done. P8b (the decision above)
+      and P9 (iOS) remain.
 - **N-142** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value low (user's decision)
   **Release builds, a web `dist`, dev conveniences and the larger bets (plan
   C6-C10, P4).** Signed AAB and iOS archive, with `targetSdk` raised from 34;

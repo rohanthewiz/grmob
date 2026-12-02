@@ -186,7 +186,7 @@ func TestRuntimeStampsOverlayLayersOnBothPaths(t *testing.T) {
 	for _, expr := range []string{
 		"child.style.gridArea = OVERLAY_CHILD_AREA;", // the pass itself
 		"syncOverlay(el);",                           // the initial render
-		"syncTouchedOverlays(touched);",              // the patch path
+		"syncTouchedOverlays(ancestry);",             // the patch path (P6b's shared climb)
 	} {
 		if !strings.Contains(src, expr) {
 			t.Errorf("grmob-runtime.js: missing %q — an overlay's layers are not all placed "+
