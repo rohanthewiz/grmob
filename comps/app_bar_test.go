@@ -126,6 +126,45 @@ func TestAppBarBackGlyphIsOverridable(t *testing.T) {
 	}
 }
 
+// A back glyph points back in either reading direction (N-162). The default
+// "‹" is Bidi_Mirrored and every host's text engine already draws it as "›"
+// under RTL, so the control must NOT reflect it a second time; an arrow the
+// engine leaves alone is reflected by the control; a word never is.
+func TestAppBarBackGlyphPointsBackUnderRTL(t *testing.T) {
+	for _, c := range []struct {
+		glyph   string
+		mirrors bool
+	}{
+		{"", false},  // the default "‹"
+		{"‹", false}, // Bidi_Mirrored punctuation
+		{"<", false}, // Bidi_Mirrored, and a math symbol: the property wins
+		{"«", false},
+		{"←", true}, // U+2190, a symbol the engine does not mirror
+		{"⬅", true},
+		{"◂", true},
+		{"➜", true},
+		{"⮜", true},
+		{"❮", false},    // Bidi_Mirrored punctuation outside the arrow blocks
+		{"⯾", false},    // U+2BFE, the one Bidi_Mirrored character in them
+		{"Back", false}, // a word: reflecting it would make it unreadable
+		{"B", false},    // a letter is text, not an icon
+	} {
+		ctx := pushedContext(t)
+		n := AppBar{Title: "Sermon", BackGlyph: c.glyph}.Render(ctx)
+		label := c.glyph
+		if label == "" {
+			label = "‹"
+		}
+		b := findButton(n, label)
+		if b == nil {
+			t.Fatalf("BackGlyph %q: no back control labelled %q", c.glyph, label)
+		}
+		if got := b.Style != nil && b.Style.MirrorRTL; got != c.mirrors {
+			t.Errorf("BackGlyph %q: MirrorRTL = %v, want %v", c.glyph, got, c.mirrors)
+		}
+	}
+}
+
 func TestAppBarActionsArePinnedTrailing(t *testing.T) {
 	ctx := core.NewContext()
 	ctx.BeginRenderPass()

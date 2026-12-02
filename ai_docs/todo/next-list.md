@@ -180,14 +180,6 @@ with each item's `raised` traced back through all session docs.
   `<svg>`'s width as a number, which a container query unit could give
   inside a wrapper element. That wrapper would change the DOM both web
   targets share.
-- **N-162** · raised `2026-1201-1130-n098-mirrors-rtl-disclosure-chevron` · value low
-  **An AppBar `BackGlyph` of "←" points the wrong way under RTL.** The
-  default "‹" is Bidi_Mirrored and every host's text engine flips it, but
-  `BackGlyph`'s doc offers "←" (U+2190, not Bidi_Mirrored) as the usual
-  swap, and the field is a string, so a caller cannot add
-  `core.MirrorsRTL()` to it. AppBar cannot add it blindly either: on "‹" a
-  second reflection turns the flipped glyph back. A `BackGlyphMirrors bool`,
-  or a Bidi_Mirrored check in comps, would close it. Nobody has hit it.
 - **N-163** · raised `2026-1201-1910-n155-rounded-box-clips-nothing-natives-follow-css` · value low
   **Neither native's flex floor reads `Overflow`.** CSS gives a flex item
   whose overflow is not `visible` no automatic minimum (`min-width: auto`
@@ -1072,6 +1064,26 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-162** · raised `2026-1201-1130-n098-mirrors-rtl-disclosure-chevron` · value low
+  · closed 2026-12-02 — the comps check, the item's second option, chosen
+  over a `BackGlyphMirrors` field because a caller who picks an arrow wants it
+  to point back. `backGlyphMirrors` gives the back control `core.MirrorsRTL()`
+  when its label is one rune from Unicode's arrow and geometric-shape blocks
+  (← ⇐ ◂ ➜ ⟵ ⬅ 🠈 and kin), leaving out U+2BFE, the one Bidi_Mirrored
+  character among them (Unicode 15.1, checked with Python's
+  `unicodedata.mirrored`; Go's unicode package has no such table and the
+  module does not take x/text for it). "‹", "<", "«", "❮", letters and words
+  are never reflected. `TestAppBarBackGlyphPointsBackUnderRTL` covers each
+  case; comps, core and the tutorial pass. The reflection itself is
+  MirrorsRTL's, already seen on every host under N-098. The item as it
+  stood:
+  **An AppBar `BackGlyph` of "←" points the wrong way under RTL.** The
+  default "‹" is Bidi_Mirrored and every host's text engine flips it, but
+  `BackGlyph`'s doc offers "←" (U+2190, not Bidi_Mirrored) as the usual
+  swap, and the field is a string, so a caller cannot add
+  `core.MirrorsRTL()` to it. AppBar cannot add it blindly either: on "‹" a
+  second reflection turns the flipped glyph back. A `BackGlyphMirrors bool`,
+  or a Bidi_Mirrored check in comps, would close it. Nobody has hit it.
 - **N-169** · raised `2026-1202-0101-n153-n158-n160-n169-talkback-grid-ios-fast-first-frame-anr` · value medium
   · closed 2026-12-02, `2026-1202-0101-n153-n158-n160-n169-talkback-grid-ios-fast-first-frame-anr` — **A key pressed during a slow cold
   launch raised an ANR on Android.** `holdFirstFrame` cancels the window's

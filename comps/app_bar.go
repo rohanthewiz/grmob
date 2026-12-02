@@ -1,6 +1,10 @@
 package comps
 
-import "github.com/rohanthewiz/grmob/core"
+import (
+	"unicode/utf8"
+
+	"github.com/rohanthewiz/grmob/core"
+)
 
 // AppBar is the title strip at the top of a screen: an optional back
 // affordance, the screen's name, and trailing actions.
@@ -83,6 +87,12 @@ type AppBar struct {
 	// piece of the automatic control worth a field of its own — swapping "‹"
 	// for "←" or "Back" otherwise costs the caller the whole Leading slot,
 	// CanPop test and Pop wiring included.
+	//
+	// It points the right way under RTL either way. "‹" is Bidi_Mirrored, so
+	// every host's text engine already draws it as "›" in a right-to-left
+	// layout. An arrow such as "←" is not, so the control reflects a glyph of
+	// that kind itself (see backGlyphMirrors); a word such as "Back" is never
+	// reflected.
 	BackGlyph string
 
 	// Actions are the trailing controls, in leading-to-trailing order. Nil
@@ -194,6 +204,17 @@ func (a AppBar) leading(back func()) core.View {
 	if glyph == "" {
 		glyph = "‹"
 	}
+	style := []core.StyleProp{
+		// Larger than the surrounding text because a single chevron at
+		// body size is a small target and a smaller mark; the tightened
+		// padding keeps the taller glyph from stretching the bar.
+		core.FontSize(26),
+		core.PaddingHorizontal(6),
+		core.PaddingVertical(0),
+	}
+	if backGlyphMirrors(glyph) {
+		style = append(style, core.MirrorsRTL())
+	}
 	return Button{
 		Label:    glyph,
 		Emphasis: EmphasisGhost,
@@ -201,15 +222,54 @@ func (a AppBar) leading(back func()) core.View {
 		// A screen reader announcing "‹" announces nothing. Every glyph
 		// control in this package carries a real name; see Button.
 		AccessibilityLabel: "Back",
-		Style: []core.StyleProp{
-			// Larger than the surrounding text because a single chevron at
-			// body size is a small target and a smaller mark; the tightened
-			// padding keeps the taller glyph from stretching the bar.
-			core.FontSize(26),
-			core.PaddingHorizontal(6),
-			core.PaddingVertical(0),
-		},
+		Style:              style,
 	}
+}
+
+// backGlyphMirrors reports whether the back control has to reflect its glyph
+// itself under RTL (core.MirrorsRTL) for it to point back, the way the
+// reading goes.
+//
+//	"‹" "<" "«" "❮"  no: Bidi_Mirrored, so the text engine already draws the
+//	                 partner, and a second reflection would turn it back
+//	"←" "⬅" "◂" "➜"  yes: an arrow or a pointing shape, which the engine
+//	                 leaves as drawn
+//	"Back" "Zurück"  no: a word, which a reflection would make unreadable
+//
+// Only a label of exactly one rune from Unicode's arrow and geometric-shape
+// blocks (backGlyphBlocks) qualifies. Those are the glyphs that point, and
+// none of them is Bidi_Mirrored except U+2BFE, which is left out: checked
+// against the Unicode 15.1 character database (Python's
+// unicodedata.mirrored), since Go's unicode package has no Bidi_Mirrored
+// table and the module does not take golang.org/x/text for one check. A
+// letter, a word or any other single symbol keeps the direction it was drawn
+// with, as a Text does.
+//
+// Not a BackGlyphMirrors field (the other way N-162 named): a caller who
+// picks an arrow wants it to point back, so there is no case for asking.
+func backGlyphMirrors(glyph string) bool {
+	r, size := utf8.DecodeRuneInString(glyph)
+	if r == utf8.RuneError || size != len(glyph) || r == 0x2BFE {
+		return false
+	}
+	for _, b := range backGlyphBlocks {
+		if r >= b.lo && r <= b.hi {
+			return true
+		}
+	}
+	return false
+}
+
+// backGlyphBlocks are the Unicode blocks of glyphs that point; see
+// backGlyphMirrors.
+var backGlyphBlocks = []struct{ lo, hi rune }{
+	{0x2190, 0x21FF},   // Arrows: ← ⇐ ↩
+	{0x25A0, 0x25FF},   // Geometric Shapes: ◀ ◁ ◂
+	{0x2794, 0x27BF},   // Dingbats' arrows: ➜ ➔
+	{0x27F0, 0x27FF},   // Supplemental Arrows-A: ⟵ ⟸
+	{0x2900, 0x297F},   // Supplemental Arrows-B: ⤆
+	{0x2B00, 0x2BFF},   // Miscellaneous Symbols and Arrows: ⬅ ⮜
+	{0x1F800, 0x1F8FF}, // Supplemental Arrows-C: 🠈
 }
 
 // middle builds the growing centre — the slot that takes the bar's slack and
