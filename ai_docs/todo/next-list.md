@@ -126,7 +126,7 @@ with each item's `raised` traced back through all session docs.
   experiment (1,024 bytes a node; keep only for a 30% gain). Which of these
   are wanted is the user's call.
 
-- **N-149** · raised `2026-1114-0017-n009-ringing-alarms-alarmkit-full-screen-intent` · value low
+- **N-149** · raised `2026-1114-0017-n009-ringing-alarms-alarmkit-full-screen-intent` · value low (user's decision)
   **A snooze pressed on the OS's alarm is invisible to UseAlarms.** Android's
   notification Snooze and AlarmKit's Snooze re-ring the same id by
   themselves. `AlarmRinger.Snoozed()` does not report it, and a relaunch's
@@ -134,6 +134,14 @@ with each item's `raised` traced back through all session docs.
   pending across a relaunch is lost. Options: report snoozes in the sweep's
   reply (`snoozed: [{id, at}]`) and fold them into the hook's snoozes, or
   have the sweep leave snoozed entries alone.
+  - Left for a decision (2026-12-02, `/work-next-list`): the two options
+    differ in what the app can see. Recommended: the first. It makes
+    `Snoozed()` true to what will ring, and a relaunch reschedules the
+    snooze as the hook's own. It costs a store mark on Android (the
+    Snooze action's re-post marked `snoozed`, with its time) and, on iOS,
+    reading AlarmKit's `alarms` for the ones in a countdown. The second is
+    smaller (skip snoozed entries in both hosts' sweep) and stops the snooze
+    being lost, but the hook still cannot show or cancel it.
 - **N-153** · raised `2026-1114-1736-n146-talkback-walks-charts-poll-grid-cart-biblestudy-share` · value low
   **TalkBack's swipe order skips row 2's Category cell in lesson 4.37's
   EditableGrid.** Seen on every Alt+Right walk on the emulator (2026-11-14):
