@@ -1048,7 +1048,7 @@ defect, which then becomes its own Open item.
 ## Closed
 
 - **N-122** · raised `2026-1020-1933-core-swipe-gesture` · value medium
-  · closed 2026-12-02 — every check it lists is done. Compose and SwiftUI:
+  · closed 2026-12-02, `2026-1202-0027-n114-n122-n123-n126-phone-browsers-cart-biblestudy-natives` — every check it lists is done. Compose and SwiftUI:
   a swipe from a tap zone steps once and fires no tap, a vertical drag over
   the card scrolls the page (SwiftUI only after N-168), a long press zooms,
   a swipe from a child Button steps and the Button still taps, and a finger
