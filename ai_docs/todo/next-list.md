@@ -475,7 +475,14 @@ defect, which then becomes its own Open item.
     so whether VoiceOver stops there is still Accessibility Inspector's
     question. 2026-12-02: the likely cause was N-171 (every shown node said
     `accessibilityHidden(false)`, which re-exposed every hidden node below
-    it on iOS); unlooked-at since the fix. On Compose it
+    it on iOS). Looked at since the fix, the same day: a scratch app
+    rendering `comps.NumberPad` through a copy of the runtime walked UIKit's
+    accessibility containers (what VoiceOver navigates; the proxy N-171
+    used). At HEAD the walk reads 1–9, 0 and Delete and no corner; with the
+    runtime files from before N-171 it reads `' '` at (16, 314) between 9
+    and 0. XCUITest still lists the corner both ways, since the pad is a
+    labelled group (`.contain`). So VoiceOver skips the corner on iOS 18+;
+    iOS 17 is N-175's. On Compose it
     is not a Tab stop (2026-09-21) and has no node at all in the
     accessibility tree (2026-09-23, uiautomator: the bottom row holds 0 and
     Delete only), so TalkBack cannot land on it.
