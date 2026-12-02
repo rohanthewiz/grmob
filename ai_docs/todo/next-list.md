@@ -788,19 +788,6 @@ defect, which then becomes its own Open item.
   queued polite announcement only because TTS is off. Hear it with TTS on (a
   person, or the Fold6's Display speech output). If it is real, the live
   region needs to stop changing on each phase step.
-- **N-157** · raised `2026-1130-1223-ci-check-ios-runner-not-acquired-lint-never-runs-in-ci` · value medium
-  **CI's Android lint, seen running in CI.** Lint skipped on every CI run
-  (`:app:androidLintTool` unresolved offline) and the job stayed green.
-  Fixed in `2026-1130-1244-n157-ci-lint-runs-strict-android-verify`:
-  `:app:fetchLintTool` resolves the lint tool in the populate step (measured:
-  after the online `assembleDebug`, lint-gradle was the only miss); lint.sh
-  has a cache-miss skip naming `:app:lintDebug` once online; remedy.sh
-  drills that sentence; the final `android/verify/run.sh` step runs with
-  `GRMOB_VERIFY_STRICT=1`; the drill moved to the job's end. The whole
-  sequence passed locally from an empty cache. Still to see, on the first CI
-  run after the push: `OK: Android lint found no errors` in "Run
-  android/verify against the built AAR" with no SKIP in that step, and the
-  drill's `OK: all three of android/verify's gradle-cache skips`.
 - **N-158** · raised `2026-1130-1349-n141-go-tool-grmob-dev-doctor-fast-bind-shell-upgrade` · value low
   **`grmob ios -fast -run`, seen on a simulator.** `-fast` binds only
   `iossimulator/<this Mac's arch>` and passes `ARCHS=` to xcodebuild. The
@@ -983,6 +970,15 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-157** · raised `2026-1130-1223-ci-check-ios-runner-not-acquired-lint-never-runs-in-ci` · value medium
+  · closed 2026-12-01 — seen in CI. Run 46787604462 (`4798870`,
+  2026-12-02 UTC), job "Android AAR and Compose renderer": the "Run
+  android/verify against the built AAR" step, under `GRMOB_VERIFY_STRICT=1`,
+  printed `OK: Android lint found no errors (0 errors, 60 warnings, 4 hints)`
+  and no SKIP (the one SKIP in the job is `sources.sh`'s com.grmob.app, which
+  runs before the AAR exists, as designed). The drill printed `OK: all three
+  of android/verify's gradle-cache skips name a command that clears them`.
+  The job was green.
 - **N-159** · raised `2026-1130-1429-n134-process-runtime-off-main-decode-patch-replay` · value medium
   · closed 2026-12-01, `2026-1201-2310-n159-ios-verify-structural-replay` — `ios/verify/gen.go` writes
   `transcriptfixture.Structural` (initial, steps, after, final) beside the
