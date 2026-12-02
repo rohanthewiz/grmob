@@ -249,8 +249,9 @@ final class TutorialGallerySwipeUITests: XCTestCase {
         let showPicture = app.buttons["Show picture"]
         XCTAssertTrue(showPicture.waitForExistence(timeout: 2), "the back never came round")
         // Not asserted: that the turned-away front leaves the accessibility
-        // tree. Its picture is still found here, and it is under the
-        // crossfade too (2026-12-02), so it is not the turn's; see N-171.
+        // tree. XCUITest lists everything under the Gallery's labelled group,
+        // hidden or not, so its picture is found here with or without N-171's
+        // fix; see TutorialHiddenSubtreeUITests for what was measured instead.
         shot(app, "i_4.41_turn_back")
 
         showPicture.tap()

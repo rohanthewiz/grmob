@@ -673,6 +673,91 @@ struct GrMobAccessibilityModifier: ViewModifier {
     }
 }
 
+/// core.AccessibilityHidden on this platform: hides the node and its subtree
+/// when `hidden`, and states nothing at all when not.
+///
+/// # Why "nothing" and not `accessibilityHidden(false)`
+///
+/// SwiftUI settles accessibilityHidden by the OUTERMOST value stated, not by
+/// "any ancestor hidden". A container that says `false` re-exposes every
+/// hidden view inside it, however deep, and that is true whether the hidden
+/// view is a leaf, a container or a labelled element. Measured with XCUITest
+/// on the iOS 26.5 simulator, in a plain SwiftUI app with none of this
+/// runtime in it:
+///
+///	inside                               outside                   found
+///	───────────────────────────────────  ────────────────────────  ─────
+///	Text.hidden(true)                    VStack (nothing stated)   no
+///	Text.hidden(true)                    VStack.hidden(false)      yes
+///	VStack.hidden(true) > Text           VStack.hidden(false)      yes
+///	Text.hidden(true)                    .hidden(false), 2 levels  yes
+///	Text.hidden(true).hidden(false)      (one view)                yes
+///	Text.hidden(true)                    hidden(true, isEnabled:   no
+///	                                       false)
+///	VStack > Text                        hidden(true, isEnabled:   no
+///	                                       true)
+///
+/// Every node used to take `accessibilityHidden(hidden)`, so every node that
+/// was not hidden said `false`, the screen's root among them, and no
+/// AccessibilityHidden anywhere below it hid anything. That was the state
+/// from N-106 (2026-10-10, when hidden stopped being a branch) to N-171. A
+/// shut comps.Drawer's destinations and Close button were in XCUITest's
+/// tree. A walk of UIKit's accessibility containers (accessibilityElements,
+/// isAccessibilityElement, accessibilityElementsHidden: what VoiceOver
+/// navigates) read a flipped comps.Gallery card's back and then its front's
+/// title, description and picture, the cards off the stage, and the hidden
+/// tap zones as unlabelled buttons. A copy of this runtime rendering one
+/// hidden Text still showed it with a second hidden(true) added at the
+/// node's outermost layer: the `false` doing it was an ancestor's, not
+/// something later in the node's own chain.
+///
+/// # A side effect, not yet explained (N-174)
+///
+/// With hiding working, a labelled element beside hidden Text reports an
+/// accessibility frame that takes that Text in: comps.StockTicker's tape
+/// group spans both copies (2194pt for 1085pt of quotes), and the Gallery's
+/// current card spans the off-stage cards (724pt on a 354pt stage), which is
+/// where VoiceOver draws its focus ring. Hidden boxes with no text do not do
+/// it, and no plain SwiftUI arrangement tried (HStack, a custom Layout,
+/// ForEach in a Layout, TimelineView) reproduces it; dropping this runtime's
+/// box styling, text styling or RenderNode wrappers did not stop it either.
+/// The content read is right; only the ring is too big.
+///
+/// # Why not a branch
+///
+/// `if hidden { content.accessibilityHidden(true) } else { content }` states
+/// nothing when visible, but the branch is part of the content's structural
+/// identity, which is the N-106 bug grMobAccessibility describes (the Drawer
+/// rebuilt in place on every open and close, so its panel never slid).
+/// iOS 18's `accessibilityHidden(_:isEnabled:)` is the same modifier type in
+/// both states, so a node whose AccessibilityHidden flips keeps its identity,
+/// and `isEnabled: false` is SwiftUI's own "this modifier has no effect".
+///
+/// # iOS 17
+///
+/// The two-argument form does not exist there, and neither does any other
+/// accessibility modifier with a true identity value. iOS 17 keeps the
+/// one-argument form, and with it the behaviour since N-106: hidden subtrees
+/// are reachable, and nodes keep their identity when Hidden flips. The
+/// alternative was a branch on iOS 17 only, which would bring back N-106's
+/// rebuild (a Drawer that does not slide, the screen behind it losing its
+/// scroll position and focus on every open), and no iOS 17 simulator runtime
+/// is installed to measure either. The `#available` arm is decided once per
+/// process, so it is not a branch that flips.
+private struct GrMobHidden: ViewModifier {
+    let hidden: Bool
+
+    func body(content: Content) -> some View {
+        // macOS 15 only for ios/verify, which typechecks this file for macOS
+        // 14; the app itself is iOS.
+        if #available(iOS 18.0, macOS 15.0, *) {
+            content.accessibilityHidden(true, isEnabled: hidden)
+        } else {
+            content.accessibilityHidden(hidden)
+        }
+    }
+}
+
 /// core.AccessibilityChart on this platform: the chart's numbers as an
 /// AXChartDescriptor on the chart's own accessibility element, which is what
 /// VoiceOver's "Chart details" and Audio Graphs read (N-010).
@@ -1232,9 +1317,13 @@ extension View {
     /// Applied around the labelled branch rather than instead of it: a
     /// hidden node with a label still takes its accessibilityElement and
     /// label, and accessibilityHidden(true) outside them prunes the element
-    /// and its subtree all the same. `accessibilityHidden(false)` is the
-    /// identity, and the environment is only ever raised here, never
-    /// lowered, so a visible node under a hidden ancestor stays hidden.
+    /// and its subtree all the same. The environment is only ever raised
+    /// here, never lowered, so a visible node under a hidden ancestor stays
+    /// hidden.
+    ///
+    /// A node that is not hidden must say nothing about hiding, and that is
+    /// what GrMobHidden is for: `accessibilityHidden(false)` is NOT the
+    /// identity (N-171). See GrMobHidden.
     fileprivate func grMobAccessibility(_ s: GrMobStyle?) -> some View {
         let hidden = s?.accessibilityHidden == true
         return grMobA11yNamed(s)
@@ -1242,7 +1331,7 @@ extension View {
             // GrMobAccessibilityHiddenKey. accessibilityHidden hides the
             // subtree from VoiceOver, and this is what stops a keyboard chord
             // inside it from still firing.
-            .accessibilityHidden(hidden)
+            .modifier(GrMobHidden(hidden: hidden))
             .transformEnvironment(\.grMobAccessibilityHidden) { inherited in
                 if hidden { inherited = true }
             }

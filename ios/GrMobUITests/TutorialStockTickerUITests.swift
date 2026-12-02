@@ -81,6 +81,24 @@ final class TutorialStockTickerUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Stock prices")).firstMatch
     }
 
+    /// The span of the first copy's quotes, leading edge of the first to
+    /// trailing edge of the last: the distance one glide period covers, less
+    /// the copy's leading padding.
+    ///
+    /// Read off the quotes rather than off the tape's own frame. Since N-171
+    /// the hidden second copy really is out of the tree, and with it out,
+    /// SwiftUI reports the labelled copy's frame as the union of both copies
+    /// (2194pt on the iPhone 17 Pro simulator, against 1085pt for the quotes;
+    /// see the Next list's N-174). The spoken labels belong to the first copy
+    /// alone, since the second copy's quotes have no role or label.
+    private func quoteSpan(_ app: XCUIApplication) -> CGFloat {
+        let spoken = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", ", up ", ", down ")
+        let frames = app.buttons.matching(spoken).allElementsBoundByIndex.map(\.frame)
+        guard let first = frames.first else { return 0 }
+        let span = frames.dropFirst().reduce(first) { $0.union($1) }
+        return span.width
+    }
+
     /// XCUITest's frame queries take tens of milliseconds each, so one sample
     /// can land early or late; the mean over the run is the speed.
     private func mean(_ v: [CGFloat]) -> CGFloat { v.reduce(0, +) / CGFloat(max(v.count, 1)) }
@@ -156,10 +174,9 @@ final class TutorialStockTickerUITests: XCTestCase {
 
         // The labelled copy slides toward the leading edge, the left in LTR,
         // at one width per 15s: five quotes, three seconds each.
-        // The frame XCUITest reports for the copy is the union of its quotes
-        // (its leading padding is not in it), so the width here is the
-        // quotes' span, a little under the copy's own width.
-        let width = strip.frame.width
+        // The width here is the quotes' span (quoteSpan), a little under the
+        // copy's own width, since its leading padding is not in it.
+        let width = quoteSpan(app)
         let v = velocities(app)
         let expected = -width / 15
         for each in v {
@@ -244,7 +261,7 @@ final class TutorialStockTickerUITests: XCTestCase {
         XCTAssertTrue(strip.waitForExistence(timeout: 5))
         shot("st-4.42-glide-rtl")
         dump(app, "st-4.42-glide-rtl")
-        let width = strip.frame.width
+        let width = quoteSpan(app)
         let v = velocities(app)
         let expected = width / 15
         for each in v {
