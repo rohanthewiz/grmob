@@ -36,19 +36,13 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-171
+**Next ID:** N-173
 
 ## Open
 
 - **N-051** · raised `2026-0918-2310-mi-max-3-android-10-force-dark-theme-sweep` · value low
   **Why the decor-view force-dark flag stopped holding after an AndroidView
   attached is undiagnosed.** Moot for this app. (was #68)
-- **N-113** · raised `2026-1017-2211-gallery-widget` · value low
-  **core's paint transforms stop at Rotate and Translate.** A 3-D card flip
-  needs rotation about the vertical axis with perspective, and a real zoom
-  needs a scale transform (plus pinch). `comps.Gallery` uses a crossfade or a
-  rise for the flip, and a taller stage or a Lightbox for the zoom. Nobody
-  has asked for more than that yet.
 - **N-129** · raised `2026-1031-2336-n121-stock-ticker-natives` · value low
   **The reconciler has no move patch, so a keyed reorder is a replace of
   every slot whose key changed.** `reconcile/doc.go` says so ("What it does
@@ -193,6 +187,23 @@ with each item's `raised` traced back through all session docs.
   serve any main-axis percentage in a Column if grMobDimension gave a
   percentage child a fill frame there instead of containerRelativeFrame.
   Nothing in comps uses a percentage size other than 100%.
+- **N-171** · raised `2026-1202-0231-n113-scale-rotatey-backface-gallery-turn` · value medium
+  **On iOS a flipped Gallery card's front picture is still in the
+  accessibility tree.** The hidden face carries `AccessibilityHidden` and
+  `Inert` (facePose), yet XCUITest still finds the front's image by its Alt
+  after Details flips the card, under the default crossfade and under the
+  new turn alike (a probe in TutorialGallerySwipeUITests, 2026-12-02,
+  removed after). So VoiceOver may read the picture's description over the
+  back. Unchecked: whether a hidden container's labelled Image is re-exposed
+  by its own accessibility modifiers in Renderer.swift, and whether the web
+  and TalkBack hide it (the Go tree does).
+- **N-172** · raised `2026-1202-0231-n113-scale-rotatey-backface-gallery-turn` · value low
+  **core has no pinch or pan gesture, so `core.Scale` cannot make a
+  magnifying zoom.** N-113 added the scale; Gallery's in-place zoom is still
+  a taller stage because a fixed magnification of the picture's centre
+  would hide its edges with no way to reach them. A pinch (scale and focal
+  point) and a pan on one node, mapped on all four targets, is the missing
+  half. Nobody has asked for a magnifying zoom.
 
 ## Validate
 
@@ -1021,6 +1032,44 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-113** · raised `2026-1017-2211-gallery-widget` · value low
+  · closed 2026-12-02, `2026-1202-0231-n113-scale-rotatey-backface-gallery-turn` — core has three new paint transforms on all four
+  targets: `core.Scale` (uniform, its zero stored as `core.ScaleNone`, -1,
+  Opacity's sentinel rule), `core.RotateY` (a turn about the vertical centre
+  line through a fixed `core.TurnPerspective` of 1000, leading-relative) and
+  `core.BackfaceHidden` (not drawn while its own angle's cosine is
+  negative). They are in core/turn.go, with one composition order for every
+  target: translate, spin, turn, reflection, rotate, scale. The web writes
+  them in the `transform` list (`htmlout.TurnTransform`, the runtime's
+  TURN_HEAD) plus `backface-visibility`. A BackfaceHidden node writes its turn
+  even at zero, so a turn to or from 0 keeps one perspective instead of
+  interpolating against `none`. Compose uses `Modifier.scale` and a TurnNode
+  layer (rotationY, `cameraDistance = 1000 × density / 72`, since the
+  layer's distance is in Skia inches, read from the 1.10 bytecode; alpha 0
+  while turned away). `animatedStyle` now eases Rotate, RotateY and Scale;
+  Rotate used to snap on Compose. SwiftUI uses `GrMobTurn`, a GeometryEffect
+  building CSS's matrix by hand inside GrMobMotion. Measured: a 200 × 100
+  probe at 40° drew 281/247 px edges and a 404 px width on the emulator,
+  CSS's 280.5/246.6/403.8 at density 2.625, mirrored under `ar`.
+  ImageRenderer gave the same 106/94 pt on macOS, and found that SwiftUI
+  draws a singular projection as the identity, so the vanish is a 1e-6
+  factor. `ios/verify/turn.swift` holds the matrix, the RTL direction and
+  the vanish (break-tested). The consumer is `comps.GalleryFlipTurn`: each
+  face in its own turning layer with a whole frame, so corners and shadow
+  turn too; lesson 4.41 has a "Turn" segment. Seen mid-turn in headless
+  Chrome (transitions frozen via `getAnimations()`) and on the emulator at
+  animator scale 30, and the three end states on the iOS simulator
+  (`testTheTurnFlipShowsOneFaceAtATime`). At the turn's widest the near edge
+  is clipped by the stage for a few frames. Pinch is not done: raised as
+  N-172. Found on the way: N-171. Pinned by core, htmlout, wasm/verify
+  (rotate_test.mjs, totality, scale_test.go, jstable),
+  mobile/verify/turn_test.go and comps. The item as it stood:
+  **core's paint transforms stop at Rotate and Translate.** A 3-D card flip
+  needs rotation about the vertical axis with perspective, and a real zoom
+  needs a scale transform (plus pinch). `comps.Gallery` uses a crossfade or a
+  rise for the flip, and a taller stage or a Lightbox for the zoom. Nobody
+  has asked for more than that yet.
 
 - **N-165** · raised `2026-1201-1928-n164-border-under-content-natives` · value low
   · closed 2026-12-02, `2026-1202-0121-n162-n163-n165-n170-backglyph-rtl-overflow-floor-ios-percent-height` — the guess was right: the flex layout measures a
