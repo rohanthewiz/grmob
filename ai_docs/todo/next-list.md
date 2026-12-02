@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-174
+**Next ID:** N-176
 
 ## Open
 
@@ -171,16 +171,6 @@ with each item's `raised` traced back through all session docs.
   serve any main-axis percentage in a Column if grMobDimension gave a
   percentage child a fill frame there instead of containerRelativeFrame.
   Nothing in comps uses a percentage size other than 100%.
-- **N-171** · raised `2026-1202-0231-n113-scale-rotatey-backface-gallery-turn` · value medium
-  **On iOS a flipped Gallery card's front picture is still in the
-  accessibility tree.** The hidden face carries `AccessibilityHidden` and
-  `Inert` (facePose), yet XCUITest still finds the front's image by its Alt
-  after Details flips the card, under the default crossfade and under the
-  new turn alike (a probe in TutorialGallerySwipeUITests, 2026-12-02,
-  removed after). So VoiceOver may read the picture's description over the
-  back. Unchecked: whether a hidden container's labelled Image is re-exposed
-  by its own accessibility modifiers in Renderer.swift, and whether the web
-  and TalkBack hide it (the Go tree does).
 - **N-172** · raised `2026-1202-0231-n113-scale-rotatey-backface-gallery-turn` · value low
   **core has no pinch or pan gesture, so `core.Scale` cannot make a
   magnifying zoom.** N-113 added the scale; Gallery's in-place zoom is still
@@ -202,6 +192,30 @@ with each item's `raised` traced back through all session docs.
   with one id. The likely fix is React's rule, any key difference is a
   replace, which changes behaviour for a view that toggles core.Keyed on a
   node in place. Nobody has hit it.
+- **N-174** · raised `2026-1202-1145-n171-ios-accessibility-hidden-outer-false` · value medium
+  **On iOS a labelled element beside hidden text reports a frame that takes
+  the text in.** With AccessibilityHidden working (N-171), StockTicker's
+  gliding tape group spans both copies (2194pt in XCUITest for 1085pt of
+  quotes) and the Gallery's current card spans the off-stage cards (724pt on
+  a 354pt stage, UIKit's `accessibilityFrame` too), which is where
+  VoiceOver draws its focus ring. What is read is right. Narrowed in a
+  scratch app over a copy of the runtime: hidden Text merges into the
+  adjacent labelled element (a group or a single labelled cell, before or
+  after it); hidden boxes with no text do not; a plain `if hidden` branch
+  merges the same, so it is not `isEnabled:`; dropping the box styling, the
+  text styling or RenderNode's wrappers did not stop it; removing GrMobLoop's
+  TimelineView fixed the Gallery card only. No plain SwiftUI arrangement
+  tried (HStack, a custom Layout, ForEach in a Layout, TimelineView)
+  reproduces it.
+- **N-175** · raised `2026-1202-1145-n171-ios-accessibility-hidden-outer-false` · value low (user's decision)
+  **On iOS 17 AccessibilityHidden still hides nothing.** N-171's fix needs
+  iOS 18's `accessibilityHidden(_:isEnabled:)`; iOS 17 has no accessibility
+  modifier with a true identity value, so it keeps `accessibilityHidden(hidden)`
+  and every shown node's `false` re-exposes hidden subtrees. The choices: a
+  branch on iOS 17 only (N-106's rebuild: a Drawer that does not slide, the
+  screen behind losing its scroll position and focus on each open), or
+  raising the deployment floor to iOS 18. No iOS 17 simulator runtime is
+  installed to measure either.
 
 ## Validate
 
@@ -278,6 +292,8 @@ defect, which then becomes its own Open item.
     where focus went. The check: on a real iPad with Full Keyboard Access
     on, a shut Drawer's ✕ and rows, and the screen behind an open one, are
     not reached. AccessibilityHidden is expected to keep them out.
+  - 2026-12-02: it could not have before N-171: AccessibilityHidden hid
+    nothing on iOS from N-106 until then. It does now on iOS 18 and later.
 - **N-005** · raised `2026-0914-2319-next-list-row-hug-box-chords-and-a-strip-that-divides` · value low
   **iOS chords.** Page-global chords were verified once, and the chord gate
   (behind a modal, inside a shut Drawer panel) is unheard. (was #6;
@@ -469,7 +485,9 @@ defect, which then becomes its own Open item.
     Button's box keeps the flag through `marginAndSizeOnly`); XCUITest's tree
     is not VoiceOver's order (it also lists the lock screen's hidden dots),
     so whether VoiceOver stops there is still Accessibility Inspector's
-    question. On Compose it
+    question. 2026-12-02: the likely cause was N-171 (every shown node said
+    `accessibilityHidden(false)`, which re-exposed every hidden node below
+    it on iOS); unlooked-at since the fix. On Compose it
     is not a Tab stop (2026-09-21) and has no node at all in the
     accessibility tree (2026-09-23, uiautomator: the bottom row holds 0 and
     Delete only), so TalkBack cannot land on it.
@@ -1031,6 +1049,42 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-171** · raised `2026-1202-0231-n113-scale-rotatey-backface-gallery-turn` · value medium
+  · closed 2026-12-02, `2026-1202-1145-n171-ios-accessibility-hidden-outer-false` — not the Gallery's: AccessibilityHidden hid
+  nothing on iOS at all since N-106 (2026-10-10). SwiftUI settles
+  `accessibilityHidden` by the OUTERMOST value stated, so every shown node's
+  `accessibilityHidden(false)` (the root's first) re-exposed every hidden
+  subtree below it; measured in a plain SwiftUI app (outer `false` over inner
+  `true`: found; `accessibilityHidden(true, isEnabled: false)` outside: not
+  found). Fixed by `GrMobHidden` (GrMobStyle.swift): iOS 18+ takes
+  `accessibilityHidden(true, isEnabled: hidden)`, which states nothing when
+  shown and keeps N-106's identity; iOS 17 keeps the old form (N-175).
+  Before the fix a walk of UIKit's accessibility containers (what VoiceOver
+  navigates), in a scratch app rendering a Go tree through a copy of the
+  runtime, read a flipped card's back and then its front's title,
+  description and picture, under the crossfade and the turn, plus the
+  off-stage cards and the tap zones; after it, the back alone. XCUITest
+  cannot show this for the Gallery: it lists every view under a labelled
+  (`accessibilityElement(children:)`) container, hidden or not, so the
+  front's picture is found with or without the fix. Web and TalkBack were
+  never affected: Chrome's AX tree (CDP, lesson 4.41) drops the front
+  picture on Details and never shows an off-stage card; the emulator's
+  uiautomator tree shows the back alone under the crossfade and the turn.
+  Pinned by `TutorialHiddenSubtreeUITests` (a shut and an open Drawer; fails
+  on the old modifier with "a shut drawer's ✕ is in the accessibility
+  tree") and `TestAShownNodeStatesNothingAboutHiding`. The fix took the
+  StockTicker's hidden copy out of the tree, so its glide tests now take
+  their width from the quotes (N-174). Found on the way: N-174, N-175. The
+  item as it stood:
+  **On iOS a flipped Gallery card's front picture is still in the
+  accessibility tree.** The hidden face carries `AccessibilityHidden` and
+  `Inert` (facePose), yet XCUITest still finds the front's image by its Alt
+  after Details flips the card, under the default crossfade and under the
+  new turn alike (a probe in TutorialGallerySwipeUITests, 2026-12-02,
+  removed after). So VoiceOver may read the picture's description over the
+  back. Unchecked: whether a hidden container's labelled Image is re-exposed
+  by its own accessibility modifiers in Renderer.swift, and whether the web
+  and TalkBack hide it (the Go tree does).
 - **N-129** · raised `2026-1031-2336-n121-stock-ticker-natives` · value low
   · closed 2026-12-02, `2026-1202-1024-n129-move-children-keyed-reorder` — the reconciler has a
   move patch, and node IDs were not needed. `move-children` targets the
