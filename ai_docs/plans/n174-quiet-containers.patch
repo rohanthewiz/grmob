@@ -1,0 +1,441 @@
+diff --git a/ios/GrMob/Runtime/GrMobStyle.swift b/ios/GrMob/Runtime/GrMobStyle.swift
+index a877905..3df206a 100644
+--- a/ios/GrMob/Runtime/GrMobStyle.swift
++++ b/ios/GrMob/Runtime/GrMobStyle.swift
+@@ -659,14 +659,20 @@ extension View {
+ /// nothing should not be offered.
+ /// grMobAccessibility followed by GrMobGestureAccessibility, as the one step
+ /// GrMobBoxModifier's chain takes for both. See the note at the call site.
++///
++/// `quiet` is a container with nothing to say (see grMobStatesNoSemantics):
++/// GrMobHidden then states nothing at all, and the elements below it hide
++/// themselves when it is hidden. The gestures' half is already the identity
++/// for such a node, which has no tap.
+ struct GrMobAccessibilityModifier: ViewModifier {
+     let style: GrMobStyle?
+     let onTap: String
+     let onLongPress: String
++    var quiet: Bool = false
+ 
+     func body(content: Content) -> some View {
+         content
+-            .grMobAccessibility(style)
++            .grMobAccessibility(style, quiet: quiet)
+             .modifier(GrMobGestureAccessibility(onTap: onTap, onLongPress: onLongPress,
+                                                 disabled: style?.disabled ?? false,
+                                                 isLink: style?.accessibilityRole == "link"))
+@@ -711,17 +717,53 @@ struct GrMobAccessibilityModifier: ViewModifier {
+ /// node's outermost layer: the `false` doing it was an ancestor's, not
+ /// something later in the node's own chain.
+ ///
+-/// # A side effect, not yet explained (N-174)
+-///
+-/// With hiding working, a labelled element beside hidden Text reports an
+-/// accessibility frame that takes that Text in: comps.StockTicker's tape
+-/// group spans both copies (2194pt for 1085pt of quotes), and the Gallery's
+-/// current card spans the off-stage cards (724pt on a 354pt stage), which is
+-/// where VoiceOver draws its focus ring. Hidden boxes with no text do not do
+-/// it, and no plain SwiftUI arrangement tried (HStack, a custom Layout,
+-/// ForEach in a Layout, TimelineView) reproduces it; dropping this runtime's
+-/// box styling, text styling or RenderNode wrappers did not stop it either.
+-/// The content read is right; only the ring is too big.
++/// # A container with nothing to say states nothing at all (N-174)
++///
++/// Any accessibility modifier on a view that is not an element, even one with
++/// no effect, makes SwiftUI fold that view into its one visible element when
++/// it has exactly one. The folded element's frame, which is where VoiceOver
++/// draws its focus ring, is then the union of everything in the view, hidden
++/// Text and Images included. Measured in a plain SwiftUI app on the iOS 26.5
++/// simulator, through UIKit's accessibilityFrame, with an 80pt labelled cell
++/// beside a hidden Text in an HStack:
++///
++///	the HStack states                       cell's frame
++///	──────────────────────────────────────  ──────────────────────────────
++///	nothing                                 its own text, 31pt
++///	accessibilityAddTraits([])              its text and the hidden one, 117pt
++///	accessibilityHidden(true, isEnabled:    the same, 117pt
++///	  false)
++///	accessibilityAddTraits([]), with a      each cell its own, about 33pt
++///	  second visible cell
++///	accessibilityElement(children:          its own, 29pt (the HStack is
++///	  .contain), then the traits              an element itself)
++///
++/// Nothing tried on the hidden side stopped it: `.accessibilityElement(children:
++/// .ignore)` inside or outside the hidden (outside it is a new, empty, visible
++/// element), an empty label, a representation of nothing, a drawingGroup, a
++/// hidden `.contain` element.
++///
++/// Every GrMob node used to state this modifier (and grMobRole's empty traits)
++/// whether or not it had anything to say, so every container with one visible
++/// element and a hidden sibling was folded. comps.StockTicker's tape group
++/// spanned both copies (2194pt for 1085pt of quotes) and the Gallery's current
++/// card the off-stage cards (724pt on a 354pt stage). Only the ring was wrong;
++/// what was read was right.
++///
++/// So a Row, Column, Card, Box or ZStack that has no label, hint, role,
++/// selection, current state, accessibility value or tap is `quiet`, and
++/// states neither this nor grMobRole. Its hiding still reaches everything
++/// below it, through the environment: grMobAccessibility raises
++/// \.grMobAccessibilityHidden for the subtree whether or not the node is
++/// quiet, and every node that is not quiet (each leaf, and each labelled or
++/// tappable container) hides itself when it or an ancestor is hidden. A
++/// leaf is an element already, and a labelled container is made one by
++/// grMobA11yNamed, so the modifier on those folds nothing. Hiding stays an
++/// argument, never the branch: `quiet` reads none of AccessibilityHidden, so
++/// a Drawer's layers keep their identity as they flip (N-106).
++///
++/// List, Scroll and the other node types keep stating it: they draw parts of
++/// their own (a List's section bands) that no node below them would hide.
+ ///
+ /// # Why not a branch
+ ///
+@@ -743,21 +785,54 @@ struct GrMobAccessibilityModifier: ViewModifier {
+ /// rebuild (a Drawer that does not slide, the screen behind it losing its
+ /// scroll position and focus on every open), and no iOS 17 simulator runtime
+ /// is installed to measure either. The `#available` arm is decided once per
+-/// process, so it is not a branch that flips.
++/// process, so it is not a branch that flips. A quiet container states the
++/// old form there too: on iOS 17 it is the node itself that hides, as before,
++/// since leaving it to the elements below is unmeasured where no iOS 17
++/// runtime is installed (N-175).
+ private struct GrMobHidden: ViewModifier {
+     let hidden: Bool
++    /// A container with nothing to say: states nothing (iOS 18 and later).
++    var quiet: Bool = false
++    /// Whether this node or an ancestor is hidden. grMobAccessibility raises
++    /// it outside this modifier, so it already holds this node's own flag;
++    /// `hidden` is ORed in all the same so the arm reads plainly.
++    @Environment(\.grMobAccessibilityHidden) private var inherited
+ 
+     func body(content: Content) -> some View {
+         // macOS 15 only for ios/verify, which typechecks this file for macOS
+         // 14; the app itself is iOS.
+         if #available(iOS 18.0, macOS 15.0, *) {
+-            content.accessibilityHidden(true, isEnabled: hidden)
++            // `quiet` is the branch, never hidden: a node's quietness does not
++            // change when it is hidden or shown, so the identity holds.
++            if quiet {
++                content
++            } else {
++                content.accessibilityHidden(true, isEnabled: hidden || inherited)
++            }
+         } else {
+             content.accessibilityHidden(hidden)
+         }
+     }
+ }
+ 
++/// Whether a node has nothing of its own to tell an assistive technology: no
++/// label, hint, role, selection, current state or accessibility value, and no
++/// tap or long press (which GrMobGestureAccessibility turns into a button
++/// trait and actions). For such a container GrMobHidden and grMobRole state
++/// nothing; see "A container with nothing to say" on GrMobHidden for why.
++///
++/// Presence, not values: a selectable node states "false" when it is not
++/// selected, so a toggle does not change the answer and the node keeps its
++/// identity. The heading level counts only under the heading role, which is
++/// already here.
++func grMobStatesNoSemantics(_ s: GrMobStyle?, onTap: String, onLongPress: String) -> Bool {
++    guard onTap.isEmpty, onLongPress.isEmpty else { return false }
++    guard let s else { return true }
++    return s.accessibilityLabel.isEmpty && s.accessibilityHint.isEmpty
++        && s.accessibilityRole.isEmpty && s.accessibilitySelected.isEmpty
++        && s.accessibilityCurrent.isEmpty && s.accessibilityValue.text.isEmpty
++}
++
+ /// core.AccessibilityChart on this platform: the chart's numbers as an
+ /// AXChartDescriptor on the chart's own accessibility element, which is what
+ /// VoiceOver's "Chart details" and Audio Graphs read (N-010).
+@@ -1053,6 +1128,11 @@ struct GrMobBoxModifier: ViewModifier {
+     /// The node type is one a browser cuts to its corners whatever its
+     /// Overflow says: see grMobClipsToShape.
+     let clipsContent: Bool
++    /// The node is a Row, Column, Card, Box or ZStack, whose children are
++    /// all nodes: when it also has nothing to say (grMobStatesNoSemantics) it
++    /// states no accessibility modifier at all. See "A container with
++    /// nothing to say" on GrMobHidden.
++    var quietable: Bool = false
+ 
+     /// Which side leading is, because core's corners are physical (left and
+     /// right, as CSS's are) and SwiftUI's are leading and trailing. See
+@@ -1082,6 +1162,9 @@ struct GrMobBoxModifier: ViewModifier {
+         let clip = grMobClipsToShape(s, clipsContent: clipsContent)
+             ? grMobShape(s, clips: s?.overflow == "hidden", direction: layoutDirection) : nil
+         let alignment = grMobFrameAlignment(s, axis: axis)
++        // A container with nothing to say states no accessibility modifier,
++        // which would fold it into its one visible element (N-174).
++        let quiet = quietable && grMobStatesNoSemantics(s, onTap: onTap, onLongPress: onLongPress)
+         return content
+             // Padding plus the border's width: see GrMobStyle.contentInsets.
+             .padding(s?.contentInsets ?? EdgeInsets())
+@@ -1231,8 +1314,11 @@ struct GrMobBoxModifier: ViewModifier {
+             // described on GrMobBoxModifier), and a concrete ModifiedContent
+             // in place of grMobAccessibility's opaque @ViewBuilder result
+             // makes the tower no taller than it was.
+-            .modifier(GrMobAccessibilityModifier(style: s, onTap: onTap, onLongPress: onLongPress))
+-            .grMobRole(s)
++            .modifier(GrMobAccessibilityModifier(style: s, onTap: onTap, onLongPress: onLongPress,
++                                                 quiet: quiet))
++            // The role, as one concrete modifier for the same reason; a quiet
++            // container states none (see GrMobRoleModifier).
++            .modifier(GrMobRoleModifier(style: s, quiet: quiet))
+             .grMobValueText(s)
+             .grMobTransition(s, reduceMotion: reduceMotion)
+     }
+@@ -1266,11 +1352,11 @@ extension View {
+     func grMobBox(
+         _ s: GrMobStyle?, grow: GrMobGrow = .none,
+         onTap: String = "", onLongPress: String = "", axis: Axis? = nil,
+-        clipsContent: Bool = false
++        clipsContent: Bool = false, quietable: Bool = false
+     ) -> ModifiedContent<Self, GrMobBoxModifier> {
+         modifier(GrMobBoxModifier(style: s, grow: grow, onTap: onTap,
+                                   onLongPress: onLongPress, axis: axis,
+-                                  clipsContent: clipsContent))
++                                  clipsContent: clipsContent, quietable: quietable))
+     }
+ 
+     /// The property-change half of Transition support: when the style
+@@ -1324,14 +1410,19 @@ extension View {
+     /// A node that is not hidden must say nothing about hiding, and that is
+     /// what GrMobHidden is for: `accessibilityHidden(false)` is NOT the
+     /// identity (N-171). See GrMobHidden.
+-    fileprivate func grMobAccessibility(_ s: GrMobStyle?) -> some View {
++    ///
++    /// `quiet` is a container with nothing to say, which states no hiding of
++    /// its own on iOS 18 and later: the environment raised here carries it to
++    /// the elements below, which hide themselves. See GrMobHidden.
++    fileprivate func grMobAccessibility(_ s: GrMobStyle?, quiet: Bool = false) -> some View {
+         let hidden = s?.accessibilityHidden == true
+         return grMobA11yNamed(s)
+             // The environment as well as the modifier: see
+             // GrMobAccessibilityHiddenKey. accessibilityHidden hides the
+             // subtree from VoiceOver, and this is what stops a keyboard chord
+-            // inside it from still firing.
+-            .modifier(GrMobHidden(hidden: hidden))
++            // inside it from still firing. Since N-174 it is also how a quiet
++            // container's hiding reaches the elements below it.
++            .modifier(GrMobHidden(hidden: hidden, quiet: quiet))
+             .transformEnvironment(\.grMobAccessibilityHidden) { inherited in
+                 if hidden { inherited = true }
+             }
+@@ -1399,12 +1490,15 @@ extension View {
+     /// The role half of the semantics, as traits.
+     ///
+     /// A separate step in the chain rather than another branch inside
+-    /// grMobAccessibility, and applied unconditionally: an empty
+-    /// AccessibilityTraits is the identity case, so this costs nothing on the
+-    /// several hundred nodes of a tree that have no role, and one more
+-    /// _ConditionalContent layer on grMobBox's opaque-type tower is a real
+-    /// cost (see grMobTransition, which is written the way it is for exactly
+-    /// that reason).
++    /// grMobAccessibility, and applied to every node that is not a quiet
++    /// container (GrMobRoleModifier decides, as a concrete modifier, so no
++    /// _ConditionalContent layer reaches grMobBox's opaque-type tower; see
++    /// grMobTransition, which is written the way it is for exactly that
++    /// reason). An empty AccessibilityTraits changes nothing about the element
++    /// it lands on, so on a leaf or a labelled container it costs nothing. It
++    /// is not nothing on a container that is not an element: there it folds
++    /// the container into its one visible element, hidden siblings' frames
++    /// and all (N-174, see GrMobHidden), which is why a quiet one skips it.
+     ///
+     /// Hidden still wins: a pruned subtree has no element for a trait to
+     /// describe, which is the same exclusive choice grMobAccessibility and
+@@ -3011,6 +3105,28 @@ private struct GrMobInkModifier: ViewModifier {
+ 
+ /// grMobValueText's modifier: a stated value, or nothing at all. See there
+ /// for why nothing is not `accessibilityValue("")`.
++/// grMobRole as one concrete step of GrMobBoxModifier's chain, stating nothing
++/// on a quiet container: a Row, Column, Card, Box or ZStack with nothing to say
++/// (grMobStatesNoSemantics). Its empty traits and unspecified heading would
++/// fold such a container into its one visible element, and that element's
++/// frame would take in every hidden sibling (N-174; see GrMobHidden).
++///
++/// The branch is on presence, never on a value: a node is quiet or not for as
++/// long as it has no role, label, selection and so on, so a selection that
++/// toggles, or Hidden flipping, keeps the node's identity (N-106).
++private struct GrMobRoleModifier: ViewModifier {
++    let style: GrMobStyle?
++    let quiet: Bool
++
++    func body(content: Content) -> some View {
++        if quiet {
++            content
++        } else {
++            content.grMobRole(style)
++        }
++    }
++}
++
+ private struct GrMobValueTextModifier: ViewModifier {
+     let text: String
+ 
+diff --git a/ios/GrMob/Runtime/Renderer.swift b/ios/GrMob/Runtime/Renderer.swift
+index 3bbb9f8..fa14521 100644
+--- a/ios/GrMob/Runtime/Renderer.swift
++++ b/ios/GrMob/Runtime/Renderer.swift
+@@ -723,7 +723,7 @@ private struct GrMobRow: View {
+             .grMobBox(s, grow: grow,
+                         onTap: node.stringProp("onClick"),
+                         onLongPress: node.stringProp("onLongPress"),
+-                        axis: .horizontal)
++                        axis: .horizontal, quietable: true)
+             .grMobInk(s)
+             // core.AccessibilityChart: see GrMobChartAccessibility. A Row
+             // because comps.FunnelChart's labelled root is one.
+@@ -735,7 +735,7 @@ private struct GrMobRow: View {
+             .grMobBox(s, grow: grow,
+                         onTap: node.stringProp("onClick"),
+                         onLongPress: node.stringProp("onLongPress"),
+-                        axis: .horizontal)
++                        axis: .horizontal, quietable: true)
+             .grMobInk(s)
+             // core.AccessibilityChart: see GrMobChartAccessibility. A Row
+             // because comps.FunnelChart's labelled root is one.
+@@ -840,10 +840,12 @@ private struct GrMobColumn: View {
+         GrMobFlexStack(axis: .vertical, style: s) {
+             FlexChildren(node: node, axis: .vertical)
+         }
++        // quietable: a Column, Card or Box with nothing to say states no
++        // accessibility modifier (N-174; see GrMobHidden).
+         .grMobBox(s, grow: grow,
+                     onTap: node.stringProp("onClick"),
+                     onLongPress: node.stringProp("onLongPress"),
+-                    axis: .vertical)
++                    axis: .vertical, quietable: true)
+         .grMobInk(s)
+         // core.AccessibilityChart: see GrMobChartAccessibility.
+         .modifier(GrMobChartAccessibility(node: node))
+@@ -905,9 +907,12 @@ private struct GrMobZStack: View {
+                                  value: grMobStackAnchor(child.style?.stackAlign ?? ""))
+             }
+         }
++        // quietable, as GrMobColumn: comps.Gallery's stage is a ZStack whose
++        // one visible card sits beside the hidden ones (N-174).
+         .grMobBox(s, grow: grow,
+                     onTap: node.stringProp("onClick"),
+-                    onLongPress: node.stringProp("onLongPress"))
++                    onLongPress: node.stringProp("onLongPress"),
++                    quietable: true)
+         .grMobInk(s)
+     }
+ }
+diff --git a/mobile/verify/role_test.go b/mobile/verify/role_test.go
+index 6dd4600..28c1962 100644
+--- a/mobile/verify/role_test.go
++++ b/mobile/verify/role_test.go
+@@ -69,8 +69,14 @@ func TestBothNativesApplyTheRoleThroughTheirSemanticsPrimitive(t *testing.T) {
+ 		t.Errorf("%s: boxModifier never calls grMobRole — the mapping exists and nothing invokes it",
+ 			kotlinStyle)
+ 	}
+-	if src := codeIn(t, swiftStyle); !strings.Contains(src, ".grMobRole(s)") {
+-		t.Errorf("%s: grMobBox's chain never applies grMobRole — the mapping exists and nothing "+
++	// Since N-174 the chain applies it through GrMobRoleModifier, which
++	// skips it on a quiet container only; both links are pinned.
++	if src := codeIn(t, swiftStyle); !strings.Contains(src, ".modifier(GrMobRoleModifier(style: s, quiet: quiet))") {
++		t.Errorf("%s: grMobBox's chain never applies GrMobRoleModifier — the mapping exists and "+
++			"nothing invokes it", swiftStyle)
++	}
++	if body := swiftTypeBody(t, swiftStyle, "private struct GrMobRoleModifier: ViewModifier"); !strings.Contains(body, "content.grMobRole(style)") {
++		t.Errorf("%s: GrMobRoleModifier never calls grMobRole — the mapping exists and nothing "+
+ 			"invokes it", swiftStyle)
+ 	}
+ }
+diff --git a/mobile/verify/viewidentity_test.go b/mobile/verify/viewidentity_test.go
+index fd93bcd..ba4c667 100644
+--- a/mobile/verify/viewidentity_test.go
++++ b/mobile/verify/viewidentity_test.go
+@@ -30,7 +30,7 @@ func TestTogglesKeepTheNodesIdentityOnBothNatives(t *testing.T) {
+ 	// Since N-171 the argument travels through GrMobHidden, whose iOS 18 arm
+ 	// is the two-argument form; TestAShownNodeStatesNothingAboutHiding pins
+ 	// what that arm says.
+-	if !strings.Contains(style, ".modifier(GrMobHidden(hidden: hidden))") {
++	if !strings.Contains(style, ".modifier(GrMobHidden(hidden: hidden, quiet: quiet))") {
+ 		t.Errorf("%s: grMobAccessibility no longer passes hidden to GrMobHidden as an argument", swiftStyle)
+ 	}
+ 	if strings.Contains(style, "if s?.accessibilityHidden == true {") {
+@@ -69,9 +69,11 @@ func TestTogglesKeepTheNodesIdentityOnBothNatives(t *testing.T) {
+ //
+ // The pins, on GrMobHidden alone:
+ //
+-//   - iOS 18 and later take `accessibilityHidden(true, isEnabled: hidden)`,
+-//     which is SwiftUI's own "no effect" when hidden is false and the same
+-//     modifier type either way, so N-106's identity holds;
++//   - iOS 18 and later take `accessibilityHidden(true, isEnabled: hidden ||
++//     inherited)`, which is SwiftUI's own "no effect" when neither the node
++//     nor an ancestor is hidden, and the same modifier type either way, so
++//     N-106's identity holds (inherited since N-174: see
++//     TestAQuietContainerStatesNoAccessibilityModifier);
+ //   - it is not a branch on hidden, which would state nothing when shown but
+ //     rebuild the node whenever hidden flips (N-106, the pin above);
+ //   - and the only one-argument call left is the iOS 17 arm, under the
+@@ -81,7 +83,7 @@ func TestTogglesKeepTheNodesIdentityOnBothNatives(t *testing.T) {
+ // on the old modifier with "a shut drawer's ✕ is in the accessibility tree".
+ func TestAShownNodeStatesNothingAboutHiding(t *testing.T) {
+ 	hide := swiftTypeBody(t, swiftStyle, "private struct GrMobHidden: ViewModifier")
+-	if !strings.Contains(hide, "content.accessibilityHidden(true, isEnabled: hidden)") {
++	if !strings.Contains(hide, "content.accessibilityHidden(true, isEnabled: hidden || inherited)") {
+ 		t.Errorf("%s: GrMobHidden no longer hides with isEnabled; a shown node that states "+
+ 			"accessibilityHidden(false) re-exposes every hidden subtree below it", swiftStyle)
+ 	}
+@@ -103,3 +105,60 @@ func TestAShownNodeStatesNothingAboutHiding(t *testing.T) {
+ 			"iOS 17 arm); stating false anywhere re-exposes hidden subtrees", swiftStyle, n)
+ 	}
+ }
++
++// A container with nothing to say states no accessibility modifier on iOS
++// (N-174).
++//
++// SwiftUI folds a view that is not an accessibility element, and states any
++// accessibility modifier at all, into its one visible element when it has
++// exactly one, and that element's frame becomes the union of the whole view,
++// hidden Text included. Every GrMob node stated two such modifiers whatever
++// it had to say (GrMobHidden's `isEnabled: false` and grMobRole's empty
++// traits), so comps.StockTicker's tape reported both copies' width (2194pt
++// for 1085pt of quotes) and comps.Gallery's current card the off-stage cards
++// (724pt on a 354pt stage), which is where VoiceOver draws its focus ring.
++// GrMobHidden's doc has the plain-SwiftUI measurements.
++//
++// The pins:
++//
++//   - a quiet container skips both modifiers, through the concrete modifiers
++//     GrMobHidden and GrMobRoleModifier, never a branch in grMobBox's chain;
++//   - quietness reads none of AccessibilityHidden, so a node that is hidden
++//     and shown keeps its identity (N-106);
++//   - every node that does state hiding hides when an ancestor is hidden, so
++//     a quiet container's hiding still reaches the elements below it;
++//   - and Row (both arms), Column/Card/Box and ZStack are the containers that
++//     may be quiet, and nothing else.
++//
++// ios/GrMobUITests/TutorialHiddenSubtreeUITests'
++// testTheCurrentCardsFrameIsTheStageNotTheHiddenCards and the StockTicker
++// glide test are the runtime half: both fail on the old modifiers.
++func TestAQuietContainerStatesNoAccessibilityModifier(t *testing.T) {
++	hide := swiftTypeBody(t, swiftStyle, "private struct GrMobHidden: ViewModifier")
++	if !strings.Contains(hide, "if quiet {\n                content\n            } else {") {
++		t.Errorf("%s: GrMobHidden's iOS 18 arm no longer states nothing for a quiet container", swiftStyle)
++	}
++	if !strings.Contains(hide, "@Environment(\\.grMobAccessibilityHidden) private var inherited") {
++		t.Errorf("%s: GrMobHidden no longer reads the inherited hiding; a quiet hidden container's "+
++			"elements would be reachable", swiftStyle)
++	}
++	role := swiftTypeBody(t, swiftStyle, "private struct GrMobRoleModifier: ViewModifier")
++	if !strings.Contains(role, "if quiet {\n            content\n        } else {") {
++		t.Errorf("%s: GrMobRoleModifier no longer states nothing for a quiet container", swiftStyle)
++	}
++	quiet := codeOf(t, swiftStyle, "func grMobStatesNoSemantics(")
++	if strings.Contains(quiet, "accessibilityHidden") || strings.Contains(quiet, "display") {
++		t.Errorf("%s: grMobStatesNoSemantics reads whether the node is hidden; a node whose "+
++			"AccessibilityHidden flips would move between arms and be rebuilt (N-106)", swiftStyle)
++	}
++	style := codeIn(t, swiftStyle)
++	if !strings.Contains(style, "let quiet = quietable && grMobStatesNoSemantics(s, onTap: onTap, onLongPress: onLongPress)") {
++		t.Errorf("%s: GrMobBoxModifier no longer decides quietness from quietable and the node's semantics", swiftStyle)
++	}
++	renderer := codeIn(t, swiftRenderer)
++	if n := strings.Count(renderer, "quietable: true"); n != 4 {
++		t.Errorf("%s: %d grMobBox calls pass quietable: true, want 4 (GrMobRow's two arms, "+
++			"GrMobColumn, GrMobZStack); a List or a Scroll draws parts no node below it would hide",
++			swiftRenderer, n)
++	}
++}

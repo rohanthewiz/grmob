@@ -195,6 +195,54 @@ with each item's `raised` traced back through all session docs.
   TimelineView fixed the Gallery card only. No plain SwiftUI arrangement
   tried (HStack, a custom Layout, ForEach in a Layout, TimelineView)
   reproduces it.
+  - Explained 2026-12-02 (`/work-next-list`), in plain SwiftUI on the iOS
+    26.5 simulator, read through UIKit's accessibilityFrame. SwiftUI folds a
+    view that is not an accessibility element, and states any accessibility
+    modifier, into its one visible element when it has exactly one, and
+    that element's frame becomes the union of the whole view, hidden Text
+    and Images included. An HStack of an 80pt labelled cell and a hidden
+    Text: stating nothing, the cell is 31pt (its text); with
+    `accessibilityAddTraits([])` or `accessibilityHidden(true, isEnabled:
+    false)`, 117pt; with a second visible cell, no fold. Nothing on the hidden
+    side stops it. Every GrMob node states both of those modifiers
+    (GrMobHidden, grMobRole) whatever it has to say. Bisected in a runtime
+    copy: only the parent's own modifiers matter, and dropping both fixes it.
+  - A candidate fix is in `ai_docs/plans/n174-quiet-containers.patch` (applies
+    to `e6fce5c`'s runtime). A Row, Column, Card, Box or ZStack with no label,
+    hint, role, selection, current state, value or tap is "quiet" and states
+    neither modifier. Its hiding reaches the elements below through
+    `\.grMobAccessibilityHidden`, and every other node states
+    `accessibilityHidden(true, isEnabled: hidden || inherited)`. Quietness
+    reads no hidden flag, so N-106's identity holds. iOS 17's arm is
+    unchanged. With it, a walk of UIKit's accessibility containers over the
+    old probe tree had the same members in the same order as HEAD, and only
+    folded frames changed: the Gallery card 724 → 354, StockTicker-like
+    groups 279 → 160. The shut Drawer test still passed, and ios/verify,
+    including the Release build, passed.
+  - Not landed. With it, XCUITest finds no hit point (`{-1, -1}`) for the back
+    face's Show picture after a live Turn flip
+    (`testTheTurnFlipShowsOneFaceAtATime` fails every run, passes on HEAD).
+    Inside the app nothing differs from HEAD. The button's object is stable,
+    its frame, activation point and `_accessibilityVisibleFrame` are the
+    same, and both `accessibilityHitTest(_:event:)` and the window's
+    `_accessibilityHitTest:withEvent:` at its centre return it. XCUITest's
+    tree differs only in shape: the Button gains a StaticText "⟲" child,
+    Details rows become StaticText, and empty 0×0 Others go. Bisected: the
+    inherited arm is the trigger (the turned-away front's leaves hiding
+    themselves rather than the face container). A static Turn-flipped Gallery
+    in the probe app is hittable both ways. Whether VoiceOver's touch
+    exploration is affected is the open question, and the simulator cannot
+    run VoiceOver.
+  - Pinned meanwhile with XCTExpectFailure:
+    `TutorialHiddenSubtreeUITests.testTheCurrentCardsFrameTakesInTheHiddenCards`
+    (card 734pt against its 426pt picture) and the frame check in
+    `TutorialStockTickerUITests`' glide test (2194pt against about 1080pt of
+    quotes). A fix shows as "Expected failure … but none recorded".
+  Next: find what XCUITest's hit-point computation reads that the app's hit
+  tests do not (an AX-server-side query, perhaps from a scratch XCUITest that
+  logs the snapshot's attributes for Show picture on both runtimes), or try
+  hiding a quiet container's leaves only when the container is a face that
+  turns. VoiceOver on a device would settle the real question.
 - **N-175** · raised `2026-1202-1145-n171-ios-accessibility-hidden-outer-false` · value low (user's decision)
   **On iOS 17 AccessibilityHidden still hides nothing.** N-171's fix needs
   iOS 18's `accessibilityHidden(_:isEnabled:)`; iOS 17 has no accessibility

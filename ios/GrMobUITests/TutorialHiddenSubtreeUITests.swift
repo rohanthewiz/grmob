@@ -80,4 +80,53 @@ final class TutorialHiddenSubtreeUITests: XCTestCase {
         XCTAssertTrue(settle(close, exists: false), "the ✕ stayed in the tree after the drawer shut")
         XCTAssertTrue(showing.exists, "the screen did not come back into the tree when the drawer shut")
     }
+
+    /// A hidden sibling is in a shown element's frame: a known defect,
+    /// N-174, pinned with XCTExpectFailure.
+    ///
+    /// comps.Gallery's stage is a ZStack holding the current card and the
+    /// cards off the stage, which are hidden. SwiftUI folds a view that is
+    /// not an accessibility element, and states any accessibility modifier,
+    /// into its one visible element, and that element's frame (where
+    /// VoiceOver draws its ring) becomes the union of the whole view, hidden
+    /// content included. Every GrMob container states two such modifiers
+    /// (GrMobHidden's `isEnabled: false` and grMobRole's empty traits), so
+    /// the current card's frame takes in the off-stage cards: 734pt against
+    /// its own 426pt picture here. The Next list's N-174 has the plain-SwiftUI
+    /// measurements and ai_docs/plans/n174-quiet-containers.patch the
+    /// candidate fix. When a fix lands this test reports "Expected failure
+    /// … but none recorded": delete the XCTExpectFailure then.
+    ///
+    /// The yardstick is the card's own picture, not the stage: a filled
+    /// picture's frame is its scaled bitmap (426pt at x = −12 on a 402pt
+    /// iPhone), wider than the stage that clips it, and the card's frame is
+    /// the union of its content. A card holding the off-stage cards reaches
+    /// far past the picture's trailing edge, where they wait.
+    func testTheCurrentCardsFrameTakesInTheHiddenCards() throws {
+        let app = XCUIApplication()
+        app.launch()
+        app.open(URL(string: "grmob://lesson/4.41")!)
+        XCTAssertTrue(text(app, beginningWith: "4.41").waitForExistence(timeout: 10), "lesson 4.41 did not open")
+
+        let card = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "1 of 5, ")).firstMatch
+        let picture = app.images["A river winding through a green valley under cliffs"]
+        let next = app.buttons["Next"]
+        var swipes = 0
+        while !(next.exists && next.isHittable) && swipes < 25 {
+            app.swipeUp(velocity: .slow)
+            swipes += 1
+        }
+        XCTAssertTrue(card.exists, "the first card is not in the tree")
+        XCTAssertTrue(picture.exists, "the first card's picture is not in the tree")
+
+        let frame = card.frame, own = picture.frame
+        XCTExpectFailure("N-174: SwiftUI folds the stage into its one visible card, hidden cards' frames and all") {
+            XCTAssertLessThanOrEqual(frame.maxX, own.maxX + 1,
+                                     "the current card's frame (\(frame)) reaches past its picture (\(own)): "
+                                     + "the hidden cards beside it are folded into it")
+        }
+        XCTAssertGreaterThanOrEqual(frame.minX, own.minX - 1,
+                                    "the current card's frame (\(frame)) starts before its picture (\(own))")
+    }
 }
