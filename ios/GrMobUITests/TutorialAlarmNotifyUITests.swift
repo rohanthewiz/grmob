@@ -75,13 +75,15 @@ final class TutorialAlarmNotifyUITests: XCTestCase {
         XCTAssertEqual(app.state, .notRunning)
 
         // SpringBoard's banner carries the alarm's Label ("Try it").
-        let banner = springboard.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "Try it")).firstMatch
+        let banner = tryItBanner(springboard)
         let wait = max(10, due.timeIntervalSinceNow + 20)
         XCTAssertTrue(banner.waitForExistence(timeout: wait),
                       "no notification banner by \(due) with the app closed")
         XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(due), -1,
                                     "the banner came before the alarm's minute")
+        // An alarm's banner stays up until it is answered, so it is cleared
+        // here rather than left for the next test to find (N-177).
+        clearTryItBanners(springboard)
     }
 
     // # The relaunch sweep (core.SweepNotifications)
@@ -119,6 +121,17 @@ final class TutorialAlarmNotifyUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Allow notifications"].exists,
                        "notifications are still not granted; the missing banner would prove nothing")
 
+        // A "Try it" banner already up would answer the query below by
+        // itself. This test failed in 34s whenever it ran after its class-mate
+        // (N-177): springboard's tree showed that test's banner, "GrMobApp,
+        // Try it, Snooze, Stop" at the top of the screen, when this test began
+        // and still there when it queried, because an alarm's banner stays up
+        // until it is answered. Cleared here as well as at the end of the
+        // other test, so a leftover from any earlier run is covered too.
+        clearTryItBanners(springboard)
+        XCTAssertFalse(tryItBanner(springboard).exists,
+                       "a Try it banner from before this test is still up; the query would find it")
+
         // Room for the relaunch before the minute turns.
         let second = Calendar.current.component(.second, from: Date())
         if second > 30 {
@@ -140,11 +153,38 @@ final class TutorialAlarmNotifyUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         XCUIDevice.shared.press(.home)
 
-        let banner = springboard.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "Try it")).firstMatch
+        let banner = tryItBanner(springboard)
         let wait = max(5, due.timeIntervalSinceNow + 15)
         XCTAssertFalse(banner.waitForExistence(timeout: wait),
                        "the dead process's alarm still rang after a relaunch swept it")
+    }
+
+    // MARK: banners
+
+    /// The alarm's banner on SpringBoard: anything whose label carries the
+    /// alarm's Label, "Try it". The banner itself reads "GrMobApp, Try it,
+    /// Snooze, Stop", and its title is a StaticText "Try it".
+    private func tryItBanner(_ springboard: XCUIApplication) -> XCUIElement {
+        springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Try it")).firstMatch
+    }
+
+    /// Clears any "Try it" banner still up. An alarm's banner does not time
+    /// out the way a plain one does: it waits for Snooze or Stop. A swipe up
+    /// dismisses it without answering the alarm, which keeps the app out of
+    /// it. Stop is the fallback, when a swipe leaves it up. Bounded, so a
+    /// banner that will not go fails the assertion after it instead of
+    /// hanging here.
+    private func clearTryItBanners(_ springboard: XCUIApplication) {
+        for _ in 0..<3 {
+            let banner = tryItBanner(springboard)
+            guard banner.exists else { return }
+            banner.swipeUp()
+            if banner.waitForNonExistence(timeout: 3) { continue }
+            let stop = springboard.buttons["Stop"]
+            if stop.exists { stop.tap() }
+            _ = banner.waitForNonExistence(timeout: 3)
+        }
     }
 
     // MARK: permission

@@ -988,18 +988,6 @@ defect, which then becomes its own Open item.
   queued polite announcement only because TTS is off. Hear it with TTS on (a
   person, or the Fold6's Display speech output). If it is real, the live
   region needs to stop changing on each phase step.
-- **N-177** · raised `2026-1202-1548-n174-ios-quiet-containers-button-label` · value low
-  **TutorialAlarmNotifyUITests' relaunch sweep fails when it runs after its
-  class-mate.** Run as a class (or in the full suite),
-  `testRelaunchSweepsWhatTheDeadProcessScheduled` fails in 34s with "the
-  dead process's alarm still rang after a relaunch swept it", on HEAD
-  (`3e51b15`) as well as with N-174's fix; run alone it passes on both
-  (111–122s). `testAlarmRingsAsANotificationWithTheAppClosed` runs first and
-  ends with its own "Try it" banner, and the sweep test's banner query
-  (springboard, label CONTAINS "Try it") likely finds that one, not one
-  rung by the dead process. Not confirmed: look at springboard's tree when
-  the sweep test starts. A repair is to wait for, or clear, any existing
-  banner before the sweep test's tap.
 - **N-179** · raised `2026-1202-1951-n114-n179-n153-share-fallback-toast-live-region-grid-sort` · value medium
   **A toast is silent to screen readers on the web and iOS.** The web's
   toast layer (grmob-runtime.js, `toastLayerHost`) is a plain div with no
@@ -1191,6 +1179,28 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-177** · raised `2026-1202-1548-n174-ios-quiet-containers-button-label` · value low
+  · closed 2026-12-02, `@SESSDOC2@` — confirmed and repaired. A temporary log
+  of springboard's "Try it" elements showed the first test's banner,
+  "GrMobApp, Try it, Snooze, Stop" (374×88 at the top of the screen), when
+  the sweep test began and still 33 s later at its query. An alarm's banner
+  waits for Snooze or Stop instead of timing out. The first test now clears
+  its banner once seen, and the sweep test clears any leftover before its
+  tap and asserts none remains (`clearTryItBanners`: a swipe up, Stop as the
+  fallback, bounded). Run as a class on the iOS 26.5 simulator, both pass
+  (93 s and 68 s; the sweep test now waits out its window). The item as it
+  stood:
+  **TutorialAlarmNotifyUITests' relaunch sweep fails when it runs after its
+  class-mate.** Run as a class (or in the full suite),
+  `testRelaunchSweepsWhatTheDeadProcessScheduled` fails in 34s with "the
+  dead process's alarm still rang after a relaunch swept it", on HEAD
+  (`3e51b15`) as well as with N-174's fix; run alone it passes on both
+  (111–122s). `testAlarmRingsAsANotificationWithTheAppClosed` runs first and
+  ends with its own "Try it" banner, and the sweep test's banner query
+  (springboard, label CONTAINS "Try it") likely finds that one, not one
+  rung by the dead process. Not confirmed: look at springboard's tree when
+  the sweep test starts. A repair is to wait for, or clear, any existing
+  banner before the sweep test's tap.
 - **N-178** · raised `2026-1202-1906-n139-p9-ios-text-measure-memo-image-loader` · value low
   · closed 2026-12-02, `@SESSDOC2@` — all three hosts stretch it in a Column,
   and the doc was what disagreed. A 200×100 PNG (a data: URL) with no Width
