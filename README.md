@@ -87,6 +87,95 @@ func AppName() string { return "Counter" }
 
 ---
 
+## How it fits together
+
+Your app and the whole engine are Go, compiled into every target: gomobile
+builds them into `grmob.aar` for Android and `GrMob.xcframework` for iOS, the
+browser loads them as `main.wasm`, and the HTML exporter is an ordinary Go
+call. Each platform keeps only a thin runtime that applies patches to its own
+UI framework. In the diagram, ↑ is a call into Go and ↓ is what Go sends back.
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 28, "rankSpacing": 42}}}%%
+flowchart TB
+    %% The same diagram is in docs/concepts/architecture.md; change both.
+    subgraph GO["Go · compiled into each target"]
+        APP["<b>Your app package</b><br/>App(ctx) → View<br/>on core · comps · hooks"]
+        MGR["<b>render.Manager</b><br/>render pass, then<br/>reconcile.Diff → patches"]
+        MOB["<b>mobile</b><br/>gomobile bridge"]
+        WH["<b>webhost</b><br/>syscall/js bindings"]
+        EXP["<b>htmlout</b><br/>tree exporter"]
+        APP -->|"Node tree"| MGR
+        MGR --> MOB
+        MGR --> WH
+        %% One extra dash drops htmlout a rank, level with mobile and webhost.
+        APP ---> EXP
+    end
+
+    %% Lanes are declared right to left: Mermaid lays sibling subgraphs out
+    %% in reverse, so they read Android, iOS, Browser, HTML export.
+    subgraph SH["HTML export"]
+        DOC["<b>static .html</b><br/>previews · tests"]
+    end
+
+    subgraph SW["Browser · main.wasm"]
+        JS["<b>grmob-runtime.js</b><br/>applies patches"]
+        DOM["<b>DOM</b>"]
+        JS --> DOM
+    end
+
+    %% The invisible link (~~~) stacks the platform services under the UI
+    %% framework, so each native lane stays one column wide.
+    subgraph SI["iOS · GrMob.xcframework"]
+        IK["<b>Swift runtime</b><br/>applies patches"]
+        IC["<b>SwiftUI</b><br/>Renderer.swift"]
+        IS["<b>iOS frameworks</b><br/>permissions · location<br/>audio · notifications"]
+        IK --> IC
+        IC ~~~ IS
+        IK <--> IS
+    end
+
+    subgraph SA["Android · grmob.aar"]
+        AK["<b>Kotlin runtime</b><br/>applies patches"]
+        AC["<b>Jetpack Compose</b><br/>Renderer.kt"]
+        AS["<b>Android APIs</b><br/>permissions · location<br/>audio · notifications"]
+        AK --> AC
+        AC ~~~ AS
+        AK <--> AS
+    end
+
+    MOB <-->|"JNI<br/>↑ Trigger* · host events<br/>↓ patches · system events"| AK
+    MOB <-->|"cgo<br/>↑ Trigger* · host events<br/>↓ patches · system events"| IK
+    WH <-->|"↑ ReceiveEvent · HostEvent<br/>↓ patches · system events"| JS
+    EXP --> DOC
+```
+
+The native shells reach Go through the `mobile` package. It narrows the
+framework to what gomobile can bind (strings, ints, bools and single-method
+interfaces), so trees, patches and event payloads all cross as JSON text. The
+calls stay inside the app's process, over JNI on Android and cgo on iOS:
+there is no server and no IPC.
+
+| Direction | Call | What it carries |
+| --- | --- | --- |
+| shell → Go | `RenderInitial()` | the first tree, whole, to mount |
+| shell → Go | `TriggerCallback(id)`, with `Text`, `TextEdit`, `Bool` and `Int` variants | a tap, keystroke, toggle or tab change, by callback ID |
+| shell → Go | `ReportHostEvent(name, json)` | what the platform noticed: lifecycle, window size, location, heading, a permission answer, audio status, a notification tap |
+| Go → shell | `PatchListener.ApplyPatches(json)` | every render pass's patches once it is attached, a tap's as well as a timer's |
+| Go → shell | `SystemEventListener.OnSystemEvent(name, json)` | what the app asks of the platform: a toast, a URL to open, audio to play, a notification to post, the keystore |
+
+Both shells send events to Go from one serial thread, off the UI thread, and
+apply patches on the main thread in arrival order. Every node is observable
+state (Compose snapshot state on Android, an `@Observable` class on iOS), so a
+patch redraws only the views that read the nodes it changed. The browser host,
+`webhost`, speaks the same protocol through a `GrMobWASM` global that
+`grmob-runtime.js` calls, and `htmlout` skips the protocol: it writes one tree
+as one HTML document. [Architecture](docs/concepts/architecture.md) walks the
+whole pipeline, and [Native Android & iOS](docs/platforms/native.md) has the
+full bridge contract.
+
+---
+
 ## Run it
 
 GrMob is a Go module and needs Go 1.26+. The recommended version is

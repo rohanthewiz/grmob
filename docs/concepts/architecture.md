@@ -46,6 +46,85 @@ flowchart TB
 | `wasm` | The browser runtime entry point |
 | `htmlout`, `jsonout` | Tree exporters for previews, tests, and tooling |
 
+## Hosts and the bridges to them
+
+The engine above is the same Go code in every build. What differs per target
+is the adapter that carries trees and events across to the platform, and the
+thin runtime on the far side that applies patches to the platform's own UI
+framework. Here ↑ is a call into Go and ↓ is what Go sends back:
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 28, "rankSpacing": 42}}}%%
+flowchart TB
+    %% The same diagram is in README.md; change both.
+    subgraph GO["Go · compiled into each target"]
+        APP["<b>Your app package</b><br/>App(ctx) → View<br/>on core · comps · hooks"]
+        MGR["<b>render.Manager</b><br/>render pass, then<br/>reconcile.Diff → patches"]
+        MOB["<b>mobile</b><br/>gomobile bridge"]
+        WH["<b>webhost</b><br/>syscall/js bindings"]
+        EXP["<b>htmlout</b><br/>tree exporter"]
+        APP -->|"Node tree"| MGR
+        MGR --> MOB
+        MGR --> WH
+        %% One extra dash drops htmlout a rank, level with mobile and webhost.
+        APP ---> EXP
+    end
+
+    %% Lanes are declared right to left: Mermaid lays sibling subgraphs out
+    %% in reverse, so they read Android, iOS, Browser, HTML export.
+    subgraph SH["HTML export"]
+        DOC["<b>static .html</b><br/>previews · tests"]
+    end
+
+    subgraph SW["Browser · main.wasm"]
+        JS["<b>grmob-runtime.js</b><br/>applies patches"]
+        DOM["<b>DOM</b>"]
+        JS --> DOM
+    end
+
+    %% The invisible link (~~~) stacks the platform services under the UI
+    %% framework, so each native lane stays one column wide.
+    subgraph SI["iOS · GrMob.xcframework"]
+        IK["<b>Swift runtime</b><br/>applies patches"]
+        IC["<b>SwiftUI</b><br/>Renderer.swift"]
+        IS["<b>iOS frameworks</b><br/>permissions · location<br/>audio · notifications"]
+        IK --> IC
+        IC ~~~ IS
+        IK <--> IS
+    end
+
+    subgraph SA["Android · grmob.aar"]
+        AK["<b>Kotlin runtime</b><br/>applies patches"]
+        AC["<b>Jetpack Compose</b><br/>Renderer.kt"]
+        AS["<b>Android APIs</b><br/>permissions · location<br/>audio · notifications"]
+        AK --> AC
+        AC ~~~ AS
+        AK <--> AS
+    end
+
+    MOB <-->|"JNI<br/>↑ Trigger* · host events<br/>↓ patches · system events"| AK
+    MOB <-->|"cgo<br/>↑ Trigger* · host events<br/>↓ patches · system events"| IK
+    WH <-->|"↑ ReceiveEvent · HostEvent<br/>↓ patches · system events"| JS
+    EXP --> DOC
+```
+
+- **Android and iOS** link the engine into the app's own process. gomobile
+  binds the `mobile` package and the app into `grmob.aar`, called over JNI,
+  and `GrMob.xcframework`, called over cgo. The shell calls `RenderInitial`,
+  the `Trigger*` family and `ReportHostEvent`; Go answers through
+  `PatchListener.ApplyPatches` and `SystemEventListener.OnSystemEvent`.
+  Everything crosses as strings and JSON, because gomobile cannot bind maps,
+  funcs or generics. Each runtime holds the tree as observable nodes and
+  patches them in place, so Compose and SwiftUI redraw only the views a patch
+  touched. The full contract is in
+  [Native Android & iOS](../platforms/native.md).
+- **The browser** runs the same engine as `main.wasm`. `webhost` installs the
+  `GrMobWASM` bindings through `syscall/js`, and `grmob-runtime.js` applies
+  patches to the DOM. See [WebAssembly](../platforms/wasm.md).
+- **HTML export** needs no runtime: `htmlout` turns one tree into one
+  document, for previews and snapshot tests. See
+  [Exporters](../platforms/exporters.md).
+
 ## A render pass
 
 `render.Manager` owns the pass. Every pass has the same boundary sequence,
