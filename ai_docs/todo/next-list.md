@@ -318,7 +318,7 @@ with each item's `raised` traced back through all session docs.
   screen behind losing its scroll position and focus on each open), or
   raising the deployment floor to iOS 18. No iOS 17 simulator runtime is
   installed to measure either.
-- **N-180** · raised `@SESSDOC2@` · value medium
+- **N-180** · raised `2026-1202-2027-n178-n177-n170-unsized-image-alarm-banner-column-percent-width` · value medium
   **Compose draws a downloaded bitmap's own size in physical pixels.** An
   unsized `core.Image` of a 200×100 PNG in a Row drew 200 × 100 px (76 × 38
   dp at 420 dpi) on the emulator, where Chrome drew 200 × 100 CSS px and iOS
@@ -330,7 +330,7 @@ with each item's `raised` traced back through all session docs.
   fix is likely a size in dp taken from the bitmap's pixels, through
   `Modifier.size` or a painter wrapper, wherever no side is stated. It must
   match GrMobMinContent's image floor on iOS (a source pixel to a point).
-- **N-181** · raised `@SESSDOC2@` · value medium
+- **N-181** · raised `2026-1202-2027-n178-n177-n170-unsized-image-alarm-banner-column-percent-width` · value medium
   **The web stretches a mode-less Image; core and the natives fit it.**
   `core.Image` documents ContentModeFit as its default, and Compose
   (`ContentScale.Fit`) and iOS (`aspectRatio(.fit)`) draw a mode-less image
@@ -1199,7 +1199,7 @@ defect, which then becomes its own Open item.
 ## Closed
 
 - **N-177** · raised `2026-1202-1548-n174-ios-quiet-containers-button-label` · value low
-  · closed 2026-12-02, `@SESSDOC2@` — confirmed and repaired. A temporary log
+  · closed 2026-12-02, `2026-1202-2027-n178-n177-n170-unsized-image-alarm-banner-column-percent-width` — confirmed and repaired. A temporary log
   of springboard's "Try it" elements showed the first test's banner,
   "GrMobApp, Try it, Snooze, Stop" (374×88 at the top of the screen), when
   the sweep test began and still 33 s later at its query. An alarm's banner
@@ -1221,7 +1221,7 @@ defect, which then becomes its own Open item.
   the sweep test starts. A repair is to wait for, or clear, any existing
   banner before the sweep test's tap.
 - **N-178** · raised `2026-1202-1906-n139-p9-ios-text-measure-memo-image-loader` · value low
-  · closed 2026-12-02, `@SESSDOC2@` — all three hosts stretch it in a Column,
+  · closed 2026-12-02, `2026-1202-2027-n178-n177-n170-unsized-image-alarm-banner-column-percent-width` — all three hosts stretch it in a Column,
   and the doc was what disagreed. A 200×100 PNG (a data: URL) with no Width
   or Height, in 16 px padding, was rendered through each host's runtime.
   - Chrome 158 at 402 px (the web runtime mounting the tree Go's render
