@@ -225,6 +225,34 @@ with each item's `raised` traced back through all session docs.
     plain strings). Still skipped after N-176 made every labelled container,
     the Category cell included, a traversal group. The AccessibilityNodeInfo
     logging above is the next step.
+  - Found 2026-12-02 (`/work-next-list`), with a temporary probe in the app
+    (reverted) that logged each AccessibilityNodeInfo and Compose's
+    traversal maps (`idToBeforeMap`/`idToAfterMap`) and every action
+    TalkBack performed. Walking forwards from the top, TalkBack's first stop
+    in the list is row 2's Category cell: it says only "In list, 4 items"
+    there, then goes to Row 1, and later steps from Item, row 2 to Amount.
+    Compose's own order, dumped at that scroll position: header "Row" →
+    "Category, row 2" → "Row 1" → … → "Item, row 2" → "Amount, row 2".
+    The cause is the sort's rectangle. The grid sits at the window's foot,
+    row 2's cell boxes reach 15 px into the window, and every row-2 cell
+    clips to (2109–2124). But the Category cell's labelled node is the inner
+    `core.Select`, which sits inside the cell's padding and lies wholly below
+    the window: its `boundsInWindow` is `Rect.Zero`, and Compose's
+    geometric sort puts a zero rect first in its traversal group. Its
+    accessibility bounds are the touch target (min 48dp, so 14 px above its
+    box), which still reaches the window, so TalkBack treats it as visible.
+    Every other cell labels the cell box itself. Walking backwards from
+    below the grid, with row 2 on screen, it is read in place. The "Food"
+    pattern is likely where each walk began scrolling, not the value.
+    The fix: the picker takes the cell's box. The choice cell's padding
+    (cellBase's, plus any `CellStyle` padding, resolved) moves onto the
+    Select, which stretches to the cell's height, and Compose's GrMobSelect
+    centres its text vertically (`Alignment.CenterStart`, as a `<select>`
+    and the iOS Menu already do), so the text does not rise. Look at 4.37 on
+    the three hosts after (the picker's tap area grows to the whole cell),
+    and repeat the forward walk. A whole row whose boxes are just off the
+    window while its touch targets reach in would still sort first. That is
+    Compose's rule, shared by every list.
 - **N-170** · raised `2026-1202-0121-n162-n163-n165-n170-backglyph-rtl-overflow-floor-ios-percent-height` · value low
   **iOS resolves a percentage Width or Height other than 100% against the
   nearest container, not the parent.** grMobDimension maps "50%" to
