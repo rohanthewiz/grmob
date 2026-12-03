@@ -169,6 +169,23 @@ enum SystemEvents {
         ])
         current = label
 
+        // Read the toast out (N-179). A label added to the window is an
+        // element VoiceOver could swipe to, but nothing moves VoiceOver to it,
+        // so "Copied to clipboard" was drawn and never said; Android's own
+        // Toast is read by TalkBack, and the web's toast layer is a polite
+        // live region. An announcement is iOS's live-region equivalent.
+        //
+        // Queued, not interrupting: a toast confirms what was just done, and
+        // the speech it would cut off is usually the name of the control
+        // that did it. accessibilitySpeechQueueAnnouncement waits for that
+        // speech to finish, which is the web's "polite". With VoiceOver off
+        // the post goes nowhere.
+        UIAccessibility.post(
+            notification: .announcement,
+            argument: NSAttributedString(
+                string: message,
+                attributes: [.accessibilitySpeechQueueAnnouncement: true]))
+
         UIView.animate(withDuration: 0.2) { label.alpha = 1 }
         UIView.animate(withDuration: 0.3, delay: seconds, options: []) {
             label.alpha = 0

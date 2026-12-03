@@ -34,3 +34,40 @@ func TestComposeLiveRegionTextAnnouncesItsChanges(t *testing.T) {
 		t.Errorf("%s: grMobLiveRoles no longer names the three live roles roleSemantics maps", kotlinRenderer)
 	}
 }
+
+// A toast is read out as it appears, on every host (N-179).
+//
+// core.ShowToast crosses as a system event, and each host draws its own
+// toast. Android's is an android.widget.Toast, which TalkBack reads by
+// itself. The web's and iOS's are views the host draws, and nothing read
+// them: N-114's probe found comps.Gallery's "Copied to clipboard" drawn in
+// headless Chrome with no role and no live region, and iOS's UILabel was
+// added to the window with no announcement. The web's layer is now a polite
+// live region (and not role="status", which is atomic and would read a
+// stacked toast with the one before it); its first toast waits for the
+// region, pinned in wasm/verify's runtime_test.mjs. iOS posts a queued
+// announcement, the web's "polite".
+func TestAToastIsReadOutOnEveryHost(t *testing.T) {
+	for _, pin := range []struct{ file, code, why string }{
+		{nativeFile("android", "app", "src", "main", "java", "com", "grmob", "app", "SystemEvents.kt"),
+			"Toast.makeText(context, message, duration).show()",
+			"Android's own Toast is what TalkBack reads; a drawn view would need an announcement"},
+		{nativeFile("wasm", "grmob-runtime.js"),
+			`toastLayer.setAttribute("aria-live", "polite");`,
+			"the toast layer must be a polite live region, or a screen reader never hears a toast"},
+		{nativeFile("ios", "GrMob", "App", "SystemEvents.swift"),
+			"notification: .announcement",
+			"iOS draws the toast itself, so only an announcement makes VoiceOver say it"},
+		{nativeFile("ios", "GrMob", "App", "SystemEvents.swift"),
+			"[.accessibilitySpeechQueueAnnouncement: true]",
+			"the announcement must queue behind the control's own speech, as the web's polite region does"},
+	} {
+		if !strings.Contains(valuesIn(t, pin.file), pin.code) {
+			t.Errorf("%s: lacks %q — %s", pin.file, pin.code, pin.why)
+		}
+	}
+	// role="status" is atomic: the layer must not carry it.
+	if strings.Contains(valuesIn(t, nativeFile("wasm", "grmob-runtime.js")), `toastLayer.setAttribute("role"`) {
+		t.Errorf("the web's toast layer has a role; a status role reads every stacked toast together")
+	}
+}

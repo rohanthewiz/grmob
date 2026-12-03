@@ -1272,6 +1272,8 @@ test("a styled toast keeps the defaults it does not override", () => {
     const rt = loadRuntime();
 
     rt.GrMob.showToast({ message: "saved", style: { Background: "#FF0000" } });
+    // The first toast lands a beat after its layer; see the next test.
+    rt.drainTimers(100);
 
     // The toast layer is appended to the body; the toast is its only child.
     const layer = rt.document.body.children[rt.document.body.children.length - 1];
@@ -1284,6 +1286,32 @@ test("a styled toast keeps the defaults it does not override", () => {
     assert.equal(toast.style.borderRadius, "8px");
     assert.equal(toast.style.boxShadow, "0 4px 12px rgba(0,0,0,0.25)");
     assert.equal(toast.style.maxWidth, "80vw");
+});
+
+// A toast is read out as it appears (N-179). The layer is a polite live
+// region, and a screen reader announces a change to a region it already
+// knows: one created in the same task as its first text is a node that
+// arrived with the text in it, and the first toast went unsaid. So the
+// first toast waits until the layer has been in the document a beat, and
+// every later one lands at once. Not role="status": that role is atomic, and
+// a second stacked toast would be read together with the first.
+test("a toast lands in a live region that was in the document before it", () => {
+    const rt = loadRuntime();
+
+    rt.GrMob.showToast({ message: "Copied to clipboard" });
+    const layer = rt.document.body.children[rt.document.body.children.length - 1];
+    assert.equal(layer.getAttribute("aria-live"), "polite");
+    assert.ok(!layer.getAttribute("role"), "a status role would read stacked toasts together");
+    assert.equal(layer.children.length, 0, "the first toast landed with its region");
+
+    rt.drainTimers(100);
+    assert.equal(layer.children.length, 1);
+    assert.equal(layer.children[0].textContent, "Copied to clipboard");
+
+    // The region is known now, so the next toast needs no wait.
+    rt.GrMob.showToast({ message: "Saved" });
+    assert.equal(layer.children.length, 2);
+    assert.equal(layer.children[1].textContent, "Saved");
 });
 
 // --------------------------------------------------------------------------

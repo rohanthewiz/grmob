@@ -10183,6 +10183,20 @@ const GrMob = (() => {
 
     let toastLayer = null;
 
+    // How long a toast waits when its layer was created for it.
+    //
+    // The layer is the toasts' live region (see ensureToastLayer), and a
+    // screen reader announces a change to a region it already knows about. A
+    // region created in the same task as its first content is, to the
+    // browser's accessibility tree, a node that arrived with that text in it,
+    // which is not a change, and the first toast of a page's life went unsaid
+    // that way. So the first toast, and the first after a re-mount detached
+    // the layer, lands a beat after the layer does. 100ms is past the next
+    // frame, when Chrome serializes the tree, with room to spare; the toast
+    // fades in over 150ms anyway, so the wait is not something a person sees.
+    // Every later toast lands at once.
+    const TOAST_REGION_SETTLE_MS = 100;
+
     // The layer lands in the app's own box when the host gives the app a
     // positioned one, and falls back to the document otherwise.
     //
@@ -10218,6 +10232,15 @@ const GrMob = (() => {
         if (toastLayer && toastLayer.isConnected) return toastLayer;
         const host = toastLayerHost();
         toastLayer = document.createElement("div");
+        // The layer is a polite live region, so a toast is read out as it
+        // appears: "Copied to clipboard" was drawn and never said, on the web
+        // as on iOS (N-179), where Android's own Toast is read by TalkBack.
+        //
+        // aria-live and not role="status": a status region is atomic by
+        // definition, so with two toasts stacked the second would be read
+        // together with the first. Here only what was added is read, and
+        // a toast fading out (a removal) says nothing.
+        toastLayer.setAttribute("aria-live", "polite");
         Object.assign(toastLayer.style, {
             position: host.position,
             bottom: "24px",
@@ -10275,17 +10298,31 @@ const GrMob = (() => {
             // padding, the radius, and the drop shadow.
             Object.assign(el.style, definedDecls(styleFromGrMob(payload.style, "Toast")));
         }
-        ensureToastLayer().appendChild(el);
-        // Two frames, not one: the element must be painted at opacity 0
-        // before the transition target is set, or it appears without fading.
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-            el.style.opacity = "1";
-        }));
-        const duration = payload.duration || 2000;
-        setTimeout(() => {
-            el.style.opacity = "0";
-            setTimeout(() => el.remove(), 200); // after the fade-out
-        }, duration);
+        // A layer made just now has to be in the accessibility tree before
+        // anything lands in it; see TOAST_REGION_SETTLE_MS.
+        const fresh = !(toastLayer && toastLayer.isConnected);
+        const layer = ensureToastLayer();
+        const present = () => {
+            layer.appendChild(el);
+            // Two frames, not one: the element must be painted at opacity 0
+            // before the transition target is set, or it appears without
+            // fading.
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                el.style.opacity = "1";
+            }));
+            // Counted from when the toast lands, so a first toast is up for
+            // its whole duration too.
+            const duration = payload.duration || 2000;
+            setTimeout(() => {
+                el.style.opacity = "0";
+                setTimeout(() => el.remove(), 200); // after the fade-out
+            }, duration);
+        };
+        if (fresh) {
+            setTimeout(present, TOAST_REGION_SETTLE_MS);
+        } else {
+            present();
+        }
     }
 
     // ---- Audio ----------------------------------------------------------

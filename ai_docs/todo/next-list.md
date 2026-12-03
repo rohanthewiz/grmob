@@ -271,17 +271,6 @@ with each item's `raised` traced back through all session docs.
   screen behind losing its scroll position and focus on each open), or
   raising the deployment floor to iOS 18. No iOS 17 simulator runtime is
   installed to measure either.
-- **N-179** · raised `@SESSDOC@` · value medium
-  **A toast is silent to screen readers on the web and iOS.** The web's
-  toast layer (grmob-runtime.js, `toastLayerHost`) is a plain div with no
-  role or live region, and iOS's `showToast` (SystemEvents.swift) adds a
-  UILabel and posts no announcement. Android's `android.widget.Toast` is
-  read by TalkBack. Seen 2026-12-02 by N-114's probe: Gallery's "Copied to
-  clipboard" carries no role and sits in no live region. CopyButton's
-  confirmation and every app's `core.ShowToast` are the same. The fix: a
-  polite status region on the web that is in the document before the
-  message lands, and `UIAccessibility.post(notification: .announcement)`
-  on iOS.
 
 ## Validate
 
@@ -968,6 +957,35 @@ defect, which then becomes its own Open item.
   agree (an `<img>` stretched across a column flex container), and Compose
   may not. Render the same tree in Chrome and on the emulator, then fix
   whichever side disagrees, or the doc.
+- **N-179** · raised `@SESSDOC@` · value medium
+  **A toast is silent to screen readers on the web and iOS.** The web's
+  toast layer (grmob-runtime.js, `toastLayerHost`) is a plain div with no
+  role or live region, and iOS's `showToast` (SystemEvents.swift) adds a
+  UILabel and posts no announcement. Android's `android.widget.Toast` is
+  read by TalkBack. Seen 2026-12-02 by N-114's probe: Gallery's "Copied to
+  clipboard" carries no role and sits in no live region. CopyButton's
+  confirmation and every app's `core.ShowToast` are the same. The fix: a
+  polite status region on the web that is in the document before the
+  message lands, and `UIAccessibility.post(notification: .announcement)`
+  on iOS.
+  - Landed 2026-12-02 (`/work-next-list`). The web's toast layer carries
+    `aria-live="polite"` (not role="status", which is atomic and would read
+    a stacked toast with the one before it). A toast that arrives as the
+    layer is made, the page's first or the first after a re-mount, lands
+    100 ms later so the region is in the accessibility tree before its
+    first addition. iOS's showToast posts
+    `UIAccessibility.post(notification: .announcement)` with
+    `accessibilitySpeechQueueAnnouncement`, so it waits for the speech
+    already under way. In headless Chrome 158 over the tutorial's wasm
+    build, the AX tree holds "Copied to clipboard" (4.41's Share with the
+    Web Share API removed) under a polite live region, first toast and
+    second, and a toast shown with 6.6's Dialog open is not ignored
+    despite its aria-modal. Pinned by `TestAToastIsReadOutOnEveryHost`
+    (mobile/verify) and a runtime_test.mjs case; each failed on its
+    mutation. run.sh, `go test ./...` and an iOS simulator build passed.
+    Still to hear: a browser's screen reader (VoiceOver with Safari or
+    Chrome, NVDA) saying the toast, with and without a Dialog open, and
+    VoiceOver on iOS saying it after the control's own name.
 
 ## Roadmap
 
