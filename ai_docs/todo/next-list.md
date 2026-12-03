@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-179
+**Next ID:** N-180
 
 ## Open
 
@@ -271,6 +271,17 @@ with each item's `raised` traced back through all session docs.
   screen behind losing its scroll position and focus on each open), or
   raising the deployment floor to iOS 18. No iOS 17 simulator runtime is
   installed to measure either.
+- **N-179** · raised `@SESSDOC@` · value medium
+  **A toast is silent to screen readers on the web and iOS.** The web's
+  toast layer (grmob-runtime.js, `toastLayerHost`) is a plain div with no
+  role or live region, and iOS's `showToast` (SystemEvents.swift) adds a
+  UILabel and posts no announcement. Android's `android.widget.Toast` is
+  read by TalkBack. Seen 2026-12-02 by N-114's probe: Gallery's "Copied to
+  clipboard" carries no role and sits in no live region. CopyButton's
+  confirmation and every app's `core.ShowToast` are the same. The fix: a
+  polite status region on the web that is in the document before the
+  message lands, and `UIAccessibility.post(notification: .announcement)`
+  on iOS.
 
 ## Validate
 
@@ -844,44 +855,6 @@ defect, which then becomes its own Open item.
     pass visited the controls twice while the page scrolled; two later
     walks did not, which is the harness's known scroll artifact.) VoiceOver
     remains.
-- **N-114** · raised `2026-1017-2211-gallery-widget` · value medium
-  **`core.Share`, the system share sheet, seen on iOS only.** Added
-  2026-10-21 (`2026-1021-1132-work-next-list-n110-n109`): `core.Share(text,
-  url, done)` sends a "share" system event with an id; each host answers
-  `{id, ok}`, where ok means a sheet was shown (a dismissal still counts).
-  The web uses `navigator.share` (ok:false without it, when canShare says
-  no, or on any rejection except AbortError). Android sends ACTION_SEND
-  through `Intent.createChooser` (`Share.kt`). iOS presents a
-  UIActivityViewController over the top presented controller, anchored
-  centre on iPad (`Share.swift`). `comps.Gallery`'s default Share now calls
-  it, and falls back to the clipboard and a toast on ok:false. Checked so
-  far: core and Gallery Go tests; share_test.mjs; mobile/verify's spelling
-  and dispatch tests; a Kotlin compile (`:app:compileDebugKotlin`) and an
-  iOS simulator build. On the iOS 26.5 simulator,
-  `TutorialShareSheetUITests` taps 4.41's Share and the sheet comes up,
-  with the picsum.photos link preview, Copy and Add to Reading List. Still
-  to check:
-  - Android: the chooser opening from 4.41 on the emulator or the Fold6,
-    and the text and link arriving joined in a messenger;
-    the chooser half done 2026-11-14 on the API 36 emulator. The card's
-    Share opened `com.android.intentresolver` as "Sharing text", previewing
-    "River valley" and the picsum link together. No messenger was tried;
-    the emulator has none signed in.
-  - the web in a phone browser (Chrome on Android, Safari on iOS), where
-    the tap's user activation must reach `navigator.share` through the
-    wasm callback. Done 2026-12-02 with the tutorial's wasm build served
-    from the Mac and routed to 4.41: in Chrome 156 on the GrMob_Foldable
-    emulator (`adb reverse`, a real tap) Share opened the system chooser as
-    "Sharing text", "High peaks https://picsum.photos/id/1018/900/600"; in
-    Safari on the iOS 26.5 simulator (a temporary XCUITest driving
-    `com.apple.mobilesafari`, deleted) it opened the share sheet with the
-    picsum.photos preview, Copy and Add to Reading List;
-  - a desktop browser without the Web Share API (Firefox) falling back to
-    the clipboard toast. Firefox is not installed on this Mac;
-  - the iPad popover anchor. Done 2026-12-02: `TutorialShareSheetUITests`
-    on the iPad Pro 11-inch (M5) simulator passes, and the sheet is a
-    popover in the middle of the window with no arrow, as Share.swift
-    anchors it (core.Share does not say which control asked). No exception.
 - **N-123** · raised `2026-1021-1113-shopping-cart-library` · value medium
   **The cart widgets on the natives and with a screen reader.** Checked so
   far: Go tests (cart, cartdb with a relaunch, UseCart, every widget, lesson
@@ -1157,6 +1130,58 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-114** · raised `2026-1017-2211-gallery-widget` · value medium
+  · closed 2026-12-02, `@SESSDOC@` — the last two bullets checked. Firefox's
+  case, in headless Chrome 158 with `share` and `canShare` deleted from
+  Navigator.prototype before any script ran (a scratch CDP probe over the
+  tutorial's wasm build, routed to 4.41): a real click on the first card's
+  Share answered ok:false, the clipboard held "River valley
+  https://picsum.photos/id/1015/900/600", and "Copied to clipboard" showed at
+  the window's foot. The same with no clipboard permission granted before
+  the click (Chrome grants a page clipboard-write anyway, so Firefox's need
+  for the tap's activation is the one thing Chrome cannot stand in for).
+  With the API left in, the click wrote nothing while the sheet was
+  pending. On the GrMob_Foldable emulator, Share → Messages opened Messages'
+  share screen with "River valley" and the link on two lines of one
+  compose field (backed out unsent). Found on the way: the toast is silent
+  to screen readers on the web and iOS (N-179). The item as it stood:
+  **`core.Share`, the system share sheet, seen on iOS only.** Added
+  2026-10-21 (`2026-1021-1132-work-next-list-n110-n109`): `core.Share(text,
+  url, done)` sends a "share" system event with an id; each host answers
+  `{id, ok}`, where ok means a sheet was shown (a dismissal still counts).
+  The web uses `navigator.share` (ok:false without it, when canShare says
+  no, or on any rejection except AbortError). Android sends ACTION_SEND
+  through `Intent.createChooser` (`Share.kt`). iOS presents a
+  UIActivityViewController over the top presented controller, anchored
+  centre on iPad (`Share.swift`). `comps.Gallery`'s default Share now calls
+  it, and falls back to the clipboard and a toast on ok:false. Checked so
+  far: core and Gallery Go tests; share_test.mjs; mobile/verify's spelling
+  and dispatch tests; a Kotlin compile (`:app:compileDebugKotlin`) and an
+  iOS simulator build. On the iOS 26.5 simulator,
+  `TutorialShareSheetUITests` taps 4.41's Share and the sheet comes up,
+  with the picsum.photos link preview, Copy and Add to Reading List. Still
+  to check:
+  - Android: the chooser opening from 4.41 on the emulator or the Fold6,
+    and the text and link arriving joined in a messenger;
+    the chooser half done 2026-11-14 on the API 36 emulator. The card's
+    Share opened `com.android.intentresolver` as "Sharing text", previewing
+    "River valley" and the picsum link together. No messenger was tried;
+    the emulator has none signed in.
+  - the web in a phone browser (Chrome on Android, Safari on iOS), where
+    the tap's user activation must reach `navigator.share` through the
+    wasm callback. Done 2026-12-02 with the tutorial's wasm build served
+    from the Mac and routed to 4.41: in Chrome 156 on the GrMob_Foldable
+    emulator (`adb reverse`, a real tap) Share opened the system chooser as
+    "Sharing text", "High peaks https://picsum.photos/id/1018/900/600"; in
+    Safari on the iOS 26.5 simulator (a temporary XCUITest driving
+    `com.apple.mobilesafari`, deleted) it opened the share sheet with the
+    picsum.photos preview, Copy and Add to Reading List;
+  - a desktop browser without the Web Share API (Firefox) falling back to
+    the clipboard toast. Firefox is not installed on this Mac;
+  - the iPad popover anchor. Done 2026-12-02: `TutorialShareSheetUITests`
+    on the iPad Pro 11-inch (M5) simulator passes, and the sheet is a
+    popover in the middle of the window with no arrow, as Share.swift
+    anchors it (core.Share does not say which control asked). No exception.
 - **N-174** · raised `2026-1202-1145-n171-ios-accessibility-hidden-outer-false` · value medium
   · closed 2026-12-02, `2026-1202-1548-n174-ios-quiet-containers-button-label` — the quiet-containers
   patch landed, plus a fix for the hit point it broke. A Row, Column, Card,
