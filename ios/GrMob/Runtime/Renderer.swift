@@ -469,6 +469,27 @@ private struct GrMobSwipePan: UIGestureRecognizerRepresentable {
 /// default alignment); an unstated axis keeps the image's own size, so an
 /// unsized image stays at its size rather than turning greedy.
 ///
+/// "Its own size" is this view's answer, not the drawn size. A Column
+/// stretches its children across by default (FlexChildren's fillWidth,
+/// CSS's align-items: stretch), so an unsized image in a Column is the
+/// column's width, its height from its ratio. In a Row, or anywhere nothing
+/// stretches it, it is its bitmap, a source pixel to a point. Measured on
+/// a 402-wide screen with a 200 × 100 PNG in 16pt padding (N-178): iOS and
+/// Chrome both drew 338 × 169 in a Column and 200 × 100 in a Row. Compose
+/// draws the Column case the same way.
+///
+///	  Column (stretch)                Row (nothing stretches)
+///	  ┌──────────────────────┐        ┌──────────────────────┐
+///	  │┌────────────────────┐│        │┌────────┐ text       │
+///	  ││▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓││        ││▓▓▓▓▓▓▓▓│            │
+///	  ││▓▓▓▓▓ 338 × 169 ▓▓▓▓││        │└────────┘ 200 × 100  │
+///	  ││▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓││        └──────────────────────┘
+///	  │└────────────────────┘│
+///	  └──────────────────────┘
+///
+/// An image that must keep its own size in a Column says so the way any
+/// child does: a Width, or an AlignSelf other than stretch.
+///
 ///	  before (top-leading)        after (centred)
 ///	  ┌──────────────┐          ┌──────────────┐
 ///	  │▓▓▓▓ image ▓▓▓│          │              │
@@ -512,7 +533,8 @@ private struct GrMobSwipePan: UIGestureRecognizerRepresentable {
 /// its child. The `.clipped()` that grMobScaled puts on a filled image clips
 /// to the image's own, filled bounds, so the crop to the box is the clip
 /// here, after the frame. An unstated axis keeps neither a minimum nor a
-/// maximum, so an unsized image is still exactly its bitmap.
+/// maximum, so on that axis the image answers with its bitmap, and a
+/// parent that stretches it (a Column, across) still can (see above).
 ///
 /// # Its own loader, not AsyncImage
 ///

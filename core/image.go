@@ -90,6 +90,13 @@ func ContentModes() []ContentMode {
 // Image renders a remote or bundled image at the default content mode
 // (ContentModeFit). Use ImageWithMode to choose another.
 //
+// An image with no Width or Height is sized like any other child. A Column
+// stretches it across, as CSS's align-items: stretch does, so it is the
+// column's width with its height from its ratio. In a Row it is its own size.
+// Give it a Width, or core.AlignSelf, to keep its own size in a Column.
+// (Measured on the web, iOS and Compose, N-178; Compose draws a downloaded
+// bitmap's own size in physical pixels, N-180.)
+//
 // src may also be a data: URI (base64 or percent-encoded), which every target
 // loads: the browser and iOS natively, and Android through GrMobDataUri.kt,
 // because its image loader (Coil 2) has no data: fetcher.

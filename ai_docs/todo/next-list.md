@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-180
+**Next ID:** N-182
 
 ## Open
 
@@ -299,6 +299,32 @@ with each item's `raised` traced back through all session docs.
   screen behind losing its scroll position and focus on each open), or
   raising the deployment floor to iOS 18. No iOS 17 simulator runtime is
   installed to measure either.
+- **N-180** · raised `@SESSDOC2@` · value medium
+  **Compose draws a downloaded bitmap's own size in physical pixels.** An
+  unsized `core.Image` of a 200×100 PNG in a Row drew 200 × 100 px (76 × 38
+  dp at 420 dpi) on the emulator, where Chrome drew 200 × 100 CSS px and iOS
+  200 × 100 pt (N-178's probe). Coil's painter reports its intrinsic size in
+  pixels, and Compose's Image takes that as px. The web and iOS count a
+  source pixel as one CSS px or one point, so the same tree draws about 2.6×
+  smaller on this phone. `ContentModeCenter` (ContentScale.None) is the same
+  case, and so is any natural-size floor Compose reads off the painter. The
+  fix is likely a size in dp taken from the bitmap's pixels, through
+  `Modifier.size` or a painter wrapper, wherever no side is stated. It must
+  match GrMobMinContent's image floor on iOS (a source pixel to a point).
+- **N-181** · raised `@SESSDOC2@` · value medium
+  **The web stretches a mode-less Image; core and the natives fit it.**
+  `core.Image` documents ContentModeFit as its default, and Compose
+  (`ContentScale.Fit`) and iOS (`aspectRatio(.fit)`) draw a mode-less image
+  that way. The web runtime's `objectFitFor` and htmlout's `objectFitDecl`
+  map an absent mode to "", so the browser's default, `object-fit: fill`,
+  applies. That is a stretch whenever the box's ratio is not the bitmap's
+  (computed `fill` in Chrome 158, N-178's probe). `comps.Avatar` is the
+  case that shows: a mode-less Image at a stated square size, so a
+  non-square photo is distorted on the web and letterboxed inside the disc
+  on the natives. Map an absent mode to `contain` on both DOM targets. The
+  runtime comment says "" is deliberate, so a removed mode falls back,
+  and `contain` is that fallback now. Separately, Avatar probably wants
+  ContentModeFill (a cropped portrait) on every host.
 
 ## Validate
 
@@ -974,17 +1000,6 @@ defect, which then becomes its own Open item.
   rung by the dead process. Not confirmed: look at springboard's tree when
   the sweep test starts. A repair is to wait for, or clear, any existing
   banner before the sweep test's tap.
-- **N-178** · raised `2026-1202-1906-n139-p9-ios-text-measure-memo-image-loader` · value low
-  **Does an unsized core.Image draw at its own size or at its column's
-  width?** On the iOS 26.5 simulator a 200×100 PNG with no Width or Height,
-  in a Column with 16 pt padding, drew about 363 × 180 pt, filling the
-  column's width and blurred by the upscale. HEAD's runtime drew it the same
-  (a throwaway app built both). GrMobImage's doc says the opposite: "an
-  unsized image is still exactly its bitmap". The fit arm is
-  `resizable()` plus an aspect ratio, which takes the proposal. Chrome may
-  agree (an `<img>` stretched across a column flex container), and Compose
-  may not. Render the same tree in Chrome and on the emulator, then fix
-  whichever side disagrees, or the doc.
 - **N-179** · raised `2026-1202-1951-n114-n179-n153-share-fallback-toast-live-region-grid-sort` · value medium
   **A toast is silent to screen readers on the web and iOS.** The web's
   toast layer (grmob-runtime.js, `toastLayerHost`) is a plain div with no
@@ -1176,6 +1191,34 @@ defect, which then becomes its own Open item.
 
 ## Closed
 
+- **N-178** · raised `2026-1202-1906-n139-p9-ios-text-measure-memo-image-loader` · value low
+  · closed 2026-12-02, `@SESSDOC2@` — all three hosts stretch it in a Column,
+  and the doc was what disagreed. A 200×100 PNG (a data: URL) with no Width
+  or Height, in 16 px padding, was rendered through each host's runtime.
+  - Chrome 158 at 402 px (the web runtime mounting the tree Go's render
+    manager produced) and the iOS 26.5 simulator at 402 pt (a throwaway app
+    package, deleted) both drew 338 × 169 in a Column and 200 × 100 in a
+    Row.
+  - The emulator filled the Column too (609.5 × 304.8 dp at 674 dp). In a
+    Row it drew 200 × 100 *physical* pixels, 76 × 38 dp: N-180.
+  A Column's default stretch (CSS's align-items: stretch, FlexChildren's
+  fillWidth) widens the image, and its height follows its ratio.
+  GrMobImage's doc now says so, with a diagram ("its own size" is the
+  view's answer, not the drawn size), and so does `core.Image`'s, including
+  how to keep the own size: a Width, or `core.AlignSelf`. Seen on the way:
+  the web gives a mode-less Image no object-fit, so it stretches (N-181).
+  `go test` over core, mobile/verify, wasm/verify and htmlout and the Swift
+  typecheck passed. The item as it stood:
+  **Does an unsized core.Image draw at its own size or at its column's
+  width?** On the iOS 26.5 simulator a 200×100 PNG with no Width or Height,
+  in a Column with 16 pt padding, drew about 363 × 180 pt, filling the
+  column's width and blurred by the upscale. HEAD's runtime drew it the same
+  (a throwaway app built both). GrMobImage's doc says the opposite: "an
+  unsized image is still exactly its bitmap". The fit arm is
+  `resizable()` plus an aspect ratio, which takes the proposal. Chrome may
+  agree (an `<img>` stretched across a column flex container), and Compose
+  may not. Render the same tree in Chrome and on the emulator, then fix
+  whichever side disagrees, or the doc.
 - **N-114** · raised `2026-1017-2211-gallery-widget` · value medium
   · closed 2026-12-02, `2026-1202-1951-n114-n179-n153-share-fallback-toast-live-region-grid-sort` — the last two bullets checked. Firefox's
   case, in headless Chrome 158 with `share` and `canShare` deleted from
