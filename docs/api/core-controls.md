@@ -293,9 +293,11 @@ func Image(src string, styleProps ...StyleProp) View
 
 Image renders a remote or bundled image at the default content mode (ContentModeFit). Use ImageWithMode to choose another.
 
+An image with no Width or Height is sized like any other child. A Column stretches it across, as CSS's align-items: stretch does, so it is the column's width with its height from its ratio. In a Row it is its own size. Give it a Width, or core.AlignSelf, to keep its own size in a Column. (Measured on the web, iOS and Compose, N-178; Compose draws a downloaded bitmap's own size in physical pixels, N-180.)
+
 src may also be a data: URI (base64 or percent-encoded), which every target loads: the browser and iOS natively, and Android through GrMobDataUri.kt, because its image loader (Coil 2) has no data: fetcher.
 
-<small>[core/image.go:96](https://github.com/rohanthewiz/grmob/blob/master/core/image.go#L96)</small>
+<small>[core/image.go:103](https://github.com/rohanthewiz/grmob/blob/master/core/image.go#L103)</small>
 
 ### func ImageWithMode
 
@@ -307,7 +309,7 @@ ImageWithMode is Image plus an explicit ContentMode.
 
 A separate builder rather than a variadic change to Image, matching InputWithSubmit: every existing Image call site keeps compiling and keeps its current rendering, and the mode stays a required, visible argument at the sites that care rather than an option buried in a style list.
 
-<small>[core/image.go:106](https://github.com/rohanthewiz/grmob/blob/master/core/image.go#L106)</small>
+<small>[core/image.go:113](https://github.com/rohanthewiz/grmob/blob/master/core/image.go#L113)</small>
 
 ### func Input
 
