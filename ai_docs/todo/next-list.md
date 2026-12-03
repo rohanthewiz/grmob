@@ -283,6 +283,25 @@ with each item's `raised` traced back through all session docs.
     Still on containerRelativeFrame: a percentage Width (a Row's main axis,
     where a floor could not shrink as CSS's percentage flex base does, and a
     Column's cross axis), and a percentage under a ZStack or a Scroll.
+  - A Column's percentage Width landed 2026-12-02 (`/work-next-list`).
+    FlexChildren hands a vertical stack's child its percentage Width as
+    `GrMobFlexPercentCross` and marks it `GrMobGrow.percentWidthResolved`,
+    so grMobBox draws the Width as a fill. GrMobFlexLayout proposes that
+    fraction of its cross extent (`childCross`) in the base measure and at
+    placement, places the child at that size (an AlignSelf moves it, as in
+    CSS), and when sizing itself takes the whole definite bound from it, so
+    the Column is not shrunk to the fraction. A probe app on the iOS 26.5
+    simulator, with the same tree in Chrome 158 under the runtime's
+    border-box rule, used a 300-wide Column with 16 padding (268 across).
+    Both drew 50% = 134, 25% = 67, a 50% paragraph 134 wide (wrapping
+    there), "100%" = 268, and a 50% bar in a centring Column 118 wide at x
+    107. A first cut drew that last bar at 59: the fraction had shrunk the
+    Column. Pinned by `TestAColumnResolvesEveryPercentageWidthOfItsChild`.
+    ios/verify passed, Release build included, and so did eight tutorial
+    layout UI suites (51 tests, 0 failures).
+    Still on containerRelativeFrame: a Row's percentage Width (its main
+    axis, where a floor could not shrink as CSS's percentage flex base
+    does), and a percentage under a ZStack, a Scroll or a List.
 - **N-172** · raised `2026-1202-0231-n113-scale-rotatey-backface-gallery-turn` · value low
   **core has no pinch or pan gesture, so `core.Scale` cannot make a
   magnifying zoom.** N-113 added the scale; Gallery's in-place zoom is still

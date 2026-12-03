@@ -1190,6 +1190,10 @@ private struct FlexChildren: View {
             // siblings.
             let percentHeight: CGFloat = axis == .vertical
                 ? GrMobMinSize.fraction(child.style?.height ?? "") ?? 0 : 0
+            // A percentage Width across a Column (N-170): the Column proposes
+            // that fraction of its own cross extent (GrMobFlexPercentCross).
+            let percentWidth: CGFloat = axis == .vertical
+                ? GrMobMinSize.fraction(child.style?.width ?? "") ?? 0 : 0
             let floor = max(GrMobMinSize.fraction(axis == .horizontal ? (child.style?.minWidth ?? "")
                                                                       : (child.style?.minHeight ?? "")) ?? 0,
                             percentHeight)
@@ -1200,12 +1204,14 @@ private struct FlexChildren: View {
             RenderNode(node: child, grow: fill(weight: weight, floored: floor > 0, stretches: stretches && !hugs,
                                                squeezable: axis == .horizontal
                                                    && GrMobMinContent.isReplacedImage(child),
-                                               percentHeight: percentHeight > 0))
+                                               percentHeight: percentHeight > 0,
+                                               percentWidth: percentWidth > 0))
                 // Tells the child's GrMobMaxWidthModifier to stand down; set
                 // only where the layout below will apply the cap instead.
                 .environment(\.grMobPercentCapResolved, cap > 0)
                 .layoutValue(key: GrMobFlexWeight.self, value: weight)
                 .layoutValue(key: GrMobFlexPercentFloor.self, value: floor)
+                .layoutValue(key: GrMobFlexPercentCross.self, value: percentWidth)
                 .layoutValue(key: GrMobFlexPercentCap.self, value: cap)
                 .layoutValue(key: GrMobFlexCapMargin.self, value: grMobHorizontalMargin(child.style))
                 // The reading, not the raw field: core.FlexShrink(0) arrives as
@@ -1269,11 +1275,15 @@ private struct FlexChildren: View {
     ///
     /// `percentHeight` is a Column child whose percentage Height that floor
     /// resolves; see GrMobGrow.percentHeightResolved.
+    ///
+    /// `percentWidth` is a Column child whose percentage Width the Column
+    /// proposes across; see GrMobFlexPercentCross.
     private func fill(weight: CGFloat, floored: Bool, stretches: Bool, squeezable: Bool = false,
-                      percentHeight: Bool = false) -> GrMobGrow {
+                      percentHeight: Bool = false, percentWidth: Bool = false) -> GrMobGrow {
         var g = GrMobGrow()
         g.squeezesWidth = squeezable
         g.percentHeightResolved = percentHeight
+        g.percentWidthResolved = percentWidth
         if weight > 0 || floored {
             if axis == .horizontal { g.fillWidth = true } else { g.fillHeight = true }
         }
@@ -1299,6 +1309,27 @@ private struct GrMobFlexWeight: LayoutValueKey {
 /// GrMobFlexSolver.percentFloors for why the container, not the child,
 /// resolves it.
 private struct GrMobFlexPercentFloor: LayoutValueKey {
+    static let defaultValue: CGFloat = 0
+}
+
+/// A Column child's percentage Width as a fraction (0.5 for "50%"), 0 for
+/// none: its size across the Column, which the Column resolves against its
+/// own cross extent, as CSS resolves a percentage width against the
+/// container's content width (N-170). Every measure and the placement
+/// propose the child that much across (GrMobFlexLayout.childCross), so a Text
+/// wraps at its own width, not the Column's; the child draws its Width as a
+/// fill (GrMobGrow.percentWidthResolved), which takes it.
+///
+/// ```
+///   Column 300 wide, child Width("50%")
+///     before: containerRelativeFrame -> 50% of the window   (402 → 201)
+///     now:    proposed 150 across, drawn as a fill           (150)
+/// ```
+///
+/// Vertical stacks only. A Row's percentage Width is its main axis, where a
+/// floor could not shrink as CSS's percentage flex base does (see
+/// FlexChildren), and it stays on containerRelativeFrame.
+private struct GrMobFlexPercentCross: LayoutValueKey {
     static let defaultValue: CGFloat = 0
 }
 
@@ -1537,13 +1568,37 @@ private struct GrMobFlexLayout: Layout {
         // and draw narrower there.
         let cross = zip(subviews, GrMobFlexSolver.capped(resolved.mains, by: caps))
             .map { subview, childMain -> CGFloat in
+                // A percentage Width resolves against the Column's width and
+                // does not size it: with a definite bound it asks for all of
+                // it. Its own fraction (its measured cross) would shrink the
+                // Column to it, a stretching frame would then centre that
+                // narrower layout, and placement would take the fraction of
+                // the fraction. The probe saw that: a 50% bar in a centring
+                // Column 268 wide drew 59, not 118 (N-170).
+                if subview[GrMobFlexPercentCross.self] > 0, let crossBound, crossBound.isFinite {
+                    return crossBound
+                }
                 let own = subview[GrMobFlexAlignSelf.self]
+                let across = childCross(subview, bound: crossBound)
                 let bound = GrMobFlexSolver.isSelfPlaced(own)
-                    ? fitCross(subview, main: childMain, bound: crossBound) : crossBound
+                    ? fitCross(subview, main: childMain, bound: across) : across
                 return crossOf(subview.sizeThatFits(proposed(main: childMain, cross: bound)))
             }
             .max() ?? 0
         return size(main: main, cross: cross)
+    }
+
+    /// The cross extent a child is proposed, given the container's `bound`:
+    /// the bound itself, or for a Column child with a percentage Width
+    /// (GrMobFlexPercentCross) that fraction of it, as CSS resolves a
+    /// percentage width against the container's content width (N-170). With
+    /// no definite bound (an ideal-size query) the percentage has nothing to
+    /// resolve against, and the child is asked as if it were auto, as CSS
+    /// treats a cyclic percentage in an intrinsic size.
+    private func childCross(_ subview: LayoutSubview, bound: CGFloat?) -> CGFloat? {
+        let fraction = subview[GrMobFlexPercentCross.self]
+        guard fraction > 0, let bound, bound.isFinite else { return bound }
+        return bound * fraction
     }
 
     /// CSS's fit-content across the line for a self-placed child: its ideal
@@ -1605,12 +1660,23 @@ private struct GrMobFlexLayout: Layout {
             // Text filling the box) report the whole extent back, so the
             // child "hugged" nothing. Only for a stated AlignSelf, so no tree
             // without one moves; see fitCross.
-            let childProposal = !stretches && GrMobFlexSolver.isSelfPlaced(own)
-                ? proposed(main: childMain, cross: fitCross(subview, main: childMain, bound: containerCross))
-                : proposed(main: childMain, cross: containerCross)
-            let childCross = stretches && !subview[GrMobFlexHugs.self]
+            //
+            // A percentage Width across a Column is a stated width, so it is
+            // not stretched (CSS stretches only an auto cross size): it is
+            // proposed its fraction of the extent and placed at that size,
+            // at the start for a stretching Column, as CSS places it.
+            // An AlignSelf moves it but does not size it, as CSS aligns a
+            // percentage-width item without fitting it to its content.
+            let fraction = subview[GrMobFlexPercentCross.self]
+            let across = childCross(subview, bound: containerCross) ?? containerCross
+            let childProposal = fraction > 0
+                ? proposed(main: childMain, cross: across)
+                : !stretches && GrMobFlexSolver.isSelfPlaced(own)
+                    ? proposed(main: childMain, cross: fitCross(subview, main: childMain, bound: containerCross))
+                    : proposed(main: childMain, cross: containerCross)
+            let childCross = stretches && !subview[GrMobFlexHugs.self] && fraction == 0
                 ? containerCross
-                : crossOf(subview.sizeThatFits(childProposal))
+                : fraction > 0 ? across : crossOf(subview.sizeThatFits(childProposal))
 
             let mainPos = mainOf(bounds.origin) + offset
             let crossPos = crossOf(bounds.origin) + GrMobFlexSolver.crossOffset(
@@ -1684,9 +1750,14 @@ private struct GrMobFlexLayout: Layout {
     /// One child's content size along the main axis (CSS `flex-basis:
     /// auto`), raised to its percentage floor. It is unspecified on the main
     /// axis and bounded on the cross axis; see baseMains for why.
+    ///
+    /// A Column child with a percentage Width is measured at that fraction
+    /// of the bound (childCross): a paragraph half the Column's width wraps
+    /// to more lines, and its base is that taller height.
     private func contentMain(_ subview: LayoutSubview, crossBound: CGFloat?,
                              floor: CGFloat) -> CGFloat {
-        max(mainOf(subview.sizeThatFits(proposed(main: nil, cross: crossBound))), floor)
+        max(mainOf(subview.sizeThatFits(proposed(main: nil, cross: childCross(subview, bound: crossBound)))),
+            floor)
     }
 
     /// `measured` with every zero-basis child's entry swapped for its padding

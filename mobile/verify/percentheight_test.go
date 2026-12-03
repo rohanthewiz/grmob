@@ -32,7 +32,7 @@ func TestAColumnResolvesEveryPercentageHeightOfItsChild(t *testing.T) {
 	renderer := valuesIn(t, swiftRenderer)
 	for _, want := range []string{
 		"let percentHeight: CGFloat = axis == .vertical\n                ? GrMobMinSize.fraction(child.style?.height ?? \"\") ?? 0 : 0",
-		"percentHeight: percentHeight > 0))",
+		"percentHeight: percentHeight > 0,",
 		"g.percentHeightResolved = percentHeight",
 	} {
 		if !strings.Contains(renderer, want) {
@@ -50,6 +50,62 @@ func TestAColumnResolvesEveryPercentageHeightOfItsChild(t *testing.T) {
 	} {
 		if !strings.Contains(style, want) {
 			t.Errorf("%s: %q not found; a percentage Height its Column resolved would still "+
+				"draw its own containerRelativeFrame", swiftStyle, want)
+		}
+	}
+}
+
+// On iOS a Column resolves a percentage Width its child states against its own
+// width, as CSS resolves a percentage width against the container's content
+// width (N-170). It was containerRelativeFrame, a fraction of the nearest
+// container: half the window for a 50% child in a 300pt Column.
+//
+// Measured on the iOS 26.5 simulator and in Chrome 158 (the web runtime,
+// with its hosting page's border-box rule), in a 300-wide Column with 16
+// padding (268 across): 50% and 25% bars drew 134 and 67 on both, a 50%
+// paragraph 134 wide (wrapping at it), "100%" 268, and a 50% bar in a
+// centring Column (236 across) 118 wide at x 107 on both.
+//
+// The pins, one per link:
+//
+//   - FlexChildren hands a vertical stack's child its percentage Width as
+//     GrMobFlexPercentCross, and fill marks it percentWidthResolved, which
+//     GrMobGrow.union keeps;
+//   - the layout proposes that fraction of its cross extent (childCross), in
+//     the base measure and at placement, and places the child at that size;
+//   - a percentage child asks for the whole definite bound when the layout
+//     sizes itself. Its fraction would shrink the Column to it, and a
+//     centring Column drew a 50% bar at 59 instead of 118;
+//   - grMobBox draws that Width as "100%", a fill of what was proposed.
+func TestAColumnResolvesEveryPercentageWidthOfItsChild(t *testing.T) {
+	renderer := valuesIn(t, swiftRenderer)
+	for _, c := range []struct{ want, why string }{
+		{"let percentWidth: CGFloat = axis == .vertical\n                ? GrMobMinSize.fraction(child.style?.width ?? \"\") ?? 0 : 0",
+			"FlexChildren must read a Column child's percentage Width"},
+		{".layoutValue(key: GrMobFlexPercentCross.self, value: percentWidth)",
+			"the fraction must reach the layout"},
+		{"g.percentWidthResolved = percentWidth",
+			"the child must be marked to draw its Width as a fill"},
+		{"return bound * fraction",
+			"the layout must propose the fraction of its own cross extent"},
+		{"max(mainOf(subview.sizeThatFits(proposed(main: nil, cross: childCross(subview, bound: crossBound)))),",
+			"the base must be measured at the child's own width, or a wrapping Text reports too few lines"},
+		{"let across = childCross(subview, bound: containerCross) ?? containerCross",
+			"placement must propose the fraction"},
+		{"if subview[GrMobFlexPercentCross.self] > 0, let crossBound, crossBound.isFinite {\n                    return crossBound",
+			"a percentage child must not shrink its Column to its fraction"},
+	} {
+		if !strings.Contains(renderer, c.want) {
+			t.Errorf("%s: %q not found; %s", swiftRenderer, c.want, c.why)
+		}
+	}
+	style := valuesIn(t, swiftStyle)
+	for _, want := range []string{
+		`.grMobDimension(grow.percentWidthResolved ? "100%" : (s?.width ?? ""),`,
+		"percentWidthResolved: percentWidthResolved || other.percentWidthResolved",
+	} {
+		if !strings.Contains(style, want) {
+			t.Errorf("%s: %q not found; a percentage Width its Column resolved would still "+
 				"draw its own containerRelativeFrame", swiftStyle, want)
 		}
 	}

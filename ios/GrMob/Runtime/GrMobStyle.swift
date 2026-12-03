@@ -509,6 +509,11 @@ struct GrMobGrow: Equatable {
     /// the window) rather than of the parent. "100%" has always been a fill,
     /// and since N-165 had the floor; this carries the same to "50%".
     var percentHeightResolved = false
+    /// A Column's child whose percentage Width the Column resolves against
+    /// its own cross extent (GrMobFlexPercentCross, N-170). grMobBox draws
+    /// that Width as a fill, which takes the fraction the layout proposes, in
+    /// place of containerRelativeFrame's fraction of the nearest container.
+    var percentWidthResolved = false
 
     static let none = GrMobGrow()
     static let horizontal = GrMobGrow(fillWidth: true)
@@ -521,7 +526,8 @@ struct GrMobGrow: Equatable {
                   fillHeight: fillHeight || other.fillHeight,
                   minHeight: max(minHeight, other.minHeight),
                   squeezesWidth: squeezesWidth || other.squeezesWidth,
-                  percentHeightResolved: percentHeightResolved || other.percentHeightResolved)
+                  percentHeightResolved: percentHeightResolved || other.percentHeightResolved,
+                  percentWidthResolved: percentWidthResolved || other.percentWidthResolved)
     }
 }
 
@@ -1263,7 +1269,11 @@ struct GrMobBoxModifier: ViewModifier {
             // in points or a percentage is a rigid frame, which reports its
             // own size whatever it is proposed, so only folding the cap into
             // the frame itself gives CSS's min(width, max-width).
-            .grMobDimension(s?.width ?? "", axis: .horizontal, alignment: alignment,
+            // A percentage Width its Column resolves (grow.percentWidthResolved)
+            // is drawn as "100%", a fill of the fraction the Column proposes
+            // across, for the reason the Height below is (N-170).
+            .grMobDimension(grow.percentWidthResolved ? "100%" : (s?.width ?? ""),
+                            axis: .horizontal, alignment: alignment,
                             cap: GrMobMaxWidth.fixedLimit(s?.maxWidth ?? ""),
                             relativeCap: (s?.maxWidth ?? "").hasSuffix("%"),
                             squeezable: grow.squeezesWidth)
