@@ -985,7 +985,7 @@ defect, which then becomes its own Open item.
   agree (an `<img>` stretched across a column flex container), and Compose
   may not. Render the same tree in Chrome and on the emulator, then fix
   whichever side disagrees, or the doc.
-- **N-179** · raised `@SESSDOC@` · value medium
+- **N-179** · raised `2026-1202-1951-n114-n179-n153-share-fallback-toast-live-region-grid-sort` · value medium
   **A toast is silent to screen readers on the web and iOS.** The web's
   toast layer (grmob-runtime.js, `toastLayerHost`) is a plain div with no
   role or live region, and iOS's `showToast` (SystemEvents.swift) adds a
@@ -1177,7 +1177,7 @@ defect, which then becomes its own Open item.
 ## Closed
 
 - **N-114** · raised `2026-1017-2211-gallery-widget` · value medium
-  · closed 2026-12-02, `@SESSDOC@` — the last two bullets checked. Firefox's
+  · closed 2026-12-02, `2026-1202-1951-n114-n179-n153-share-fallback-toast-live-region-grid-sort` — the last two bullets checked. Firefox's
   case, in headless Chrome 158 with `share` and `canShare` deleted from
   Navigator.prototype before any script ran (a scratch CDP probe over the
   tutorial's wasm build, routed to 4.41): a real click on the first card's
