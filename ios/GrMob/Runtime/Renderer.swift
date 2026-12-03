@@ -526,26 +526,67 @@ private struct GrMobSwipePan: UIGestureRecognizerRepresentable {
 ///
 /// It keeps AsyncImage's behaviour everywhere else, on purpose:
 ///
-///   - the spinner while loading, and also after a failure or with no src,
-///     which is where AsyncImage's placeholder stayed;
+///   - the spinner while loading, and with no src, which is where
+///     AsyncImage's placeholder stayed;
 ///   - URLSession.shared, so the same URLCache backs it;
 ///   - scale 1, so a bitmap's points are its pixels, which is also the CSS
-///     px of an `<img>` with no srcset;
+///     px of an `<img>` with no srcset (a downsampled bitmap keeps the same
+///     point size; see GrMobImageDecoder);
 ///   - an unlabeled image, labelled by grMobBox (AccessibilityLabel) or by
 ///     grMobAltLabel outside this view.
 ///
 /// The decoded image is kept with the src it came from. A src change shows
 /// the spinner rather than the old picture under the new URL, and `.task(id:)`
 /// cancels the old load. AsyncImage did the same.
+///
+/// # Loaded through GrMobImageLoader (N-139 P9b)
+///
+/// The fetch, the decode and the cache are GrMobImageLoader's, in
+/// GrMobImageLoader.swift, which says what each fixed. What is left here is
+/// what only the view knows:
+///
+///   - Its box. onGeometryChange reports the laid-out size, rounded up to
+///     GrMobImageNeed's bucket, and GrMobImageNeed keeps the stated axes of
+///     it: the pixels to decode are the pixels this box draws. Before the
+///     first layout the need is not ready and nothing loads, so a stated
+///     box never decodes a whole photo for want of a size.
+///   - A cached bitmap in its first body. A view built again (a List row
+///     scrolled back) draws what the cache holds for its src at once,
+///     rather than a spinner for a frame and a fetch, and its task then
+///     checks that it has the pixels.
+///   - A failed load draws nothing, where it used to spin forever. That is
+///     what Coil's AsyncImage draws on Android with no error painter; the
+///     box's own background (an Avatar's grey disc) still shows. The reason
+///     is logged by the loader.
+///
+/// A box that grows past what was decoded (a rotation, a Gallery zoom)
+/// decodes again, but only after it has held still for 150 ms, and the
+/// smaller bitmap stays up meanwhile. The bucket and the wait together keep
+/// an animated box from starting a decode on every bucket it crosses.
 private struct GrMobImage: View {
     let node: GrMobNode
-    @State private var loaded: (src: String, image: GrMobPlatformImage)?
+    @Environment(\.displayScale) private var displayScale
+    @State private var loaded: (src: String, image: GrMobDecodedImage)?
+    /// The src whose load failed, so a src change clears it by not matching.
+    @State private var failed: String?
+    /// The laid-out size, bucketed; nil until the first layout.
+    @State private var box: CGSize?
 
     var body: some View {
         let src = node.stringProp("src")
+        let mode = node.stringProp("contentMode")
+        let need = GrMobImageNeed(style: node.style, mode: mode, laidOut: box,
+                                  displayScale: displayScale)
+        // This view's own load of src, else whatever the cache holds for it.
+        let shown = loaded?.src == src ? loaded?.image : GrMobImageCache.shared.image(for: src)
         Group {
-            if let loaded, loaded.src == src {
-                grMobScaled(grMobImage(loaded.image), mode: node.stringProp("contentMode"))
+            if let shown {
+                grMobScaled(grMobImage(shown.image), mode: mode, natural: shown.natural)
+            } else if failed == src && !src.isEmpty {
+                // Zero-sized rather than Color.clear, which is greedy: an
+                // unstated axis would take the whole proposal. A stated one is
+                // the frame's below, whatever this is.
+                Color.clear.frame(width: 0, height: 0)
             } else {
                 ProgressView()
             }
@@ -557,29 +598,53 @@ private struct GrMobImage: View {
                minHeight: grMobIsStated(node.style?.height) ? 0 : nil,
                maxHeight: grMobIsStated(node.style?.height) ? .infinity : nil)
         .clipped()
-        .task(id: src) {
-            guard !src.isEmpty, let url = URL(string: src),
-                  let (data, _) = try? await URLSession.shared.data(from: url),
-                  let image = GrMobPlatformImage(data: data),
-                  !Task.isCancelled else { return }
-            // Written after the size, so the Row's floor and this view's
+        // Bucketed in the transform, so the action (and a body pass) runs
+        // only when a bucket changes, not on every point of a resize.
+        .onGeometryChange(for: CGSize.self) { proxy in
+            CGSize(width: GrMobImageNeed.bucketed(proxy.size.width),
+                   height: GrMobImageNeed.bucketed(proxy.size.height))
+        } action: { size in
+            box = size
+        }
+        .task(id: GrMobImageRequest(src: src, need: need)) {
+            guard !src.isEmpty, need.isReady else { return }
+            let mine = loaded?.src == src ? loaded?.image : nil
+            if let mine, mine.covers(need) { return }
+            // A picture is already up: wait for the box to settle before
+            // decoding a larger one. A cancelled wait (the box moved on, or
+            // the view went) starts nothing.
+            if mine != nil {
+                try? await Task.sleep(for: .milliseconds(150))
+                if Task.isCancelled { return }
+            }
+            guard let image = await GrMobImageLoader.shared.image(for: src, need: need) else {
+                if !Task.isCancelled { failed = src }
+                return
+            }
+            guard !Task.isCancelled else { return }
+            // Written before the picture, so the Row's floor and this view's
             // picture update in the same transaction.
-            GrMobImageSizes.shared.record(image.size, for: src)
+            GrMobImageSizes.shared.record(image.natural, for: src)
             loaded = (src, image)
         }
     }
 }
 
-// The platform bitmap GrMobImage decodes into. UIImage on iOS. The macOS arm
-// exists only so ios/verify's typecheck of this file, which targets macOS,
-// has a type to name (the canImport(UIKit) pattern of GrMobSurface.swift).
-// Both decode with scale 1 and apply EXIF orientation, so `size` is the
-// upright pixel size.
+/// GrMobImage's task identity: the src and the need, so a new src, a box
+/// that crosses a bucket, or a new display scale or mode starts a new load
+/// check, and nothing else does.
+private struct GrMobImageRequest: Equatable {
+    let src: String
+    let need: GrMobImageNeed
+}
+
+// The SwiftUI image for a decoded bitmap. GrMobPlatformImage (UIImage on iOS)
+// is declared in GrMobImageLoader.swift; the macOS arm exists only so
+// ios/verify's typecheck of this file, which targets macOS, has a type to
+// name (the canImport(UIKit) pattern of GrMobSurface.swift).
 #if canImport(UIKit)
-typealias GrMobPlatformImage = UIImage
 private func grMobImage(_ image: UIImage) -> Image { Image(uiImage: image) }
 #else
-typealias GrMobPlatformImage = NSImage
 private func grMobImage(_ image: NSImage) -> Image { Image(nsImage: image) }
 #endif
 
@@ -601,13 +666,24 @@ private func grMobImage(_ image: NSImage) -> Image { Image(nsImage: image) }
 /// with core.ContentModes() under a plain `go test ./...`. Keep one
 /// `case "…":` per line and keep the `default` arm; that is the shape the
 /// parse requires.
+///
+/// Fit and fill take their aspect ratio from `natural`, the source's pixel
+/// size, rather than from the bitmap. A downsampled bitmap's short side is
+/// rounded to whole pixels, which moves its ratio: a 2000 × 30 banner
+/// decoded at 300 pixels is 300 × 4.5 in proportion and 300 × 4 or 5 in
+/// pixels, 11% off. The box it is fitted into should not move with it. With
+/// no downsampling the two ratios are the same, and `aspectRatio(ratio,
+/// contentMode:)` is what scaledToFit and scaledToFill are with the ratio
+/// read off the image.
 @ViewBuilder
-private func grMobScaled(_ image: Image, mode: String) -> some View {
+private func grMobScaled(_ image: Image, mode: String, natural: CGSize) -> some View {
+    let ratio: CGFloat? = natural.width > 0 && natural.height > 0
+        ? natural.width / natural.height : nil
     switch mode {
     case "fit":
-        image.resizable().scaledToFit()
+        image.resizable().aspectRatio(ratio, contentMode: .fit)
     case "fill":
-        image.resizable().scaledToFill().clipped()
+        image.resizable().aspectRatio(ratio, contentMode: .fill).clipped()
     case "stretch":
         // Resizable with no aspectRatio: the image takes the frame exactly,
         // distorting. Nothing to clip — it never exceeds the box.
@@ -619,7 +695,7 @@ private func grMobScaled(_ image: Image, mode: String) -> some View {
     default:
         // Absent (core.imageNode omits the prop entirely) or a mode this build
         // of the runtime predates. Same drawing as "fit" above.
-        image.resizable().scaledToFit()
+        image.resizable().aspectRatio(ratio, contentMode: .fit)
     }
 }
 
@@ -2742,12 +2818,8 @@ private struct GrMobButton: View {
     }
 }
 
-/// Whether a Width or Height string states a size: anything but empty or
-/// "auto", which is grMobDimension's own identity case.
-private func grMobIsStated(_ dimension: String?) -> Bool {
-    guard let d = dimension else { return false }
-    return !d.isEmpty && d != "auto"
-}
+// grMobIsStated, which says whether a Width or Height states a size, is in
+// GrMobImageLoader.swift, where GrMobImageNeed reads the same rule.
 
 private struct GrMobButtonStyle: ButtonStyle {
     let background: Color

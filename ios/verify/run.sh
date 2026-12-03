@@ -41,6 +41,7 @@ swiftc -o "$out/harness" -target arm64-apple-macos14.0 \
   turn.swift \
   rebase.swift \
   childmode.swift \
+  images.swift \
   ../GrMob/Runtime/GrMobSelectMenu.swift \
   ../GrMob/Runtime/GrMobTextEdits.swift \
   ../GrMob/Runtime/GrMobCanvasGeometry.swift \
@@ -50,6 +51,7 @@ swiftc -o "$out/harness" -target arm64-apple-macos14.0 \
   ../GrMob/Runtime/GrMobStyle.swift \
   ../GrMob/Runtime/GrMobFlex.swift \
   ../GrMob/Runtime/GrMobMinContent.swift \
+  ../GrMob/Runtime/GrMobImageLoader.swift \
   ../GrMob/Runtime/TreeStore.swift
 
 "$out/harness" "$out/transcript.json"

@@ -209,14 +209,29 @@ func run() -> Int32 {
     // checkMinContent is in the same sum for the same reason: the floors it
     // produces are half of what the shrink arm does now, and a floor measured
     // wrong is a layout bug that the solver's own arithmetic cannot see.
+    // checkTextMeasureMemo is the memo those floors are measured through
+    // (N-139 P9a): a floor right but typeset on every pass is the cost it
+    // removed, which no width check can see.
     let flexProblems = checkFlexSolver() + checkWrapSolver() + checkFixedSizeContainer()
-        + checkMinContent() + checkMaxWidth() + checkMinSize()
+        + checkMinContent() + checkTextMeasureMemo() + checkMaxWidth() + checkMinSize()
     if flexProblems.isEmpty {
         print("OK: flex solver matches the CSS rules, including the fixed-size "
-            + "census and the min-content floors")
+            + "census and the min-content floors, typeset once each")
     } else {
         print("FAIL: \(flexProblems.count) flex solver difference(s)")
         for p in flexProblems { print("  " + p) }
+        return 1
+    }
+
+    // The image path below GrMobImage (N-139 P9b): the pixels a box draws,
+    // the ImageIO decode at that size, the cache and the shared loads. Real
+    // image bytes through data: URLs, so URLSession runs with no network.
+    let imageProblems = checkImages()
+    if imageProblems.isEmpty {
+        print("OK: an image box decodes the pixels it draws, once, and a failure answers nil")
+    } else {
+        print("FAIL: \(imageProblems.count) image loading difference(s)")
+        for p in imageProblems { print("  " + p) }
         return 1
     }
 

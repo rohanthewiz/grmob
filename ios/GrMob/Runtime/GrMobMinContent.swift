@@ -386,8 +386,14 @@ enum GrMobMinContent {
     }
 
     /// The widest unbreakable run of a string, at a node's own text style.
+    ///
+    /// Memoised whole by GrMobTextMeasure, on top of measure's memo of each
+    /// run: a hit costs one lookup rather than splitting the string again.
     static func textWidth(_ text: String, style: GrMobStyle?) -> CGFloat {
-        runs(of: text).reduce(0) { max($0, measure($1, style: style)) }
+        guard !text.isEmpty else { return 0 }
+        let size = (style?.fontSize ?? 0) > 0 ? style!.fontSize : 17
+        return GrMobTextMeasure.shared.widest(
+            in: text, size: size, trait: grMobFontWeightPair(style?.fontWeight ?? 0).1)
     }
 
     /// The pieces a line breaker may not split, in order.
@@ -437,10 +443,19 @@ enum GrMobMinContent {
     /// UIFont.Weight's raw values are on. Both answers come out of the one
     /// grMobFontWeightPair below, so the face this measures cannot drift from
     /// the face grMobTextStyle draws.
+    ///
+    /// Answered from GrMobTextMeasure's memo, keyed by run, size and weight.
+    /// See that type for why the walk needs one.
     static func measure(_ run: String, style: GrMobStyle?) -> CGFloat {
         guard !run.isEmpty else { return 0 }
         let size = (style?.fontSize ?? 0) > 0 ? style!.fontSize : 17
-        let font = systemFont(size: size, trait: grMobFontWeightPair(style?.fontWeight ?? 0).1)
+        return GrMobTextMeasure.shared.width(
+            of: run, size: size, trait: grMobFontWeightPair(style?.fontWeight ?? 0).1)
+    }
+
+    /// One run typeset with CoreText, uncached: what GrMobTextMeasure calls on
+    /// a miss.
+    static func typeset(_ run: String, font: CTFont) -> CGFloat {
         let attributed = NSAttributedString(string: run, attributes: [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
         ])
@@ -456,7 +471,9 @@ enum GrMobMinContent {
     /// cannot be satisfied comes back nil, and the regular face is then the
     /// answer — a weight that could not be found is a lighter, narrower face,
     /// which is an under-estimate and therefore safe.
-    private static func systemFont(size: CGFloat, trait: CGFloat) -> CTFont {
+    ///
+    /// Uncached; GrMobTextMeasure keeps the fonts it builds with this.
+    static func systemFont(size: CGFloat, trait: CGFloat) -> CTFont {
         let base = CTFontCreateUIFontForLanguage(.system, size, nil)
             ?? CTFontCreateWithName("Helvetica" as CFString, size, nil)
         guard trait != 0 else { return base }
@@ -464,6 +481,148 @@ enum GrMobMinContent {
             CTFontCopyFontDescriptor(base),
             [kCTFontTraitsAttribute: [kCTFontWeightTrait: trait]] as CFDictionary)
         return CTFontCreateWithFontDescriptor(descriptor, size, nil)
+    }
+}
+
+/// The widths GrMobMinContent has typeset, and the fonts it built to do it,
+/// kept so a string is typeset once rather than on every body evaluation.
+///
+/// # Why the walk needs a memo
+///
+/// The floor is asked for in FlexChildren's body, once per child of every Row,
+/// and width(of:) recurses, so a Text under three nested Rows is measured by
+/// all three of them on every pass of each:
+///
+/// ```
+///   Row            ← its body walks every Text below it
+///    └ Row         ← and so does this one's
+///       └ Row      ← and this one's
+///          └ Text "Rows, Columns & spacing"   typeset 3× per pass
+/// ```
+///
+/// Each word used to cost a CTFont built from a descriptor and a CTLine,
+/// about 12 µs on an M-series Mac. A screen of 40 six-word Texts three Rows
+/// deep was 9 ms per pass, most of a 120 Hz frame, for numbers that only
+/// change when a string or a style does. A text patch re-evaluates the bodies
+/// above it, so one changed label re-typeset every word on the screen.
+///
+/// # Two memos, one key shape
+///
+/// ```
+///   textWidth("Rows, Columns & spacing", 17, 0)
+///     └ widest  [whole string] ── hit: one lookup, done
+///         miss: split into runs (GrMobMinContent.runs)
+///         └ widths [each run] ── hit: a lookup; miss: typeset it
+/// ```
+///
+/// The whole-string memo is what a steady screen hits: one lookup per Text,
+/// with no string splitting (which alone was most of what was left: 0.46 ms
+/// for the screen above with the run memo only). The run memo is what a
+/// changed string hits: only its new words are typeset, and the words every
+/// label shares ("the", "Save") are typeset once for the whole app.
+///
+/// Both are keyed by the text, the point size and the weight trait, which is
+/// everything a measurement reads. The face is the system font (systemFont),
+/// which does not change while the process runs, so it is not in the key.
+///
+/// # Bounded, crudely
+///
+/// The set of strings an app shows is not bounded (a chat, a search field
+/// echoed into a Text), so each memo is. Past `capacity` entries it is emptied
+/// and refills from the next pass, which typesets only what is still on
+/// screen. That is a cliff, not an LRU, and it is chosen for its cost: a lookup
+/// stays a dictionary read with no recency list to maintain, and a refill is
+/// one pass at the old price.
+///
+/// # Locked
+///
+/// The walk runs in view bodies on the main thread, and so does every caller
+/// today. The lock costs tens of nanoseconds against a lookup and keeps the
+/// dictionaries sound if a measurement is ever taken elsewhere (ios/verify
+/// already measures from its own harness).
+final class GrMobTextMeasure: @unchecked Sendable {
+    static let shared = GrMobTextMeasure()
+
+    /// Entries each memo holds before it is emptied.
+    let capacity: Int
+
+    /// Runs typeset since this memo was made: the run memo's misses. Read by
+    /// ios/verify, which pins that a repeat costs nothing and a new size or
+    /// weight does.
+    var typesets: Int { lock.withLock { state.typesets } }
+
+    private struct Key: Hashable {
+        let text: String
+        let size: CGFloat
+        let trait: CGFloat
+    }
+
+    private struct FontKey: Hashable {
+        let size: CGFloat
+        let trait: CGFloat
+    }
+
+    private struct State {
+        var widest: [Key: CGFloat] = [:]
+        var widths: [Key: CGFloat] = [:]
+        var fonts: [FontKey: CTFont] = [:]
+        var typesets = 0
+    }
+
+    // A plain NSLock: there is one thread in practice, so contention is nil
+    // and the lock's cost is its uncontended acquire.
+    private let lock = NSLock()
+    private var state = State()
+
+    init(capacity: Int = 4096) {
+        self.capacity = capacity
+    }
+
+    /// The typeset width of one run in the system font at size and weight.
+    func width(of run: String, size: CGFloat, trait: CGFloat) -> CGFloat {
+        lock.withLock { runWidth(run, size: size, trait: trait) }
+    }
+
+    /// The width of the widest unbreakable run in text: CSS min-content.
+    func widest(in text: String, size: CGFloat, trait: CGFloat) -> CGFloat {
+        let key = Key(text: text, size: size, trait: trait)
+        return lock.withLock {
+            if let w = state.widest[key] { return w }
+            let w = GrMobMinContent.runs(of: text).reduce(0) {
+                max($0, runWidth($1, size: size, trait: trait))
+            }
+            if state.widest.count >= capacity { state.widest.removeAll(keepingCapacity: true) }
+            state.widest[key] = w
+            return w
+        }
+    }
+
+    /// The run memo, read and filled. Caller holds the lock: NSLock is not
+    /// recursive, and widest reaches this for each of its runs.
+    private func runWidth(_ run: String, size: CGFloat, trait: CGFloat) -> CGFloat {
+        let key = Key(text: run, size: size, trait: trait)
+        if let w = state.widths[key] { return w }
+        let w = GrMobMinContent.typeset(run, font: font(size: size, trait: trait))
+        if state.widths.count >= capacity { state.widths.removeAll(keepingCapacity: true) }
+        state.widths[key] = w
+        state.typesets += 1
+        return w
+    }
+
+    /// The system font at size and trait, built once. Caller holds the lock.
+    ///
+    /// Building it was most of a miss's cost: a UI font, a copied descriptor
+    /// with the weight trait and a font from that. The fonts are bounded by
+    /// the sizes and weights an app styles text with, a handful; the same
+    /// cliff as the memos keeps a pathological one (an animated font size)
+    /// from growing without end.
+    private func font(size: CGFloat, trait: CGFloat) -> CTFont {
+        let key = FontKey(size: size, trait: trait)
+        if let f = state.fonts[key] { return f }
+        let f = GrMobMinContent.systemFont(size: size, trait: trait)
+        if state.fonts.count >= 64 { state.fonts.removeAll(keepingCapacity: true) }
+        state.fonts[key] = f
+        return f
     }
 }
 

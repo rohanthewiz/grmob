@@ -472,3 +472,77 @@ func checkMinContent() -> [String] {
 
     return problems
 }
+
+// GrMobTextMeasure: the memo behind measure and textWidth (N-139 P9a).
+//
+// What is pinned is the COUNT of typesets, because the memo's whole job is to
+// make a repeat free, and a width that came out right from a fresh typeset
+// every time would pass any check of the width alone. Each case below fails
+// on its own mutation: no run memo (the repeat typesets), a key without the
+// size or the weight (the new style is answered from the old), no whole-
+// string memo's run reuse (a reordered phrase typesets again), no cliff (the
+// count past capacity never refills), and a walk that bypasses the memo.
+func checkTextMeasureMemo() -> [String] {
+    var problems: [String] = []
+    let memo = GrMobTextMeasure(capacity: 8)
+
+    // A memoised width is the uncached typeset, to the bit.
+    let uncached = GrMobMinContent.typeset(
+        "Columns", font: GrMobMinContent.systemFont(size: 17, trait: 0))
+    if memo.width(of: "Columns", size: 17, trait: 0) != uncached {
+        problems.append("the memo's width of \"Columns\" is not the uncached typeset's \(uncached)")
+    }
+    _ = memo.width(of: "Columns", size: 17, trait: 0)
+    if memo.typesets != 1 {
+        problems.append("a repeated run typeset again: \(memo.typesets) typesets for one run")
+    }
+    _ = memo.width(of: "Columns", size: 34, trait: 0)
+    _ = memo.width(of: "Columns", size: 17, trait: 0.4)
+    if memo.typesets != 3 {
+        problems.append("a new size and a new weight should each typeset once: \(memo.typesets), want 3")
+    }
+
+    // The whole-string memo answers min-content from the run memo: a phrase
+    // costs its new words only, and is the widest of them.
+    let before = memo.typesets
+    let phrase = memo.widest(in: "Rows, Columns & spacing", size: 17, trait: 0)
+    if memo.typesets - before != 3 {
+        problems.append("\"Rows, Columns & spacing\" should typeset its 3 new runs, not \(memo.typesets - before)")
+    }
+    let runs = ["Rows,", "Columns", "&", "spacing"].map { memo.width(of: $0, size: 17, trait: 0) }
+    if phrase != runs.max() {
+        problems.append("widest should be the widest run: \(phrase) vs \(runs)")
+    }
+    let reordered = memo.typesets
+    _ = memo.widest(in: "spacing & Columns", size: 17, trait: 0)
+    if memo.typesets != reordered {
+        problems.append("a phrase of known runs typeset \(memo.typesets - reordered) of them again")
+    }
+
+    // Past capacity the memo empties and refills: still right, and a run
+    // forgotten in the clearing is typeset again.
+    for i in 0..<12 { _ = memo.width(of: "w\(i)", size: 17, trait: 0) }
+    let cleared = memo.typesets
+    if memo.width(of: "Columns", size: 17, trait: 0) != uncached || memo.typesets != cleared + 1 {
+        problems.append("past capacity a cleared run should typeset once more and measure the same")
+    }
+
+    // The walk goes through the shared memo: a second pass over the same
+    // tree typesets nothing. The words are invented so no earlier check in
+    // this process has typeset them.
+    let tree = GrMobNode(type: "Row", key: "", props: [:], style: nil, children: [
+        GrMobNode(type: "Text", key: "", props: ["content": "zqxmemo alphamemo"], style: nil, children: []),
+        GrMobNode(type: "Button", key: "", props: ["label": "betamemo"], style: nil, children: []),
+    ])
+    let first = GrMobTextMeasure.shared.typesets
+    let w1 = GrMobMinContent.width(of: tree)
+    let second = GrMobTextMeasure.shared.typesets
+    let w2 = GrMobMinContent.width(of: tree)
+    if second == first {
+        problems.append("the walk typeset nothing on its first pass: it is not reaching GrMobTextMeasure.shared")
+    }
+    if GrMobTextMeasure.shared.typesets != second || w1 != w2 {
+        problems.append("a second pass over the same tree typeset \(GrMobTextMeasure.shared.typesets - second) runs; want 0")
+    }
+    return problems
+}

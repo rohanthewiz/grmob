@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-178
+**Next ID:** N-179
 
 ## Open
 
@@ -124,6 +124,45 @@ with each item's `raised` traced back through all session docs.
       which now also holds P6a's pin). run.sh, browser checks included, and
       `go test ./wasm/verify` passed. P6 is done. P8b (the decision above)
       and P9 (iOS) remain.
+- P9a and P9b landed 2026-12-02.
+  - P9a: the min-content walk measures through `GrMobTextMeasure`
+    (GrMobMinContent.swift). It keeps a memo of whole strings over a memo of
+    runs, keyed by text, point size and weight trait, and keeps the CTFonts
+    it builds. Each memo empties past 4,096 entries. On an M-series Mac, a
+    screen of 40 six-word Texts under three nested Rows went from 9.0 ms to
+    0.1 ms a pass, with identical widths (the run memo alone gave 0.46 ms;
+    most of the rest was re-splitting strings). Pinned by
+    `checkTextMeasureMemo` (ios/verify/mincontent.swift), which counts
+    typesets: a repeat costs none, a new size or weight one, a phrase only
+    its new words, and a second walk of a tree none.
+  - P9b: GrMobImage loads through `GrMobImageLoader` (new
+    GrMobImageLoader.swift). An NSCache keyed by src keeps the largest
+    decode of each, costed in bytes and limited to a sixteenth of memory, at
+    most 128 MB. Concurrent asks for one src share one load. ImageIO decodes
+    off the main thread at the pixels the box draws: the laid-out size on
+    each stated axis (onGeometryChange, rounded up to 64 pt), times the
+    display scale, by ContentMode. An unstated axis, `center`, or a box at
+    least the image's size decodes whole. A larger box re-decodes after
+    holding still for 150 ms, with the smaller bitmap left up. A failed load
+    logs why (com.grmob/Image, with the HTTP status and type) and draws
+    nothing, as Coil does, instead of spinning forever. No src still shows
+    the spinner. A view built again draws the cached bitmap in its first
+    body. grMobScaled takes its aspect ratio from the natural size, because
+    a downsampled bitmap's short side is rounded. On the iOS 26.5 simulator,
+    through a throwaway app over a localhost server: a 3000×2000 photo
+    decoded at 384×256 for an 80 pt box and 1152×768 for a 100% × 120 pt
+    fill, a 2000×30 banner at 960×14 and drawn 4.5 pt tall, and a 404 logged
+    "335 bytes of text/html (HTTP 404)". A remount fetched only the failed
+    src. The screen matched HEAD's apart from the 404 box (HEAD: a spinner).
+    Lesson 4.41's 900×600 photos decode whole at 3× (the stage needs 2,016
+    px), and TutorialGallerySwipeUITests passed (6). Pinned by ios/verify's
+    images.swift (real PNG and JPEG bytes over data: URLs: the need table,
+    EXIF orientation, DPI, the float rounding, the cache keeping the larger,
+    shared loads, failures) and `TestIOSImagesLoadThroughTheSharedLoader`.
+    Each pin was seen to fail on its mutation. Seen on the way, on HEAD as
+    well: an unsized Image draws at its column's width (N-178).
+  P6, P7, P8a, P8c, P8d and P9 are done. Only P8b (the decision above)
+  remains.
 - **N-142** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value low (user's decision)
   **Release builds, a web `dist`, dev conveniences and the larger bets (plan
   C6-C10, P4).** Signed AAB and iOS archive, with `targetSdk` raised from 34;
@@ -945,6 +984,17 @@ defect, which then becomes its own Open item.
   rung by the dead process. Not confirmed: look at springboard's tree when
   the sweep test starts. A repair is to wait for, or clear, any existing
   banner before the sweep test's tap.
+- **N-178** · raised `2026-1202-1906-n139-p9-ios-text-measure-memo-image-loader` · value low
+  **Does an unsized core.Image draw at its own size or at its column's
+  width?** On the iOS 26.5 simulator a 200×100 PNG with no Width or Height,
+  in a Column with 16 pt padding, drew about 363 × 180 pt, filling the
+  column's width and blurred by the upscale. HEAD's runtime drew it the same
+  (a throwaway app built both). GrMobImage's doc says the opposite: "an
+  unsized image is still exactly its bitmap". The fit arm is
+  `resizable()` plus an aspect ratio, which takes the proposal. Chrome may
+  agree (an `<img>` stretched across a column flex container), and Compose
+  may not. Render the same tree in Chrome and on the emulator, then fix
+  whichever side disagrees, or the doc.
 
 ## Roadmap
 

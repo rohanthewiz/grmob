@@ -406,8 +406,8 @@ encode durations, patch count and payload bytes per pass, readable through
 
 | # | Item | Where | Fix | Evidence |
 |---|---|---|---|---|
-| a | Min-content text is re-measured for every Row on every body evaluation | `Renderer.swift:987-990`, `GrMobMinContent.swift:103-190,422-431` | Memoise `measure` by run, size and weight; cache the `CTFont`. One text patch otherwise re-typesets every word under every ancestor Row | read |
-| b | Images have no decoded cache and no downsampling | `Renderer.swift:424-453` | An `NSCache` keyed by src; `CGImageSourceCreateThumbnailAtIndex` at the box size, off the main thread. A failed load also spins forever with no log | read |
+| a | Min-content text is re-measured for every Row on every body evaluation | `Renderer.swift:987-990`, `GrMobMinContent.swift:103-190,422-431` | Memoise `measure` by run, size and weight; cache the `CTFont`. One text patch otherwise re-typesets every word under every ancestor Row. **Landed 2026-12-02 (N-139)**: `GrMobTextMeasure`, a whole-string memo over a run memo; 9.0 to 0.1 ms a pass for 40 Texts under three Rows | read |
+| b | Images have no decoded cache and no downsampling | `Renderer.swift:424-453` | An `NSCache` keyed by src; `CGImageSourceCreateThumbnailAtIndex` at the box size, off the main thread. A failed load also spins forever with no log. **Landed 2026-12-02 (N-139)**: `GrMobImageLoader.swift`; the box is the laid-out size, and a failure logs and draws nothing | read |
 
 ### P10. Build, test and CI time
 
