@@ -202,6 +202,22 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- Shares core.TakePhoto's output file with the camera app, which
+             writes the picture into it (PhotoCapture.kt). Not exported: the
+             camera gets a one-off grant on the intent, and nothing else can
+             reach the files. ${applicationId} keeps the authority unique per
+             app built from this shell, as two installed apps claiming one
+             authority cannot both install. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.grmob.photos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/grmob_photo_paths" />
+        </provider>
     </application>
 
 </manifest>

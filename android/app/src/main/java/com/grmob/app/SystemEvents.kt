@@ -23,6 +23,7 @@ import org.json.JSONObject
  *   permission.Check  ▶ "permission"──▶ Permissions (runtime permissions)
  *   core.*Clipboard ──▶ "clipboard" ──▶ Clipboard (ClipboardManager)
  *   core.Share      ──▶ "share"     ──▶ Share (ACTION_SEND chooser)
+ *   core.TakePhoto  ──▶ "photo"     ──▶ PhotoCapture (ACTION_IMAGE_CAPTURE)
  *   core.Haptic     ──▶ "haptic"    ──▶ Haptics (Vibrator)
  *   core.*Notification ▶ "notification" ▶ Notifications (NotificationCompat)
  *   keystore.*      ──▶ "keystore"  ──▶ Keystore (AndroidKeyStore + SharedPreferences)
@@ -115,6 +116,11 @@ object SystemEvents {
             // with the id it carried, ok when the chooser started
             // (core/share.go).
             "share" -> Share.handle(data)
+            // The system camera app; answered over the host-event channel
+            // with the id it carried (core/photo.go). Attached from
+            // MainActivity, like Permissions, because launching the camera
+            // and reading its result need the Activity.
+            "photo" -> PhotoCapture.handle(data)
             // Save, get or delete one secret; every command is answered over
             // the host-event channel with the id it carried, from Keystore's
             // own worker thread (keystore/keystore.go).

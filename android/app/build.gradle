@@ -256,6 +256,21 @@ dependencies {
     // not taken here.
     implementation 'androidx.media3:media3-exoplayer:1.4.1'
     implementation 'androidx.media3:media3-session:1.4.1'
+
+    // core.CameraView's live viewfinder (runtime/GrMobCameraView.kt). CameraX
+    // rather than Camera2 directly: Camera2 is a session, a capture request, a
+    // surface, a sensor orientation and a device quirk table per vendor, and
+    // CameraX is Google's answer to exactly that list. camera-view supplies
+    // PreviewView (the preview surface, fill-and-crop, orientation), and
+    // camera-lifecycle binds the use cases to the Activity, so the camera is
+    // released in the background with no code here. core.TakePhoto does not
+    // use it: that is the system camera app, through an intent.
+    //
+    // 1.4.x is the line whose AAR metadata is within compileSdk 35 (1.5
+    // wants 36).
+    implementation 'androidx.camera:camera-camera2:1.4.2'
+    implementation 'androidx.camera:camera-lifecycle:1.4.2'
+    implementation 'androidx.camera:camera-view:1.4.2'
 }
 
 // The compile classpath and the platform jar, printed for android/verify.

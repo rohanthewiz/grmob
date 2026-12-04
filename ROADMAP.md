@@ -761,7 +761,23 @@
       `comps.Screen.KeyboardAware`) — a scrolling region shortens its
       viewport, a fixed one lifts whole, so a docked composer stays reachable
       (`examples/signup`, `examples/chat`)
-- [x] Camera: `CameraView`, capture event
+- [x] Taking a photo — `core.TakePhoto` hands the screen to the platform's
+      own camera and answers once with a `core.Photo` (taken, cancelled,
+      denied, unavailable, failed): `ACTION_IMAGE_CAPTURE` through a
+      FileProvider (Android), `UIImagePickerController` (iOS), a capture
+      `<input type=file>` (browser). `MaxSize` scales, rotates upright and
+      re-encodes on the host; `Src` goes straight into `core.Image`
+      (tutorial 4.45). This line used to read "[x] Camera: `CameraView`,
+      capture event", which was never true: every host drew `CameraView` as an
+      empty box and nothing could trigger a capture
+- [x] Live camera viewfinder — `core.CameraView` draws the camera's preview
+      in the layout with its overlay over it (CameraX `PreviewView`,
+      `AVCaptureSession` + preview layer, `getUserMedia` into a `<video>`), and
+      `core.UseCameraRef` + `Capture` take the picture through the same
+      `"photo"` channel as `TakePhoto`, answering with the same `Photo`. The
+      view asks for the camera itself, reports `"denied"`/`"unavailable"`
+      through `OnError` once rather than looping, and releases the camera when
+      it leaves the tree or turns `CameraActive(false)` (tutorial 4.45)
 - [x] Persistence via `bytdb` (see `examples/todoapp`)
 - [x] System events on every host — `mobile.SetSystemEventListener` plus the
       Kotlin and Swift sinks behind it. Toasts previously reached only the

@@ -185,7 +185,7 @@ func TestComposeBoxesReadTheAnimatedStyle(t *testing.T) {
 			"a strip with a grower is a Scroll too"},
 		{"modifier = animatedStyle(style)?.copy(accessibilityLabel = \"\", accessibilityHint = \"\")",
 			"an Image under a Transition must fade and move with its siblings"},
-		{"\"CameraView\" -> Box(animatedStyle(style).boxModifier(extra))",
+		{"\"CameraView\" -> Box(animatedStyle(style).boxModifier(extra, clipContent = true))",
 			"a CameraView is a styled box like any other"},
 		{"else -> Column(animatedStyle(style).boxModifier(extra))",
 			"the unknown-node fallback is a styled box like any other"},

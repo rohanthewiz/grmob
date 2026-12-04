@@ -157,6 +157,9 @@ const GrMob = (() => {
             // per-key loop below skips both keys.
             applySwipe(el, node.Props);
             applyMapProps(el, node.Props, node.Type);
+            // core.CameraView: the dataset, then the stream brought in line.
+            // See the camera section.
+            applyCameraProps(el, node.Props, node.Type);
             // The canvas nodes' SVG attributes. Same shape as the map call:
             // total, gated on its own node types, and repeated on the
             // update-props path.
@@ -4620,6 +4623,239 @@ const GrMob = (() => {
         }
     }
 
+    // ── Live camera (core.CameraView) ─────────────────────────────────────
+    //
+    // The web half of core.CameraView: getUserMedia into a <video> that sits
+    // behind the view's overlay, and a picture drawn from the current frame
+    // when Go asks for one through CameraRef.Capture.
+    //
+    //	div[data-node-type=CameraView]   position:relative, isolation:isolate
+    //	├─ video[data-grmob-chrome]      absolute, fills the box, z-index -1
+    //	└─ the overlay node (if any)     ordinary flow, drawn over the video
+    //
+    // # Why the video is leading chrome
+    //
+    // The overlay is a node child, addressed positionally by the patch
+    // stream. The video is the runtime's own element, so it is marked
+    // data-grmob-chrome and kept first, where chromeOffset counts it and
+    // every patch aimed at the overlay still lands on the overlay.
+    //
+    // # Why z-index -1 in an isolated box
+    //
+    // A positioned element paints above in-flow siblings whatever the DOM
+    // order, so an absolute video would cover a static overlay. -1 puts it
+    // under them, and the box's own isolation (styleFromGrMob's CameraView
+    // chassis) keeps "under" from meaning "under the page".
+    //
+    // # Starting, stopping, and not asking twice
+    //
+    // syncCamera runs on every create and update-props, and decides from the
+    // dataset alone: active and not yet streaming → start; inactive → stop;
+    // the facing changed → restart on the other camera. A failure is
+    // remembered with the facing it was for and not retried until the facing
+    // or the active flag changes. Without that, an app that echoes OnError into
+    // state re-renders, the update-props reaches here, the camera is asked for
+    // again, refused again, and the two loop for as long as the page is open.
+    //
+    // The front camera's preview is mirrored, as every phone's selfie preview
+    // is; the picture taken from it is not, as every phone's selfie is not.
+    const CAMERA_RECORD = "__grmobCamera";
+    // cameraId → element, for Capture to find the preview a ref names. One
+    // entry per CameraView with a ref; dropped when the element is detached
+    // or its id changes.
+    const cameras = new Map();
+
+    // The view's props, as dataset entries, then the stream brought in line.
+    // Total, as applyMapProps is: the patch carries the whole new map.
+    function applyCameraProps(el, props, nodeType) {
+        if (nodeType !== "CameraView") return;
+        const previous = el.dataset.cameraId;
+        const write = (key, value) => {
+            if (value === undefined || value === null || value === "") {
+                delete el.dataset[key];
+            } else {
+                el.dataset[key] = String(value);
+            }
+        };
+        write("cameraId", props.cameraId);
+        write("cameraFacing", props.facing === "front" ? "front" : "rear");
+        write("cameraActive", props.active === false ? "false" : "true");
+        write("cameraFlash", props.flash === true ? "true" : "");
+        if (previous && previous !== el.dataset.cameraId && cameras.get(previous) === el) {
+            cameras.delete(previous);
+        }
+        if (el.dataset.cameraId) cameras.set(el.dataset.cameraId, el);
+        syncCamera(el);
+    }
+
+    // The element's camera state, made on first use: the video, the stream,
+    // and the bookkeeping that keeps a refusal from being asked again.
+    function cameraRecord(el) {
+        let record = el[CAMERA_RECORD];
+        if (record) return record;
+        const video = document.createElement("video");
+        video.dataset.grmobChrome = "camera";
+        video.autoplay = true;
+        // Muted and inline: the two conditions under which iOS Safari will
+        // play a video without a gesture, and without taking the page full
+        // screen. There is no audio track, but Safari checks the attribute.
+        video.muted = true;
+        video.playsInline = true;
+        video.setAttribute("playsinline", "");
+        video.setAttribute("aria-hidden", "true");
+        Object.assign(video.style, {
+            position: "absolute", top: "0", left: "0",
+            width: "100%", height: "100%",
+            objectFit: "cover", zIndex: "-1", pointerEvents: "none",
+        });
+        el.insertBefore(video, el.firstChild);
+        record = {
+            video,
+            stream: null,
+            // The facing the stream (or the attempt in flight) is for.
+            facing: "",
+            // A token per start attempt, so a getUserMedia that answers after
+            // a stop or a restart is recognised as stale and its stream shut.
+            pending: null,
+            // The reason the last attempt failed and the facing it was for.
+            failed: "",
+            failedFacing: "",
+        };
+        el[CAMERA_RECORD] = record;
+        // The camera indicator goes off when the view leaves: nothing else
+        // would ever stop the tracks of a removed element.
+        onDetach(el, "camera", () => {
+            stopCamera(record);
+            if (cameras.get(el.dataset.cameraId) === el) cameras.delete(el.dataset.cameraId);
+            el[CAMERA_RECORD] = null;
+        });
+        return record;
+    }
+
+    function syncCamera(el) {
+        const record = cameraRecord(el);
+        const active = el.dataset.cameraActive !== "false";
+        const facing = el.dataset.cameraFacing === "front" ? "front" : "rear";
+        record.video.style.transform = facing === "front" ? "scaleX(-1)" : "";
+        if (!active) {
+            stopCamera(record);
+            // Turning the view off and on again is how an app retries.
+            record.failed = "";
+            record.failedFacing = "";
+            return;
+        }
+        if ((record.stream || record.pending) && record.facing === facing) return;
+        if (record.failed && record.failedFacing === facing) return;
+        startCamera(el, record, facing);
+    }
+
+    function startCamera(el, record, facing) {
+        stopCamera(record);
+        record.facing = facing;
+        record.failed = "";
+        const md = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+        if (!md || typeof md.getUserMedia !== "function") {
+            // An insecure context (http on anything but localhost), or a
+            // browser with no camera API at all. Recorded now, reported in a
+            // microtask: on the create path this runs before the props loop
+            // has written the onCameraError listener id, and it is inside a
+            // mount, which is no moment to call into Go.
+            record.failed = "unavailable";
+            record.failedFacing = facing;
+            Promise.resolve().then(() => cameraFailed(el, record, facing, "unavailable"));
+            return;
+        }
+        const token = {};
+        record.pending = token;
+        md.getUserMedia({
+            video: { facingMode: { ideal: facing === "front" ? "user" : "environment" } },
+            audio: false,
+        }).then((stream) => {
+            if (record.pending !== token || el[CAMERA_RECORD] !== record) {
+                for (const track of stream.getTracks()) track.stop();
+                return;
+            }
+            record.pending = null;
+            record.stream = stream;
+            record.video.srcObject = stream;
+            // play() is a promise that rejects when the element is detached
+            // or the page has never been interacted with; autoplay retries
+            // once it can, so the rejection is noise.
+            const played = typeof record.video.play === "function" ? record.video.play() : null;
+            if (played && typeof played.catch === "function") played.catch(() => {});
+        }, (err) => {
+            if (record.pending !== token) return;
+            record.pending = null;
+            cameraFailed(el, record, facing, cameraErrorReason(err));
+        });
+    }
+
+    function stopCamera(record) {
+        record.pending = null;
+        if (record.stream) {
+            for (const track of record.stream.getTracks()) track.stop();
+            record.stream = null;
+        }
+        record.facing = "";
+        if (record.video) record.video.srcObject = null;
+    }
+
+    // getUserMedia's rejections, as the reasons core.CameraView documents.
+    function cameraErrorReason(err) {
+        const name = err && err.name;
+        if (name === "NotAllowedError" || name === "SecurityError") return "denied";
+        // NotReadableError: the camera exists and another application holds
+        // it, which is "unavailable" in the vocabulary — nothing the person
+        // can grant here.
+        if (name === "NotFoundError" || name === "OverconstrainedError" || name === "NotReadableError") {
+            return "unavailable";
+        }
+        return String((err && err.message) || err || "the camera could not start");
+    }
+
+    function cameraFailed(el, record, facing, reason) {
+        record.failed = reason;
+        record.failedFacing = facing;
+        const cbId = el.dataset.listener_onCameraError;
+        if (cbId) dispatchToGo(cbId, { value: reason });
+    }
+
+    // A capture from a live preview (CameraRef.Capture): the reply for the
+    // photo module to send. Synchronous, because a frame is already there to
+    // draw; the photo module still delivers it in a microtask.
+    function captureFromCamera(cameraId, maxSize) {
+        const el = cameras.get(cameraId);
+        const record = el && el[CAMERA_RECORD];
+        if (!el || !record || el.isConnected === false) {
+            return { "status": "unavailable", "error": "no CameraView on screen for this ref" };
+        }
+        if (!record.stream) {
+            if (record.failed === "denied" || record.failed === "unavailable") {
+                return { "status": record.failed };
+            }
+            return { "status": "failed",
+                     "error": record.failed || (record.pending ? "the camera is still starting" : "the camera is not active") };
+        }
+        const w = record.video.videoWidth || 0;
+        const h = record.video.videoHeight || 0;
+        if (!w || !h) return { "status": "failed", "error": "the camera has not delivered a frame yet" };
+        let sw = w;
+        let sh = h;
+        if (maxSize > 0 && Math.max(w, h) > maxSize) {
+            const scale = maxSize / Math.max(w, h);
+            sw = Math.max(1, Math.round(w * scale));
+            sh = Math.max(1, Math.round(h * scale));
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = sw;
+        canvas.height = sh;
+        const ctx = canvas.getContext("2d");
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(record.video, 0, 0, sw, sh);
+        return { "status": "taken", "src": canvas.toDataURL("image/jpeg", 0.9),
+                 "mime": "image/jpeg", "width": sw, "height": sh };
+    }
+
     // ── Canvas ────────────────────────────────────────────────────────────
     //
     // core.Canvas is an <svg> and each CanvasShape a <path> inside it, the
@@ -8413,6 +8649,17 @@ const GrMob = (() => {
         // carry one is the case the `||` is for. The z-index of 1000 sits
         // under the toast layer's 2000, so a toast confirming a dialog's
         // action is not drawn behind the dialog.
+        // The viewfinder chassis (core.CameraView), on the Modal's terms: the
+        // fixed shape of a node type, restated on every update-style patch.
+        // relative + isolate is the box the camera section's video sits in
+        // at z-index -1, and hidden clips the cover-fitted video to the
+        // view's corners.
+        if (nodeType === "CameraView") {
+            out.position = out.position || "relative";
+            out.isolation = out.isolation || "isolate";
+            out.overflow = out.overflow || "hidden";
+        }
+
         if (nodeType === "Modal") {
             out.position = out.position || "fixed";
             out.top = out.top || "0";
@@ -9869,6 +10116,9 @@ const GrMob = (() => {
                         // move and the map's own region, and doing the work per key
                         // would re-read the layer several times for one change.
                         applyMapProps(el, p.Changes, el.dataset.nodeType);
+                        // A viewfinder's facing and active flag, total for the
+                        // same reason; a change restarts or stops the stream.
+                        applyCameraProps(el, p.Changes, el.dataset.nodeType);
                         // A canvas's viewBox or a shape's path and paint, written
                         // whole for the same reason: the patch carries the whole
                         // new map, and an attribute absent from it is gone.
@@ -11079,6 +11329,190 @@ const GrMob = (() => {
         return { handle };
     })();
 
+    // The browser half of core.TakePhoto (core/photo.go): a hidden
+    // <input type=file accept=image/* capture=…> clicked on the page's behalf.
+    //
+    //   phone browser    the capture attribute opens the camera straight away
+    //                    ("environment" the rear camera, "user" the front)
+    //   desktop browser  capture is ignored and a file chooser opens: the
+    //                    person picks an existing image, which is the best a
+    //                    laptop's browser offers without a viewfinder
+    //
+    // Why an <input> rather than getUserMedia: getUserMedia is a live stream
+    // the page has to draw and shoot itself (CameraView's job), while the
+    // input hands the whole job to the platform's own camera screen, review
+    // step included, which is what TakePhoto promises on every host. It also
+    // needs no permission prompt of its own: the person choosing to shoot is
+    // the consent.
+    //
+    // The input must be clicked inside the tap that asked. Go's tap handler
+    // runs synchronously under GoInvokeCallback and SendSystemEvent calls
+    // GrMobSystemEvent synchronously (wasm/main.go), so input.click() below is
+    // still within the user gesture a browser requires for a chooser.
+    //
+    // # What comes back
+    //
+    // Always a data: URI, because a Go program in the browser has no file
+    // system to be handed a path into, and Photo.Bytes decodes one. A blob:
+    // URL would be cheaper to make but is useless to Go (it can only be
+    // fetched asynchronously, by JS) and dies with the page.
+    //
+    //   maxSize 0     the file as the camera wrote it, read with FileReader;
+    //                 width/height from createImageBitmap when the browser can
+    //                 decode the format (it may not: HEIC on Chrome)
+    //   maxSize > 0   decoded with createImageBitmap (which applies the EXIF
+    //                 orientation, so the result is upright), drawn onto a
+    //                 canvas at the capped size, re-encoded as JPEG 0.9; an
+    //                 image the browser cannot decode is a failure here, since
+    //                 the cap is a promise the raw file would break
+    //
+    // # Cancel and "busy"
+    //
+    // The chooser's own cancel event (Chrome 113, Firefox 91, Safari 16.4)
+    // answers "cancelled". A browser without it never says, and the request
+    // would wait forever; so a request arriving while one is outstanding does
+    // not refuse as "busy" the way the natives do. A file chooser is modal —
+    // no tap can reach the page while it is open — so a second request proves
+    // the first chooser has gone, and the first is answered "cancelled" before
+    // the second starts. Every request is therefore answered.
+    const photo = (() => {
+        // The request whose chooser is (or was last) open: its id and the
+        // function that answers it exactly once.
+        let current = null;
+
+        function send(id, reply) {
+            const host = window.GrMobWASM;
+            if (!host || typeof host.HostEvent !== "function") return;
+            reply["id"] = id;
+            host.HostEvent("photo", JSON.stringify(reply));
+        }
+
+        // Answered in a microtask when answered at once, as share's refusal
+        // is: done should not run inside TakePhoto here and after it on every
+        // other host.
+        function later(id, reply) {
+            Promise.resolve().then(() => send(id, reply));
+        }
+
+        function readAsDataURL(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result));
+                reader.onerror = () => reject(reader.error || new Error("the file could not be read"));
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // The upright bitmap, or null where the browser cannot decode the
+        // file (or has no createImageBitmap at all).
+        async function decode(file) {
+            if (typeof createImageBitmap !== "function") return null;
+            try {
+                return await createImageBitmap(file, { imageOrientation: "from-image" });
+            } catch (e) {
+                return null;
+            }
+        }
+
+        async function read(file, maxSize) {
+            const bitmap = await decode(file);
+            const w = bitmap ? bitmap.width : 0;
+            const h = bitmap ? bitmap.height : 0;
+            if (maxSize > 0 && !bitmap) {
+                throw new Error("this browser cannot decode the picture to scale it");
+            }
+            if (maxSize > 0 && Math.max(w, h) > maxSize) {
+                // Scaled so the longer edge is exactly maxSize, the shorter
+                // rounded, never below a pixel.
+                const scale = maxSize / Math.max(w, h);
+                const sw = Math.max(1, Math.round(w * scale));
+                const sh = Math.max(1, Math.round(h * scale));
+                const canvas = document.createElement("canvas");
+                canvas.width = sw;
+                canvas.height = sh;
+                const ctx = canvas.getContext("2d");
+                // "high" is a hint; without it Chrome downsamples a 4000px
+                // photo to 1600 with visible aliasing.
+                ctx.imageSmoothingQuality = "high";
+                ctx.drawImage(bitmap, 0, 0, sw, sh);
+                if (typeof bitmap.close === "function") bitmap.close();
+                return { "status": "taken", "src": canvas.toDataURL("image/jpeg", 0.9),
+                         "mime": "image/jpeg", "width": sw, "height": sh };
+            }
+            if (bitmap && typeof bitmap.close === "function") bitmap.close();
+            const reply = { "status": "taken", "src": await readAsDataURL(file),
+                            "mime": file.type || "application/octet-stream" };
+            if (w > 0 && h > 0) {
+                reply["width"] = w;
+                reply["height"] = h;
+            }
+            return reply;
+        }
+
+        function handle(data) {
+            if (!data.id) return;
+            // A capture from a live CameraView (CameraRef.Capture) names the
+            // view; the preview is already running, so no chooser opens. See
+            // the camera section.
+            if (data.camera) {
+                const maxSize = Math.max(0, Math.floor(Number(data.maxSize) || 0));
+                later(data.id, captureFromCamera(String(data.camera), maxSize));
+                return;
+            }
+            const doc = typeof document !== "undefined" ? document : undefined;
+            if (!doc || !doc.body || typeof FileReader === "undefined") {
+                later(data.id, { "status": "unavailable" });
+                return;
+            }
+            // A second request proves the first chooser closed without a
+            // word; see "Cancel and busy" above.
+            if (current) current.finish({ "status": "cancelled" });
+
+            const input = doc.createElement("input");
+            input.type = "file";
+            input.accept = "image/*";
+            input.setAttribute("capture", data.facing === "front" ? "user" : "environment");
+            // In the document but out of sight: Safari delivers change only
+            // to an input that is attached.
+            input.style.display = "none";
+            doc.body.appendChild(input);
+
+            let answered = false;
+            const request = {
+                finish(reply) {
+                    if (answered) return;
+                    answered = true;
+                    if (current === request) current = null;
+                    input.remove();
+                    send(data.id, reply);
+                },
+            };
+            current = request;
+            const maxSize = Math.max(0, Math.floor(Number(data.maxSize) || 0));
+
+            input.addEventListener("cancel", () => request.finish({ "status": "cancelled" }));
+            input.addEventListener("change", () => {
+                const file = input.files && input.files[0];
+                if (!file) {
+                    request.finish({ "status": "cancelled" });
+                    return;
+                }
+                read(file, maxSize).then(
+                    (reply) => request.finish(reply),
+                    (err) => request.finish({ "status": "failed",
+                        "error": String((err && err.message) || err) }),
+                );
+            });
+            try {
+                input.click();
+            } catch (e) {
+                Promise.resolve().then(() => request.finish({ "status": "failed",
+                    "error": String((e && e.message) || e) }));
+            }
+        }
+        return { handle };
+    })();
+
     // The browser half of Go's keystore package (keystore/keystore.go), which
     // is a refusal on purpose. A page has no secure store: localStorage,
     // IndexedDB and script-readable cookies are all open to any script on the
@@ -11494,6 +11928,7 @@ const GrMob = (() => {
         permission,
         clipboard,
         share,
+        photo,
         keystore,
         haptics,
         notifications,
@@ -11538,6 +11973,12 @@ window.GrMobSystemEvent = function (name, payloadJSON) {
         // core.Share (core/share.go): the Web Share API, answered over
         // GrMobWASM.HostEvent with the id it carried.
         GrMob.share.handle(JSON.parse(payloadJSON));
+        return;
+    }
+    if (name === "photo") {
+        // core.TakePhoto (core/photo.go): a capture-file chooser, answered
+        // over GrMobWASM.HostEvent with the id it carried.
+        GrMob.photo.handle(JSON.parse(payloadJSON));
         return;
     }
     if (name === "keystore") {

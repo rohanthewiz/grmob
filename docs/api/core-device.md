@@ -4,13 +4,14 @@
 import "github.com/rohanthewiz/grmob/core"
 ```
 
-Audio, camera, clipboard, the share sheet, haptics, local notifications, compass heading, location, maps, the app lifecycle, and the window's size and fold.
+Audio, the camera and taking a photo, clipboard, the share sheet, haptics, local notifications, compass heading, location, maps, the app lifecycle, and the window's size and fold.
 
-One of 11 topic pages of [package core](core.md), which has the package overview and an index of every topic. This page documents the declarations in `core/audio.go`, `core/camera.go`, `core/clipboard.go`, `core/share.go`, `core/haptics.go`, `core/notifications.go`, `core/heading.go`, `core/location.go`, `core/mapview.go`, `core/lifecycle.go`, `core/window.go`.
+One of 11 topic pages of [package core](core.md), which has the package overview and an index of every topic. This page documents the declarations in `core/audio.go`, `core/camera.go`, `core/photo.go`, `core/clipboard.go`, `core/share.go`, `core/haptics.go`, `core/notifications.go`, `core/heading.go`, `core/location.go`, `core/mapview.go`, `core/lifecycle.go`, `core/window.go`.
 
 ## Index
 
 - [Constants](#constants) — `DefaultMapZoom`
+- [Variables](#variables) — `ErrNoPhoto`
 - [`func AlarmAnswered`](#func-alarmanswered)
 - [`func AngleDelta`](#func-angledelta)
 - [`func AudioLoad`](#func-audioload)
@@ -59,6 +60,7 @@ One of 11 topic pages of [package core](core.md), which has the package overview
 - [`func StopHeading`](#func-stopheading)
 - [`func StopLocation`](#func-stoplocation)
 - [`func SweepNotifications`](#func-sweepnotifications)
+- [`func TakePhoto`](#func-takephoto)
 - [`func WrapLongitude`](#func-wraplongitude)
 - [`func WriteClipboard`](#func-writeclipboard)
 - [`type AudioOpt`](#type-audioopt)
@@ -71,14 +73,22 @@ One of 11 topic pages of [package core](core.md), which has the package overview
     - [`func (AudioStatus) Loaded`](#func-audiostatus-loaded)
     - [`func (AudioStatus) Progress`](#func-audiostatus-progress)
 - [`type AudioTrack`](#type-audiotrack)
+- [`type CameraFacing`](#type-camerafacing)
+    - [`func CameraFacings`](#func-camerafacings)
 - [`type CameraNode`](#type-cameranode)
 - [`type CameraProp`](#type-cameraprop)
+    - [`func CameraActive`](#func-cameraactive)
+    - [`func CameraStyle`](#func-camerastyle)
     - [`func OnCapture`](#func-oncapture)
     - [`func OnError`](#func-onerror)
     - [`func SetFacing`](#func-setfacing)
     - [`func WithFlash`](#func-withflash)
     - [`func WithOverlay`](#func-withoverlay)
     - [`func WithStyle`](#func-withstyle)
+- [`type CameraRef`](#type-cameraref)
+    - [`func UseCameraRef`](#func-usecameraref)
+    - [`func (*CameraRef) Apply`](#func-cameraref-apply)
+    - [`func (*CameraRef) Capture`](#func-cameraref-capture)
 - [`type ColorScheme`](#type-colorscheme)
 - [`type Fold`](#type-fold)
 - [`type FoldOrientation`](#type-foldorientation)
@@ -94,6 +104,12 @@ One of 11 topic pages of [package core](core.md), which has the package overview
 - [`type Location`](#type-location)
     - [`func CurrentLocation`](#func-currentlocation)
 - [`type NotificationAlarm`](#type-notificationalarm)
+- [`type Photo`](#type-photo)
+    - [`func (Photo) Bytes`](#func-photo-bytes)
+    - [`func (Photo) OK`](#func-photo-ok)
+- [`type PhotoOptions`](#type-photooptions)
+- [`type PhotoStatus`](#type-photostatus)
+    - [`func PhotoStatuses`](#func-photostatuses)
 - [`type Posture`](#type-posture)
 - [`type Region`](#type-region)
     - [`func ParseRegion`](#func-parseregion)
@@ -119,6 +135,16 @@ const DefaultMapZoom = 14.0
 ```
 
 <small>[core/mapview.go:182](https://github.com/rohanthewiz/grmob/blob/master/core/mapview.go#L182)</small>
+
+## Variables
+
+ErrNoPhoto is Bytes' answer for a Photo that holds no picture: any status but PhotoTaken.
+
+```go
+var ErrNoPhoto = errors.New("grmob: no photo was taken")
+```
+
+<small>[core/photo.go:203](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L203)</small>
 
 ## Functions
 
@@ -234,7 +260,7 @@ AudioToggle plays when paused and pauses when playing — the one-button transpo
 func CameraView(props ...CameraProp) View
 ```
 
-<small>[core/camera.go:17](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L17)</small>
+<small>[core/camera.go:121](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L121)</small>
 
 ### func CancelNotification
 
@@ -777,6 +803,24 @@ An empty prefix is refused (fn runs with no ids and nothing is sent): sweeping e
 
 <small>[core/notifications.go:372](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L372)</small>
 
+### func TakePhoto
+
+```go
+func TakePhoto(opts PhotoOptions, done func(Photo))
+```
+
+TakePhoto shows the platform's camera and calls done once with the result: PhotoTaken with the picture, or the reason there is none. See the file comment for each host's camera and for where the picture is kept.
+
+done may be nil only by mistake (a picture nobody hears about is a camera shown for nothing), so a nil done sends nothing.
+
+With no host registered (a headless test, htmlout) done runs immediately with PhotoUnavailable on the caller's goroutine, as ReadClipboard answers a headless read.
+
+Call it from a tap handler. A browser opens its file chooser only during a user gesture, and the natives present the camera over the screen the person is looking at.
+
+The camera permission is asked for as part of the call where the platform needs it (iOS always; Android when the app declares CAMERA in its manifest, which grmob's shell does), so an app does not have to run permission.Request first; one that wants to explain before the system prompt does so, and permission.Check tells it whether the prompt is still to come.
+
+<small>[core/photo.go:269](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L269)</small>
+
 ### func WrapLongitude
 
 ```go
@@ -931,21 +975,69 @@ AudioTrack names what to play and how the platform should describe it on the loc
 
 <small>[core/audio.go:70](https://github.com/rohanthewiz/grmob/blob/master/core/audio.go#L70)</small>
 
+### type CameraFacing
+
+```go
+type CameraFacing string
+```
+
+CameraFacing names which camera to start with.
+
+<small>[core/photo.go:143](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L143)</small>
+
+```go
+const (
+	// CameraRear is the camera on the back, facing away from the person:
+	// the default, and the one a document, a parcel or a view wants.
+	CameraRear CameraFacing = "rear"
+	// CameraFront is the selfie camera, facing the person holding the phone.
+	CameraFront CameraFacing = "front"
+)
+```
+
+#### func CameraFacings
+
+```go
+func CameraFacings() []CameraFacing
+```
+
+CameraFacings lists every CameraFacing.
+
+<small>[core/photo.go:154](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L154)</small>
+
 ### type CameraNode
 
 ```go
 type CameraNode struct {
+	// OnCapture runs with Photo.Src after every successful Capture through
+	// this view's ref, in addition to that Capture's own callback. It is the
+	// older shape of the capture event, kept for callers that wired it; a new
+	// caller reads the Photo that Capture hands it.
 	OnCapture func(string)
-	OnError   func(string)
-	Active    bool
-	Flash     bool
-	Facing    string
-	Overlay   View
-	Style     Style
+	// OnError reports why the preview cannot run; see CameraView.
+	OnError func(string)
+	// Active opens the camera when true (the default) and releases it when
+	// false.
+	Active bool
+	// Flash fires the flash for a Capture, on a camera that has one. The
+	// browser has no flash control and ignores it.
+	Flash bool
+	// Facing is the camera the preview starts with. Changing it switches
+	// cameras live.
+	Facing CameraFacing
+	// Overlay is drawn over the preview, from its top-leading corner.
+	Overlay View
+	// Style is layered over the theme's Components.Camera base.
+	Style Style
+	// Ref names the view for Capture. A view with no ref is a preview that
+	// can never be shot, which is a legitimate thing to show (a mirror).
+	Ref *CameraRef
 }
 ```
 
-<small>[core/camera.go:7](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L7)</small>
+CameraNode is CameraView's configuration as its props build it.
+
+<small>[core/camera.go:95](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L95)</small>
 
 ### type CameraProp
 
@@ -955,7 +1047,81 @@ type CameraProp interface {
 }
 ```
 
-<small>[core/camera.go:3](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L3)</small>
+CameraView is a live viewfinder: the camera's preview drawn in the layout like any other box, with an overlay over it, and a picture taken from Go when the app says so.
+
+	cam := core.UseCameraRef(ctx)
+
+	core.CameraView(cam,
+	    core.CameraStyle(core.Width("100%"), core.Height("360px")),
+	    core.WithOverlay(scanFrame),           // drawn over the preview
+	    core.OnError(func(reason string) { cameraProblem.Set(reason) }),
+	)
+	core.Button("Shoot", func() {
+	    cam.Capture(1600, func(p core.Photo) {
+	        if p.OK() { shot.Set(p) }
+	    })
+	})
+
+Each host draws its platform's camera:
+
+	Android  CameraX: a PreviewView with Preview and ImageCapture use cases,
+	         bound to the Activity's lifecycle (GrMobCameraView.kt)
+	iOS      AVCaptureSession with a preview layer and an AVCapturePhotoOutput
+	         (GrMobCameraView.swift)
+	Browser  getUserMedia into a <video>, a picture drawn from a frame onto a
+	         canvas (the camera section of grmob-runtime.js)
+	htmlout  a placeholder box: a static document has no camera to run
+
+#### When to use TakePhoto instead
+
+Almost always, if the app wants one picture. TakePhoto (photo.go) hands the screen to the platform's own camera, which already has focus, zoom, HDR, the shutter sound and a review step, and it costs the app nothing. This node is for the screens where the preview has to be \*part of\* the app: a frame to line a document up in, a guide over a face, a code scanner's window, a shutter that is the app's own button.
+
+#### Taking the picture: a ref, and the photo channel
+
+A picture is an imperative act on one particular view, so it is named the way core.Focus names its node: by a ref from a hook, handed to the view as one of its props. Capture then travels the same channel TakePhoto does — the "photo" system event, answered by the "photo" host event and decoded by the same code into the same Photo — with one extra key, "camera", naming the view. A host that meets that key takes the picture from the live preview registered under that id instead of opening its camera screen:
+
+	cam.Capture ──SendSystemEvent("photo", {id, camera: "cam-3", maxSize})──▶ host
+	           ◀──ReceiveHostEvent("photo", {id, status, src, …})─────────── host
+
+Reusing the channel is the point: there is one result type, one decoder, one set of statuses and one census holding the hosts to them. The ref's id is assigned once per hook slot, so it survives every re-render, and each host keeps a table of the previews on screen by that id.
+
+A capture for a ref whose view is not on screen — not rendered yet, or rendered with CameraActive(false) — answers PhotoUnavailable or PhotoFailed at once rather than waiting for a preview that may never come. A capture in the same handler that first shows the view is that case: the view does not exist until the pass after the handler.
+
+#### Permission and errors
+
+The view asks for the camera permission itself when it first appears, where the platform needs it asked (every platform, for a live preview), so a screen showing a viewfinder does not have to run permission.Request first. What goes wrong is reported through OnError with one of:
+
+	"denied"       the person or a policy refused the camera
+	"unavailable"  no camera (the iOS Simulator), or one another app holds
+	anything else  the platform's own message, for a log
+
+The view stays on screen as its themed box (black in every bundled theme) whatever the reason, so the layout holds and the overlay can explain.
+
+#### Lifetime
+
+The camera is opened when the view appears with CameraActive(true) (the default) and released when it leaves the tree or turns inactive. Keeping a screen's viewfinder inactive while a sheet covers it is what saves the battery and turns the camera-in-use indicator off; the natives also release it while the app is in the background, as their lifecycles require.
+
+<small>[core/camera.go:90](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L90)</small>
+
+#### func CameraActive
+
+```go
+func CameraActive(active bool) CameraProp
+```
+
+CameraActive opens (true, the default) or releases (false) the camera without taking the view out of the layout.
+
+<small>[core/camera.go:278](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L278)</small>
+
+#### func CameraStyle
+
+```go
+func CameraStyle(props ...StyleProp) CameraProp
+```
+
+CameraStyle applies ordinary style props (core.Width, core.Height, core.BorderRadius, …) to the viewfinder, the way every other node takes them.
+
+<small>[core/camera.go:318](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L318)</small>
 
 #### func OnCapture
 
@@ -963,7 +1129,9 @@ type CameraProp interface {
 func OnCapture(fn func(string)) CameraProp
 ```
 
-<small>[core/camera.go:78](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L78)</small>
+OnCapture runs with the Src of every successful Capture through this view's ref. See CameraNode.OnCapture.
+
+<small>[core/camera.go:294](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L294)</small>
 
 #### func OnError
 
@@ -971,15 +1139,19 @@ func OnCapture(fn func(string)) CameraProp
 func OnError(fn func(string)) CameraProp
 ```
 
-<small>[core/camera.go:72](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L72)</small>
+OnError reports why the preview cannot run: "denied", "unavailable", or a platform message. See CameraView.
+
+<small>[core/camera.go:286](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L286)</small>
 
 #### func SetFacing
 
 ```go
-func SetFacing(facing string) CameraProp
+func SetFacing(facing CameraFacing) CameraProp
 ```
 
-<small>[core/camera.go:66](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L66)</small>
+SetFacing chooses the camera; changing it on a later render switches the live preview. "front" and "rear" (CameraFront, CameraRear) as untyped strings still compile, which is what callers of the older string signature wrote.
+
+<small>[core/camera.go:270](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L270)</small>
 
 #### func WithFlash
 
@@ -987,7 +1159,9 @@ func SetFacing(facing string) CameraProp
 func WithFlash(enabled bool) CameraProp
 ```
 
-<small>[core/camera.go:60](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L60)</small>
+WithFlash fires the flash for each Capture (natives only).
+
+<small>[core/camera.go:260](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L260)</small>
 
 #### func WithOverlay
 
@@ -995,7 +1169,9 @@ func WithFlash(enabled bool) CameraProp
 func WithOverlay(view View) CameraProp
 ```
 
-<small>[core/camera.go:84](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L84)</small>
+WithOverlay draws view over the preview, from its top-leading corner. Give it Width/Height 100% to lay it out against the whole viewfinder.
+
+<small>[core/camera.go:302](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L302)</small>
 
 #### func WithStyle
 
@@ -1003,7 +1179,55 @@ func WithOverlay(view View) CameraProp
 func WithStyle(style Style) CameraProp
 ```
 
-<small>[core/camera.go:90](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L90)</small>
+WithStyle layers a whole Style over the viewfinder's themed base.
+
+<small>[core/camera.go:309](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L309)</small>
+
+### type CameraRef
+
+```go
+type CameraRef struct {
+	// contains filtered or unexported fields
+}
+```
+
+CameraRef names one CameraView so Capture can take its picture. Get one from UseCameraRef and pass it to CameraView as a prop.
+
+<small>[core/camera.go:181](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L181)</small>
+
+#### func UseCameraRef
+
+```go
+func UseCameraRef(ctx *Context) *CameraRef
+```
+
+UseCameraRef returns a CameraRef that is stable for the lifetime of this hook slot, for the reason UseFocusRef's is: a ref built inline would be a new identity every pass, and the view and the button would name different cameras.
+
+<small>[core/camera.go:203](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L203)</small>
+
+#### func (*CameraRef) Apply
+
+```go
+func (r *CameraRef) Apply(c *CameraNode)
+```
+
+Apply makes a ref a CameraProp: core.CameraView(cam, …).
+
+<small>[core/camera.go:218](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L218)</small>
+
+#### func (*CameraRef) Capture
+
+```go
+func (r *CameraRef) Capture(maxSize int, done func(Photo))
+```
+
+Capture takes a picture from this ref's live preview and calls done once with it, exactly as TakePhoto's done is called (see photo.go for the statuses, where the file is kept and what Src is). maxSize caps the longer edge as PhotoOptions.MaxSize does; 0 keeps the camera's full size.
+
+done may be nil when the view's OnCapture is all the caller wants. A nil ref answers PhotoUnavailable.
+
+Call it while the view is on screen and active; see "Taking the picture" on CameraView for what happens otherwise.
+
+<small>[core/camera.go:230](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L230)</small>
 
 ### type ColorScheme
 
@@ -1369,6 +1593,122 @@ type NotificationAlarm struct {
 NotificationAlarm is how an alarm-style notification behaves once it rings. Both lengths are rounded to whole seconds on the wire; neither host can time anything finer.
 
 <small>[core/notifications.go:160](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L160)</small>
+
+### type Photo
+
+```go
+type Photo struct {
+	// Status says how the request ended. Everything below is meaningful only
+	// when it is PhotoTaken, except Error.
+	Status PhotoStatus
+	// Src is a source core.Image draws: a file:// URL on the natives, a data:
+	// URI in the browser.
+	Src string
+	// Path is the picture's file on the natives, readable with the os
+	// package; empty in the browser, which has no file to name.
+	Path string
+	// MimeType is the picture's media type: image/jpeg from every native, and
+	// whatever the browser read the file as (image/jpeg from a phone camera,
+	// anything a desktop file chooser offered).
+	MimeType string
+	// Width and Height are the picture's size in pixels as it is displayed
+	// (upright). 0 when the host could not read them.
+	Width, Height int
+	// Error is the host's explanation for PhotoFailed ("busy", or a platform
+	// message), and empty otherwise.
+	Error string
+}
+```
+
+Photo is the answer to one TakePhoto.
+
+<small>[core/photo.go:176](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L176)</small>
+
+#### func (Photo) Bytes
+
+```go
+func (p Photo) Bytes() ([]byte, error)
+```
+
+Bytes returns the picture's encoded contents (a JPEG, usually) on every host: the file at Path on the natives, the decoded data: URI in the browser. It reads on the caller's goroutine, and a full-size picture is several megabytes, so a caller in a render or event handler that does not need the bytes at once is better off reading them in a goroutine of its own.
+
+<small>[core/photo.go:211](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L211)</small>
+
+#### func (Photo) OK
+
+```go
+func (p Photo) OK() bool
+```
+
+OK reports whether a picture was taken and kept.
+
+<small>[core/photo.go:199](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L199)</small>
+
+### type PhotoOptions
+
+```go
+type PhotoOptions struct {
+	// Facing is the camera to open with. A hint, not a demand: iOS honours
+	// it whenever the device has that camera; Android passes it to the camera
+	// app through the extras most camera apps read, and one that reads none
+	// opens with its own last choice; a phone browser honours it through the
+	// capture attribute and a desktop one has only a file chooser. The person
+	// can switch cameras in every system camera UI anyway. Empty means
+	// CameraRear.
+	Facing CameraFacing
+	// MaxSize caps the longer edge of the picture, in pixels. The host scales
+	// down (never up), rotates upright and re-encodes as JPEG. 0, or a
+	// negative number, keeps the picture as taken. See the file comment.
+	MaxSize int
+}
+```
+
+PhotoOptions tunes one TakePhoto. The zero value is the rear camera at the picture's own size.
+
+<small>[core/photo.go:160](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L160)</small>
+
+### type PhotoStatus
+
+```go
+type PhotoStatus string
+```
+
+PhotoStatus says how a TakePhoto request ended. Exactly one of these arrives per request.
+
+<small>[core/photo.go:113](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L113)</small>
+
+```go
+const (
+	// PhotoTaken: the person took a picture and kept it. Src is set.
+	PhotoTaken PhotoStatus = "taken"
+	// PhotoCancelled: the camera was shown and the person backed out. Not an
+	// error, and nothing to tell them about.
+	PhotoCancelled PhotoStatus = "cancelled"
+	// PhotoDenied: the person (or a device policy) refused the app the camera.
+	// permission.Camera explains where; an app usually offers to open the
+	// settings.
+	PhotoDenied PhotoStatus = "denied"
+	// PhotoUnavailable: there is no camera to show — a device without one,
+	// the iOS Simulator, a camera another app holds exclusively, or no host
+	// registered at all (a headless test, htmlout). The app should not offer
+	// the action again until something changes.
+	PhotoUnavailable PhotoStatus = "unavailable"
+	// PhotoFailed: anything else went wrong — the picture could not be
+	// written or decoded, or another TakePhoto was still showing ("busy").
+	// Photo.Error carries the host's message.
+	PhotoFailed PhotoStatus = "failed"
+)
+```
+
+#### func PhotoStatuses
+
+```go
+func PhotoStatuses() []PhotoStatus
+```
+
+PhotoStatuses lists every PhotoStatus, for tests and for the census that holds each host to the vocabulary (mobile/verify, wasm/verify).
+
+<small>[core/photo.go:138](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L138)</small>
 
 ### type Posture
 

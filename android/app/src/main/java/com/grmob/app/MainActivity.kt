@@ -73,6 +73,10 @@ class MainActivity : ComponentActivity() {
         // retain — and need it *here*, because registerForActivityResult
         // throws once the Activity is STARTED. See Permissions.kt.
         Permissions.attach(this, runtime::hostEvent)
+        // core.TakePhoto's camera intent and its permission dialog: launchers
+        // registered here for the same reason as Permissions'. See
+        // PhotoCapture.kt.
+        PhotoCapture.attach(this, runtime::hostEvent)
         // Window size and fold posture, as the "window" host event. Per
         // Activity rather than once per process like the lifecycle: a fold
         // or unfold recreates this Activity, and the new instance's window
@@ -117,6 +121,7 @@ class MainActivity : ComponentActivity() {
         // go, so a destroyed Activity is neither leaked for the process's life
         // nor asked to launch anything (plan R5).
         Permissions.detach(this)
+        PhotoCapture.detach(this)
         super.onDestroy()
     }
 

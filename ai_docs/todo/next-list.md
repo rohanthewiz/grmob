@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-182
+**Next ID:** N-186
 
 ## Open
 
@@ -344,6 +344,20 @@ with each item's `raised` traced back through all session docs.
   runtime comment says "" is deliberate, so a removed mode falls back,
   and `contain` is that fallback now. Separately, Avatar probably wants
   ContentModeFill (a cropped portrait) on every host.
+- **N-182** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value low (delete?)
+  **`wasm/camera.js` is dead code.** Its `GrMobCameraView` class was never
+  instantiated by the runtime, and the live viewfinder now lives in
+  grmob-runtime.js's camera section. It is still loaded by both index.html
+  files, copied by `build.sh.tmpl`, ignored by `dot-gitignore`, listed in
+  `cmd/grmob/new_test.go` and named in `docs/platforms/wasm.md`. Remove it
+  from all of them, or keep it as an empty shim if older generated apps'
+  pages must keep loading it.
+- **N-183** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value low
+  **iOS `permission.Camera` says "denied" on the Simulator.**
+  `Permissions.swift` maps `AVCaptureDevice.authorizationStatus(for: .video)`
+  alone, and the iOS 26 Simulator (no camera) reads as refused. TakePhoto
+  and CameraView were fixed by checking `AVCaptureDevice.default(for: .video)`
+  first and answering "unavailable"; the permission package should agree.
 
 ## Validate
 
@@ -1036,6 +1050,30 @@ defect, which then becomes its own Open item.
     Still to hear: a browser's screen reader (VoiceOver with Safari or
     Chrome, NVDA) saying the toast, with and without a Dialog open, and
     VoiceOver on iOS saying it after the control's own name.
+- **N-184** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value medium
+  **The camera on hardware.** core.TakePhoto and core.CameraView were run on
+  the Android emulator (GrMob_Camera AVD), in headless Chrome with a fake
+  camera, and on the iOS Simulator, which has no camera so only
+  "unavailable" was seen. Still to run:
+  - iOS device: TakePhoto taken/cancelled/denied with MaxSize, and
+    CameraView preview, flip, flash, Capture (upright in portrait and
+    landscape: RotationCoordinator angles), camera indicator off when the
+    viewfinder turns off.
+  - Android device (Fold6): the EXIF rotate-and-scale path in
+    PhotoCapture.prepare (the emulator's camera writes orientation 1, so
+    only the scale ran), whether the front-camera extras reach the vendor
+    camera app, and a CameraView capture held sideways.
+  - Android: a camera result delivered to a *recreated* MainActivity (a
+    rotation behind the portrait-locked camera app did not recreate it,
+    and `always_finish_activities` set by `settings put` did not apply).
+  - A phone browser: the capture input opening the camera (rear and
+    front), and the cancel event; only the sandbox has driven it.
+- **N-185** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value medium
+  **CI's Android cache and CameraX.** The app now depends on
+  `androidx.camera:camera-{camera2,lifecycle,view}:1.4.2`. Locally an
+  `--offline` build failed until one online `installDebug` fetched the
+  runtime classpath. Check that CI's Android job still compiles and lints
+  rather than taking the cache-miss skip (lint.sh's remedy line).
 
 ## Roadmap
 

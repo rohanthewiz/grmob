@@ -230,7 +230,7 @@ const fullScreenIntent = "android.permission.USE_FULL_SCREEN_INTENT"
 // and what the app is said to use for each.
 //
 // The shell's own strings describe grmob's demo ("Demonstrates
-// permission.Camera. Nothing is captured or stored."), which is a false
+// permission.Microphone. Nothing is recorded or stored."), which is a false
 // sentence in someone else's app and the one piece of shell text a user reads
 // in a system dialog. The keys themselves stay: iOS terminates an app that
 // requests a permission whose key is missing, so dropping them would turn

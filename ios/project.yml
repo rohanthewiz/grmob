@@ -57,7 +57,7 @@ targets:
         # appear and its usage-description key is absent, so a shell that
         # ships permission.Request without them fails at the one moment it is
         # being exercised. One key per Permission constant.
-        NSCameraUsageDescription: Demonstrates permission.Camera. Nothing is captured or stored.
+        NSCameraUsageDescription: Demonstrates permission.Camera and takes the photos you ask for in the tutorial.
         NSMicrophoneUsageDescription: Demonstrates permission.Microphone. Nothing is recorded or stored.
         NSLocationWhenInUseUsageDescription: Demonstrates permission.Location, and lets the compass report true north instead of magnetic north.
         NSPhotoLibraryUsageDescription: Demonstrates permission.Storage. Nothing is read or written.

@@ -78,6 +78,7 @@ func chapter4() Chapter {
 			lessonStockTicker(),
 			lessonShoppingCart(),
 			lessonBibleStudy(),
+			lessonTakePhoto(),
 		},
 	}
 }
@@ -7541,4 +7542,213 @@ comps.BibleStudy{
 			)
 		},
 	}
+}
+
+// --- 4.45 ----------------------------------------------------------------
+
+// 4.45 — core.TakePhoto, the system camera. The lesson is the device test as
+// much as the teaching: each button is one request, the caption is the
+// status every host answered with, and the picture is drawn from Photo.Src,
+// so a photo that arrives but cannot be shown (a src the host's image loader
+// does not take) is visible here rather than only in a log.
+//
+// The two buttons differ only in Facing and MaxSize, because those are the
+// two options, and the size line under the picture is what shows MaxSize
+// working (the longer edge is exactly the cap, or smaller).
+//
+// Appended at the end of the chapter for the reason 4.25 was.
+func lessonTakePhoto() Lesson {
+	return Lesson{
+		Title:   "Taking a photo",
+		Summary: "core.TakePhoto: the platform's own camera screen, one picture back, and what each status means.",
+		Body: func(ctx *core.Context) core.View {
+			shot := core.NewState(ctx, core.Photo{})
+			// Whether a request is out: the buttons say so rather than look
+			// idle while the camera is coming up.
+			waiting := core.NewState(ctx, false)
+
+			// The viewfinder half. Off until asked for, so opening the
+			// lesson neither starts a camera nor raises a permission prompt.
+			cam := core.UseCameraRef(ctx)
+			finder := core.NewState(ctx, false)
+			selfie := core.NewState(ctx, false)
+			finderShot := core.NewState(ctx, core.Photo{})
+			finderProblem := core.NewState(ctx, "")
+
+			take := func(opts core.PhotoOptions) func() {
+				return func() {
+					waiting.Set(true)
+					core.TakePhoto(opts, func(p core.Photo) {
+						waiting.Set(false)
+						// A cancel keeps the last picture on screen: backing
+						// out of the camera should not throw away the one
+						// already taken.
+						if p.Status != core.PhotoCancelled || !shot.Get().OK() {
+							shot.Set(p)
+						}
+					})
+				}
+			}
+			p := shot.Get()
+
+			status := "No photo yet."
+			switch {
+			case waiting.Get():
+				status = "The camera is open…"
+			case p.Status == core.PhotoTaken:
+				status = fmt.Sprintf("Taken: %d × %d %s.", p.Width, p.Height, p.MimeType)
+			case p.Status == core.PhotoCancelled:
+				status = "Cancelled: the camera was shown and closed without a picture."
+			case p.Status == core.PhotoDenied:
+				status = "Denied: this app may not use the camera. permission.Camera says where to change that."
+			case p.Status == core.PhotoUnavailable:
+				status = "Unavailable: there is no camera here (the iOS Simulator has none)."
+			case p.Status == core.PhotoFailed:
+				status = "Failed: " + p.Error
+			}
+
+			var picture core.View
+			if p.OK() {
+				picture = core.ImageWithMode(p.Src, core.ContentModeFit,
+					core.Height("240px"),
+					core.BorderRadius(8),
+					core.AccessibilityLabel("The photo you just took"),
+				)
+			}
+			where := ""
+			if p.OK() {
+				where = "In the browser: a data: URI, nothing on disk."
+				if p.Path != "" {
+					where = "Saved at " + p.Path
+				}
+			}
+
+			return core.Column(
+				core.Gap(14),
+				prose("TakePhoto hands the screen to the platform's own camera — the camera app on "+
+					"Android, the system camera on iOS, a capture file chooser in a browser — and calls "+
+					"you back once with the picture. Focus, flash, zoom, retake and the shutter sound "+
+					"are all the platform's, which is why this is the right call for an avatar or a "+
+					"receipt. CameraView is the other one, for drawing over a live preview."),
+				codeBlock(`core.TakePhoto(core.PhotoOptions{MaxSize: 1200}, func(p core.Photo) {
+    if p.OK() {
+        shot.Set(p)      // later: core.Image(p.Src)
+    }
+})`),
+				demoPanel("Each button opens the camera; the picture comes back below.",
+					core.Row(
+						core.Gap(10),
+						comps.Button{Label: "Take a photo", Disabled: waiting.Get(),
+							OnTap: take(core.PhotoOptions{MaxSize: 1200})},
+						comps.Button{Label: "Selfie", Disabled: waiting.Get(), Emphasis: comps.EmphasisOutlined,
+							OnTap: take(core.PhotoOptions{Facing: core.CameraFront, MaxSize: 640})},
+					),
+					caption(status),
+					picture,
+					caption(where),
+				),
+				prose("Src is always something core.Image draws: a file:// URL on a phone, a data: URI "+
+					"in a browser. On a phone Path is the same file, in the app's cache: copy it "+
+					"somewhere of your own to keep it, because the system clears caches when space runs "+
+					"low. Photo.Bytes reads the picture on every host."),
+				prose("MaxSize caps the longer edge. The host scales the picture down, turns it upright "+
+					"and re-encodes it as JPEG before answering, so a 12-megapixel camera does not cost "+
+					"every screen that shows a thumbnail. The first button caps at 1200, the selfie at 640."),
+				prose("When the preview has to be part of your screen — a frame to line a receipt up in, "+
+					"your own shutter button — CameraView draws the live camera in the layout with an "+
+					"overlay on top. A ref from UseCameraRef names it, and Capture takes the picture "+
+					"through the same channel as TakePhoto, so it answers with the same Photo."),
+				codeBlock(`cam := core.UseCameraRef(ctx)
+
+core.CameraView(cam,
+    core.CameraStyle(core.Height("280px")),
+    core.WithOverlay(guide),
+    core.OnError(problem.Set),       // "denied", "unavailable", …
+)
+core.Button("Shoot", func() {
+    cam.Capture(1200, func(p core.Photo) { shot.Set(p) })
+})`),
+				lessonViewfinder(cam, finder, selfie, finderShot, finderProblem),
+				keyPoints(
+					"TakePhoto(opts, done): the platform's camera, one answer per request.",
+					"Statuses: taken, cancelled, denied, unavailable, failed. Only taken carries a picture.",
+					"The camera permission is asked for as part of the call where the platform needs it.",
+					"Src goes straight into core.Image; Path (natives) and Bytes() give you the file.",
+					"MaxSize: scaled, upright JPEG. 0 keeps the camera's own file.",
+					"Facing is a hint; the person can always switch cameras.",
+					"CameraView + UseCameraRef: a live preview in your layout; Capture answers with a Photo.",
+					"The view asks for the camera itself, and CameraActive(false) releases it.",
+				),
+			)
+		},
+	}
+}
+
+// lessonViewfinder is 4.45's live-camera panel: a switch that shows the
+// viewfinder, the preview with a framing guide over it, a shutter and a
+// camera flip, and the last picture taken. Split out of the lesson body
+// because the body already holds the TakePhoto half, and the two share
+// nothing but the Photo type.
+func lessonViewfinder(cam *core.CameraRef, on, selfie core.State[bool],
+	shot core.State[core.Photo], problem core.State[string]) core.View {
+	status := "The viewfinder is off."
+	if on.Get() {
+		status = "Live. Shoot takes the picture from the preview."
+	}
+	if problem.Get() != "" {
+		status = "The camera reports: " + problem.Get()
+	}
+	p := shot.Get()
+	if p.Status != "" && p.Status != core.PhotoTaken {
+		status = "Capture " + string(p.Status) + ": " + p.Error
+	}
+
+	children := []core.View{
+		comps.SwitchRow{Title: "Show the viewfinder", On: on.Get(), OnToggle: func(v bool) {
+			on.Set(v)
+			// Turning it on again is how a refusal is retried, so the last
+			// reason is cleared with it.
+			problem.Set("")
+		}},
+	}
+	if on.Get() {
+		facing := core.CameraRear
+		if selfie.Get() {
+			facing = core.CameraFront
+		}
+		children = append(children,
+			core.CameraView(cam,
+				core.SetFacing(facing),
+				core.CameraStyle(core.Width("100%"), core.Height("280px"), core.BorderRadius(12)),
+				core.OnError(problem.Set),
+				// The overlay: a caption pinned to the top-leading corner,
+				// readable over any scene.
+				core.WithOverlay(core.Text("Line it up",
+					core.TextColor("#FFFFFF"),
+					core.BackgroundColor("#00000099"),
+					core.Padding(8),
+				)),
+			),
+			core.Row(
+				core.Gap(10),
+				comps.Button{Label: "Shoot", OnTap: func() {
+					cam.Capture(1200, func(p core.Photo) { shot.Set(p) })
+				}},
+				comps.Button{Label: "Flip camera", Emphasis: comps.EmphasisOutlined,
+					OnTap: func() { selfie.Set(!selfie.Get()) }},
+			),
+		)
+	}
+	children = append(children, caption(status))
+	if p.OK() {
+		children = append(children,
+			core.ImageWithMode(p.Src, core.ContentModeFit,
+				core.Height("160px"),
+				core.BorderRadius(8),
+				core.AccessibilityLabel("The picture taken from the viewfinder"),
+			),
+			caption(fmt.Sprintf("Captured: %d × %d %s.", p.Width, p.Height, p.MimeType)),
+		)
+	}
+	return demoPanel("A live preview in the layout, with your own shutter.", children...)
 }

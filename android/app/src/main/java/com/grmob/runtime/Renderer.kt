@@ -939,9 +939,17 @@ private fun RenderNodeContent(node: GrMobNode, extra: Modifier) {
             )
         }
 
-        // Camera capture needs a CameraX integration pass of its own; until
-        // then render the styled surface and any overlay so layouts hold up.
-        "CameraView" -> Box(animatedStyle(style).boxModifier(extra)) { RenderChildren(node) }
+        // The live viewfinder (core.CameraView): CameraX's preview filling the
+        // styled box, the overlay drawn over it. The box keeps the node's
+        // style, so before the first frame, and when there is no camera, the
+        // view is its themed fill (black) at its laid-out size. See
+        // GrMobCameraView.kt.
+        // clipContent: the preview is cover-fitted and runs past the box, and
+        // a browser cuts it to the view's corners (its overflow: hidden).
+        "CameraView" -> Box(animatedStyle(style).boxModifier(extra, clipContent = true)) {
+            GrMobCameraPreview(node, Modifier.matchParentSize())
+            RenderChildren(node)
+        }
 
         // The live map (core.MapView). Its Marker children are data rather than
         // composables — GrMobMapView reads them off node.children itself and

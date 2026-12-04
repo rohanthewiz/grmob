@@ -62,7 +62,9 @@ final class Share {
     /// followed down through anything it is presenting (a GrMob Modal drawn
     /// as a sheet is one), because a controller that is already presenting
     /// cannot present a second time.
-    private func topViewController() -> UIViewController? {
+    // Internal rather than private: PhotoCapture presents its camera from the
+    // same place, for the same reason (core.TakePhoto names no control either).
+    func topViewController() -> UIViewController? {
         let window = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)

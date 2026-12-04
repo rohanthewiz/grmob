@@ -55,7 +55,7 @@ Package core's reference is split into 11 topic pages by source file. The index 
 | [Events & focus](core-events.md) | Event props and swipes, host and system events, focus refs and focus order, and scrolling a node into view. | 3 types, 25 functions and methods |
 | [Navigation & overlays](core-navigation.md) | The navigator stack, modals, toasts, deep links and opening URLs. | 4 types, 19 functions and methods |
 | [Accessibility](core-accessibility.md) | Roles, selected, expanded and current states, value ranges and the accessibility audit. | 13 types, 20 functions and methods |
-| [Device services](core-device.md) | Audio, camera, clipboard, the share sheet, haptics, local notifications, compass heading, location, maps, the app lifecycle, and the window's size and fold. | 22 types, 74 functions and methods |
+| [Device services](core-device.md) | Audio, the camera and taking a photo, clipboard, the share sheet, haptics, local notifications, compass heading, location, maps, the app lifecycle, and the window's size and fold. | 27 types, 84 functions and methods |
 
 ## Index
 
@@ -425,6 +425,7 @@ Package core's reference is split into 11 topic pages by source file. The index 
         - [`func ValueOf`](core-accessibility.md#func-valueof)
 - [Device services](core-device.md)
     - [Constants](core-device.md#constants) — `DefaultMapZoom`
+    - [Variables](core-device.md#variables) — `ErrNoPhoto`
     - [`func AlarmAnswered`](core-device.md#func-alarmanswered)
     - [`func AngleDelta`](core-device.md#func-angledelta)
     - [`func AudioLoad`](core-device.md#func-audioload)
@@ -473,6 +474,7 @@ Package core's reference is split into 11 topic pages by source file. The index 
     - [`func StopHeading`](core-device.md#func-stopheading)
     - [`func StopLocation`](core-device.md#func-stoplocation)
     - [`func SweepNotifications`](core-device.md#func-sweepnotifications)
+    - [`func TakePhoto`](core-device.md#func-takephoto)
     - [`func WrapLongitude`](core-device.md#func-wraplongitude)
     - [`func WriteClipboard`](core-device.md#func-writeclipboard)
     - [`type AudioOpt`](core-device.md#type-audioopt)
@@ -483,14 +485,20 @@ Package core's reference is split into 11 topic pages by source file. The index 
     - [`type AudioStatus`](core-device.md#type-audiostatus)
         - [`func CurrentAudioStatus`](core-device.md#func-currentaudiostatus)
     - [`type AudioTrack`](core-device.md#type-audiotrack)
+    - [`type CameraFacing`](core-device.md#type-camerafacing)
+        - [`func CameraFacings`](core-device.md#func-camerafacings)
     - [`type CameraNode`](core-device.md#type-cameranode)
     - [`type CameraProp`](core-device.md#type-cameraprop)
+        - [`func CameraActive`](core-device.md#func-cameraactive)
+        - [`func CameraStyle`](core-device.md#func-camerastyle)
         - [`func OnCapture`](core-device.md#func-oncapture)
         - [`func OnError`](core-device.md#func-onerror)
         - [`func SetFacing`](core-device.md#func-setfacing)
         - [`func WithFlash`](core-device.md#func-withflash)
         - [`func WithOverlay`](core-device.md#func-withoverlay)
         - [`func WithStyle`](core-device.md#func-withstyle)
+    - [`type CameraRef`](core-device.md#type-cameraref)
+        - [`func UseCameraRef`](core-device.md#func-usecameraref)
     - [`type ColorScheme`](core-device.md#type-colorscheme)
     - [`type Fold`](core-device.md#type-fold)
     - [`type FoldOrientation`](core-device.md#type-foldorientation)
@@ -505,6 +513,10 @@ Package core's reference is split into 11 topic pages by source file. The index 
     - [`type Location`](core-device.md#type-location)
         - [`func CurrentLocation`](core-device.md#func-currentlocation)
     - [`type NotificationAlarm`](core-device.md#type-notificationalarm)
+    - [`type Photo`](core-device.md#type-photo)
+    - [`type PhotoOptions`](core-device.md#type-photooptions)
+    - [`type PhotoStatus`](core-device.md#type-photostatus)
+        - [`func PhotoStatuses`](core-device.md#func-photostatuses)
     - [`type Posture`](core-device.md#type-posture)
     - [`type Region`](core-device.md#type-region)
         - [`func ParseRegion`](core-device.md#func-parseregion)

@@ -118,6 +118,9 @@ func ReceiveHostEvent(name string, data map[string]any) {
 	case hostEventShare:
 		receiveShare(data)
 		consumed = true
+	case hostEventPhoto:
+		receivePhoto(data)
+		consumed = true
 	case hostEventNotificationSwept:
 		receiveNotificationSwept(data)
 		consumed = true

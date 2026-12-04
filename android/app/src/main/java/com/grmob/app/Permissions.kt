@@ -469,7 +469,9 @@ object Permissions {
      * this a screen would offer an "Open Settings" button leading to a page
      * with no switch on it.
      */
-    private fun declared(context: Context, wanted: Array<String>): Boolean {
+    // Internal rather than private: PhotoCapture asks the same question about
+    // CAMERA, since declaring it is what makes the camera intent need it.
+    internal fun declared(context: Context, wanted: Array<String>): Boolean {
         val declaredNames = try {
             context.packageManager
                 .getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)

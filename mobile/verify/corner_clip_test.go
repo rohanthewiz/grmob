@@ -23,7 +23,8 @@ import (
 //	                       web     Compose            SwiftUI
 //	Overflow not visible   clips   clips              clips
 //	Image, CodeEditor,     clips   clips              clips      (clipContent)
-//	  TextGrid, MapView
+//	  TextGrid, MapView,
+//	  CameraView
 //	a tappable box         —       clips (ripple)     —
 //	anything else          —       —                  —
 //
@@ -95,6 +96,9 @@ func TestComposeClipsARoundedBoxOnlyWhenItShould(t *testing.T) {
 		{kotlinRenderer, ".boxModifier(extra, gestureModifier(node), clipContent = true),", "Image"},
 		{kotlinRenderer, "s.boxModifier(extra, gestureModifier(node), clipContent = true)\n", "TextGrid"},
 		{kotlinCodeEditor, "s.boxModifier(extra, clipContent = true)", "CodeEditor"},
+		// The preview is cover-fitted past the box; the browser's CameraView
+		// chassis is overflow: hidden.
+		{kotlinRenderer, "boxModifier(extra, clipContent = true)) {\n            GrMobCameraPreview(", "CameraView"},
 	} {
 		if !strings.Contains(codeIn(t, pin.file), pin.expr) {
 			t.Errorf("%s: the %s no longer asks for its clip (%q); a rounded one would "+
@@ -150,8 +154,8 @@ func TestSwiftUIClipsARoundedBoxOnlyWhenItShould(t *testing.T) {
 				"rounded one would spill past corners a browser cuts it to", pin.file, pin.what)
 		}
 	}
-	if n := strings.Count(codeIn(t, swiftRenderer), "clipsContent: true"); n != 2 {
-		t.Errorf("%s: %d grMobBox calls pass clipsContent, want 2 (Image, TextGrid)",
+	if n := strings.Count(codeIn(t, swiftRenderer), "clipsContent: true"); n != 3 {
+		t.Errorf("%s: %d grMobBox calls pass clipsContent, want 3 (Image, TextGrid, CameraView)",
 			swiftRenderer, n)
 	}
 }

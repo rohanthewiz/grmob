@@ -349,6 +349,59 @@ neither is something an app should duplicate. `mobile/verify` holds the
 three shells' spellings of the event, the commands and the reply keys to
 core's, and requires each dispatcher's arm.
 
+## Camera
+
+Two ways to get a picture, which share one channel and one result type.
+
+`core.TakePhoto(opts, done)` hands the screen to the platform's own camera
+and calls `done(core.Photo)` once. It is the right call for one picture (an
+avatar, a receipt): focus, flash, zoom and the retake step are the
+platform's, and the app carries no camera code.
+
+```go
+components.Button{Label: "Take a photo", OnTap: func() {
+    core.TakePhoto(core.PhotoOptions{MaxSize: 1600}, func(p core.Photo) {
+        if p.OK() { avatar.Set(p.Src) } // core.Image(avatar.Get())
+    })
+}}
+```
+
+`core.CameraView(ref, …)` is a live viewfinder in the layout, with an overlay
+over it, for screens where the preview is part of the app. `cam :=
+core.UseCameraRef(ctx)` names it, and `cam.Capture(maxSize, done)` takes the
+picture from it.
+
+Both send the `"photo"` system event with an `id` (plus `facing` and
+`maxSize` for TakePhoto, or `camera` — the view's id — and `maxSize` for a
+capture), and every shell answers with the `"photo"` host event carrying that
+`id`, a `status` (`taken`, `cancelled`, `denied`, `unavailable`, `failed`)
+and, when taken, `src`, `path`, `mime`, `width` and `height`.
+
+| Shell | TakePhoto | CameraView | The picture |
+|---|---|---|---|
+| Android | `ACTION_IMAGE_CAPTURE` into a FileProvider URI (the camera app) | CameraX `Preview` + `ImageCapture` in a `PreviewView` | `cacheDir/grmob-photos/*.jpg`, `src` a `file://` URL |
+| iOS | `UIImagePickerController(.camera)` | `AVCaptureSession` + `AVCapturePhotoOutput` | `Caches/grmob-photos/*.jpg`, `src` a `file://` URL |
+| Browser | `<input type=file accept=image/* capture>` | `getUserMedia` into a `<video>`, a frame drawn to a canvas | a `data:` URI in `src`, no `path` |
+| Headless | `unavailable` at once | a black box | — |
+
+`MaxSize` caps the longer edge: the shell scales, rotates upright and
+re-encodes as JPEG before it answers, so `Width` and `Height` are the
+picture as displayed. The camera permission is asked for as part of the
+call or when the view appears, where the platform needs it. On Android
+`ACTION_IMAGE_CAPTURE` refuses an app that declares `CAMERA` without holding
+it, which is why `TakePhoto` asks there too. A device with no camera (the
+iOS Simulator) answers `unavailable`, not `denied`: both iOS paths look for a
+capture device before reading the authorization, because the Simulator
+reports access as refused.
+
+Files in the cache are the app's to read and copy (`Photo.Bytes()` reads them
+on every host) and the system's to purge, so an app that keeps a picture
+copies it. Android can kill the app's process while the camera app is in
+front; the process that comes back has no pending request, and the picture
+stays unreported in the cache. `mobile/verify` holds the shells to the event's
+keys and statuses and to the `CameraView` props each preview reads;
+`wasm/verify/photo_test.mjs` and `camera_test.mjs` drive the browser half.
+
 ## Keystore
 
 The `keystore` package keeps small secrets — a bearer token, an API key — in

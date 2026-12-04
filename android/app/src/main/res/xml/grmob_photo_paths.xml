@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The one directory core.TakePhoto's FileProvider may hand out: the app's
+     cache/grmob-photos/, where PhotoCapture.kt has the camera app write. Kept
+     to that directory rather than the whole cache so a grant can never reach
+     any other cached file. -->
+<paths>
+    <cache-path name="photos" path="grmob-photos/" />
+</paths>

@@ -10,7 +10,7 @@ import "github.com/rohanthewiz/grmob/internal/testreset"
 // Each of these owns a record or a table that outlives any one Context: the
 // device records (window, lifecycle, audio, heading, location), whose last
 // report a later test's first render would otherwise read as its own, and
-// the pending host requests (clipboard reads, shares, notification sweeps),
+// the pending host requests (clipboard reads, shares, photos, notification sweeps),
 // which a later test's host answer could otherwise land on. The concern
 // collector is not here: it is public (ClearConcerns), and grmobtest calls it
 // directly.
@@ -26,5 +26,6 @@ func init() {
 	testreset.Register("core.resetLocationForTest", resetLocationForTest)
 	testreset.Register("core.resetClipboardForTest", resetClipboardForTest)
 	testreset.Register("core.resetShareForTest", resetShareForTest)
+	testreset.Register("core.resetPhotoForTest", resetPhotoForTest)
 	testreset.Register("core.resetSweepsForTest", resetSweepsForTest)
 }

@@ -210,10 +210,15 @@ struct RenderNode: View {
                         (node.style?.accessibilityLabel ?? "").isEmpty
                             ? node.stringProp("alt") : "")
 
-            // Camera capture needs an AVFoundation integration pass of its
-            // own; until then render the styled surface and any overlay so
-            // layouts hold up.
-            case "CameraView": ZStack(alignment: .topLeading) { PlainChildren(node: node) }.grMobBox(node.style, grow: grow)
+            // The live viewfinder (core.CameraView).
+            case "CameraView":
+                ZStack(alignment: .topLeading) {
+                    // The live preview fills the box under the overlay; see
+                    // GrMobCameraView.swift. Before the first frame, and with
+                    // no camera (the Simulator), the box is its themed fill.
+                    GrMobCameraPreview(node: node)
+                    PlainChildren(node: node)
+                }.grMobBox(node.style, grow: grow, clipsContent: true)
 
             // The live map (core.MapView). Its Marker children are data rather
             // than views — GrMobMapView reads them off node.children itself and
