@@ -1076,15 +1076,6 @@ defect, which then becomes its own Open item.
     switch while scanning and UPC-A reported as `upca`, and Chrome on
     Android. Headless Chrome on macOS has also run the real BarcodeDetector,
     against a fake camera playing a QR.
-- **N-185** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value medium
-  **CI's Android cache and CameraX.** The app now depends on
-  `androidx.camera:camera-{camera2,lifecycle,view}:1.4.2`, and since
-  `2026-1205-1545-onbarcode-host-detectors` also
-  `com.google.mlkit:barcode-scanning:17.3.0`. Locally an `--offline` build
-  failed until one online `installDebug` fetched the runtime classpath. The
-  same was true for ML Kit: sources.sh and lint.sh both skipped until one
-  online `printVerifyClasspath` / `lintDebug` ran. Check that CI's Android job still compiles and lints
-  rather than taking the cache-miss skip (lint.sh's remedy line).
 
 ## Roadmap
 
@@ -1246,6 +1237,22 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-185** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value medium
+  · closed 2026-12-05, `2026-1205-1545-onbarcode-host-detectors` — passed. CI
+  run 47572686876 on `1868149` (CameraX and ML Kit both in the classpath)
+  compiled both Kotlin stages ("OK: com.grmob.runtime and com.grmob.app
+  compile") and linted strictly ("OK: Android lint found no errors (0
+  errors, 62 warnings, 5 hints)"); neither took the cache-miss skip. The
+  item as it stood:
+  **CI's Android cache and CameraX.** The app now depends on
+  `androidx.camera:camera-{camera2,lifecycle,view}:1.4.2`, and since
+  `2026-1205-1545-onbarcode-host-detectors` also
+  `com.google.mlkit:barcode-scanning:17.3.0`. Locally an `--offline` build
+  failed until one online `installDebug` fetched the runtime classpath. The
+  same was true for ML Kit: sources.sh and lint.sh both skipped until one
+  online `printVerifyClasspath` / `lintDebug` ran. Check that CI's Android job still compiles and lints
+  rather than taking the cache-miss skip (lint.sh's remedy line).
 
 - **N-177** · raised `2026-1202-1548-n174-ios-quiet-containers-button-label` · value low
   · closed 2026-12-02, `2026-1202-2027-n178-n177-n170-unsized-image-alarm-banner-column-percent-width` — confirmed and repaired. A temporary log
