@@ -1076,6 +1076,12 @@ defect, which then becomes its own Open item.
     switch while scanning and UPC-A reported as `upca`, and Chrome on
     Android. Headless Chrome on macOS has also run the real BarcodeDetector,
     against a fake camera playing a QR.
+  - Tutorial 4.46 "Scanning a code" (`2026-1205-1626-tutorial-scanning-lesson`)
+    on a device with a real camera: pair by scanning 4.23's QR on a second
+    screen, and in the counter, a product barcode shown, taken away for more
+    than a second and shown again counts ×2 while one held in view stays ×1.
+    So far it has only run in go tests and in headless Chrome with no camera
+    ("unavailable", the paste fallback).
 
 ## Roadmap
 

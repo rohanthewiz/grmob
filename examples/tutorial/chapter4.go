@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -79,6 +80,7 @@ func chapter4() Chapter {
 			lessonShoppingCart(),
 			lessonBibleStudy(),
 			lessonTakePhoto(),
+			lessonScanCode(),
 		},
 	}
 }
@@ -7676,7 +7678,8 @@ core.Button("Shoot", func() {
 				prose("OnBarcode makes the same viewfinder a scanner. The platform's own detector reads "+
 					"the preview — ML Kit on Android, AVFoundation on iOS, BarcodeDetector in Chrome — "+
 					"and your callback hears each code once as it comes into view. Turn the view off "+
-					"in the callback when one code is all the screen wants."),
+					"in the callback when one code is all the screen wants. 4.46 builds whole "+
+					"scanner screens on it."),
 				codeBlock(`core.CameraView(cam,
     core.OnBarcode(func(code core.Barcode) {
         link.Set(code.Text)          // code.Format is core.BarcodeQR
@@ -7778,4 +7781,368 @@ func lessonViewfinder(cam *core.CameraRef, on, selfie core.State[bool],
 		)
 	}
 	return demoPanel("A live preview in the layout, with your own shutter.", children...)
+}
+
+// --- 4.46 ----------------------------------------------------------------
+
+// 4.46 — core.OnBarcode as a screen of its own. 4.45's "Scan codes" switch
+// shows the prop on a viewfinder that was already there; this lesson builds
+// the two shapes a scanner screen actually takes:
+//
+//	one-shot   pair a device: QR only, check the text, close on the first
+//	           good code. The camera is in the layout only while scanning.
+//	running    count stock: product formats only, the view stays up, and
+//	           every report is one more on the tally.
+//
+// The two demos share nothing but the camera, and only one may hold it, so a
+// single mode state says which scanner is up. Starting one replaces the
+// other, which takes the other's CameraView out of the tree and releases it.
+//
+// The view is added and removed rather than kept with CameraActive(false)
+// because an inactive viewfinder is still a black box in the layout. That is
+// right for a screen whose whole point is the camera (barcode.go's example
+// does it), and wrong for a lesson page where the scanner is one panel among
+// several.
+//
+// Each scanner keeps its own OnError reason. The paste fallback belongs to
+// the pairing panel, and a counting run that hit "unsupported" should not
+// leave the pairing panel offering to paste a link nobody asked about.
+//
+// Appended at the end of the chapter for the reason 4.25 was.
+func lessonScanCode() Lesson {
+	return Lesson{
+		Title:   "Scanning a code",
+		Summary: "core.OnBarcode: a viewfinder that reads QR and product codes with the platform's own detector, and a way in where it cannot.",
+		Body: func(ctx *core.Context) core.View {
+			// Hooks first and unconditionally, as in every lesson. Nothing
+			// here starts a camera: mode opens on scanIdle, so opening the
+			// lesson raises no permission prompt.
+			mode := core.NewState(ctx, scanIdle)
+			paired := core.NewState(ctx, "")
+			refused := core.NewState(ctx, "")
+			pairProblem := core.NewState(ctx, "")
+			pasted := core.NewState(ctx, "")
+			counted := core.NewState(ctx, []countedCode(nil))
+			countProblem := core.NewState(ctx, "")
+
+			return core.Column(
+				core.Gap(14),
+				prose("4.45 showed OnBarcode on a viewfinder that was already there. A scanner "+
+					"screen usually takes one of two shapes: one that wants a single code and "+
+					"then closes, like pairing a device, and one that keeps reading, like "+
+					"counting stock. This lesson builds both."),
+				prose("The pairing scanner asks for QR codes only. Naming the formats makes the "+
+					"detector faster, since it checks fewer kinds of code per frame, and safer: a "+
+					"product barcode cannot be read as a pairing code by accident. Any QR can "+
+					"still hold any text, so the callback checks the link before acting on it."),
+				codeBlock(`if scanning.Get() {
+    core.CameraView(
+        core.OnBarcode(func(code core.Barcode) {
+            host, ok := pairingHost(code.Text)
+            if !ok {
+                refused.Set(code.Text) // keep looking
+                return
+            }
+            paired.Set(host)
+            scanning.Set(false) // the view leaves; the camera is released
+        }, core.BarcodeQR),
+        core.OnError(problem.Set), // "unsupported", "denied", …
+    )
+}`),
+				scanPairPanel(mode, paired, refused, pairProblem, pasted),
+				prose("The detector sees a code in view on every frame. The host reports it once as "+
+					"it comes into view, and again only after it has been out of view for a second "+
+					"(core.BarcodeQuietMs). So holding a can in front of the camera counts one, "+
+					"and taking it away and showing it again counts two. Two different codes in "+
+					"view at once are two reports."),
+				codeBlock(`core.CameraView(
+    core.OnBarcode(func(code core.Barcode) {
+        tally.Set(addCount(tally.Get(), code))
+    }, core.BarcodeEAN13, core.BarcodeEAN8, core.BarcodeUPCA, core.BarcodeUPCE),
+)`),
+				scanCountPanel(mode, counted, countProblem),
+				prose("Some hosts cannot scan. A browser without BarcodeDetector (Firefox, desktop "+
+					"Safari) still shows the preview, and OnError hears \"unsupported\" once. "+
+					"Plan a way in that needs no camera: the pairing panel then offers a field to "+
+					"paste the link into, and the same check decides."),
+				prose("A report can arrive from a frame the host already had in flight after you "+
+					"stop scanning. Both callbacks here first check that their scanner is still the "+
+					"one running, so a late report does nothing."),
+				keyPoints(
+					"OnBarcode(fn, formats…) on a CameraView: the host's detector reads every preview frame.",
+					"Name the formats you want. It is faster, and it keeps out codes you did not ask for.",
+					"One report as a code comes into view, another only after a second out of view.",
+					"Check Text before acting on it: a QR can hold anything.",
+					"One code wanted: stop scanning in the callback, and ignore a late report.",
+					"OnError \"unsupported\": the preview runs but cannot scan. Offer typing or pasting.",
+				),
+			)
+		},
+	}
+}
+
+// Which of 4.46's scanners holds the camera. Strings rather than an iota so a
+// failing test prints a word.
+const (
+	scanIdle  = ""
+	scanPair  = "pair"
+	scanCount = "count"
+)
+
+// scanRetailFormats are the codes printed on things a shop sells. The
+// counting scanner names exactly these, so a QR on a box's side (a link to a
+// manual, say) is not counted as stock.
+var scanRetailFormats = []core.BarcodeFormat{
+	core.BarcodeEAN13, core.BarcodeEAN8, core.BarcodeUPCA, core.BarcodeUPCE,
+}
+
+// countedCode is one row of 4.46's tally: a code and how many times the host
+// reported it. Format is part of the identity, because the same digits read as
+// EAN-13 and as UPC-A are different reports.
+type countedCode struct {
+	code core.Barcode
+	seen int
+}
+
+// addCount returns the tally with one more report of code: an existing row's
+// count goes up, a new code goes on the end. It returns a new slice and never
+// writes to the one it was given, because that slice is what State is holding,
+// and the reconciler compares the previous pass against it.
+func addCount(tally []countedCode, code core.Barcode) []countedCode {
+	out := slices.Clone(tally)
+	for i := range out {
+		if out[i].code == code {
+			out[i].seen++
+			return out
+		}
+	}
+	return append(out, countedCode{code: code, seen: 1})
+}
+
+// pairingHost reads a pairing link and returns the host it names. It accepts
+// the two shapes 4.23 uses:
+//
+//	https://grmob.example/pair?t=9f2c1a&host=studio.local   route in the path
+//	cats://pair?t=9f2c1a&host=studio.local                  route as the host
+//
+// Both need a token (t) and a host. Anything else, including a valid URL to
+// somewhere else, is not a pairing link. The check is the scanner's half of
+// a contract a real app keeps on its server too: here it is what tells the
+// person "that is not the code you want" before anything is sent anywhere.
+func pairingHost(text string) (string, bool) {
+	u, err := url.Parse(strings.TrimSpace(text))
+	if err != nil || u.Scheme == "" {
+		return "", false
+	}
+	inPath := u.Path == "/pair"
+	asHost := u.Host == "pair" && (u.Path == "" || u.Path == "/")
+	if !inPath && !asHost {
+		return "", false
+	}
+	q := u.Query()
+	if q.Get("t") == "" || q.Get("host") == "" {
+		return "", false
+	}
+	return q.Get("host"), true
+}
+
+// scanProblemText says what a scanner's OnError reason means for the person,
+// and what to do instead. withPaste is whether the panel has a paste field to
+// point at.
+func scanProblemText(reason string, withPaste bool) string {
+	instead := ""
+	if withPaste {
+		instead = " Paste the link instead."
+	}
+	switch reason {
+	case "unsupported":
+		return "This browser can show the camera but cannot read codes." + instead
+	case "denied":
+		return "The camera was refused. permission.Camera says where to change that." + instead
+	case "unavailable":
+		return "There is no camera here." + instead
+	}
+	return "The camera reports: " + reason + "." + instead
+}
+
+// scanShorten cuts a scanned text down for a caption. A QR can hold a few
+// thousand characters, and the caption only needs enough to recognise it.
+// It counts runes, so a multi-byte character is never cut in half.
+func scanShorten(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max]) + "…"
+}
+
+// scanFrame is the overlay both of 4.46's scanners draw over the preview: a
+// square to aim with and a line saying what to aim at. The overlay is laid
+// out from the viewfinder's top-leading corner, so it fills the view and
+// centres its contents itself.
+//
+// Padding(0) on both columns because the theme gives a Column screen-level
+// padding, which would push the square off-centre in a 280px view.
+func scanFrame(hint string) core.View {
+	return core.Column(
+		core.Width("100%"), core.Height("100%"), core.Padding(0), core.Gap(10),
+		core.Justify(core.JustifyCenter), core.AlignItemsProp(core.AlignItemsCenter),
+		core.Column(
+			core.Width("160px"), core.Height("160px"), core.Padding(0),
+			core.BorderWidth(3), core.BorderColor("#FFFFFF"), core.BorderRadius(16),
+		),
+		core.Text(hint,
+			core.TextColor("#FFFFFF"),
+			core.BackgroundColor("#00000099"),
+			core.Padding(6),
+		),
+	)
+}
+
+// scanViewfinderStyle is the size both scanners draw at: the same box as
+// 4.45's viewfinder, so the lessons look alike.
+func scanViewfinderStyle() core.CameraProp {
+	return core.CameraStyle(core.Width("100%"), core.Height("280px"), core.BorderRadius(12))
+}
+
+// scanPairPanel is 4.46's one-shot scanner. Its states:
+//
+//	idle, nothing paired      "Scan a pairing code"
+//	scanning                  viewfinder + Cancel; a wrong QR is named and the
+//	                          scan goes on
+//	paired                    "Paired with <host>." + "Scan again"
+//	OnError reported          the reason, and a field to paste the link into
+//
+// accept is the one place a link becomes a pairing, used by both the camera
+// and the paste field, so the two cannot disagree about what counts.
+func scanPairPanel(mode, paired, refused, problem, pasted core.State[string]) core.View {
+	accept := func(text string) {
+		host, ok := pairingHost(text)
+		if !ok {
+			refused.Set(text)
+			return
+		}
+		paired.Set(host)
+		refused.Set("")
+		pasted.Set("")
+		problem.Set("")
+		mode.Set(scanIdle)
+	}
+
+	scanning := mode.Get() == scanPair
+	var children []core.View
+	if scanning {
+		children = append(children,
+			core.CameraView(
+				core.OnBarcode(func(code core.Barcode) {
+					// A late report, from a frame the host had in flight
+					// when the scan ended, must not pair a second time.
+					if mode.Get() != scanPair {
+						return
+					}
+					accept(code.Text)
+				}, core.BarcodeQR),
+				core.OnError(problem.Set),
+				scanViewfinderStyle(),
+				core.WithOverlay(scanFrame("Point at a pairing QR code")),
+			),
+			comps.Button{Label: "Cancel", Emphasis: comps.EmphasisOutlined,
+				OnTap: func() { mode.Set(scanIdle) }},
+		)
+	} else {
+		label := "Scan a pairing code"
+		if paired.Get() != "" {
+			label = "Scan again"
+		}
+		children = append(children, comps.Button{Label: label, OnTap: func() {
+			// Starting a scan clears what the last one left, including the
+			// last OnError reason: trying again is how a refusal is retried.
+			mode.Set(scanPair)
+			refused.Set("")
+			problem.Set("")
+		}})
+	}
+
+	status := "Not paired. Open 4.23 on a second screen and scan its code."
+	switch {
+	case refused.Get() != "":
+		status = fmt.Sprintf("“%s” is not a pairing link.", scanShorten(refused.Get(), 60))
+		if scanning {
+			status += " Still looking."
+		}
+	case scanning:
+		status = "Looking for a QR code…"
+	case paired.Get() != "":
+		status = "Paired with " + paired.Get() + "."
+	}
+	children = append(children, caption(status))
+
+	// The way in that needs no camera. It stays after Cancel, because a
+	// person whose browser cannot scan still has a link to pair with.
+	if problem.Get() != "" {
+		children = append(children,
+			caption(scanProblemText(problem.Get(), true)),
+			core.Input(pasted.Get(), "Paste a pairing link", pasted.Set),
+			comps.Button{Label: "Pair", Emphasis: comps.EmphasisOutlined,
+				OnTap: func() { accept(pasted.Get()) }},
+		)
+	}
+	return demoPanel("Scan 4.23's QR code from another screen. Any other QR is named and refused.", children...)
+}
+
+// scanCountPanel is 4.46's running scanner: the view stays up and each
+// report adds to the tally. Rows are keyed by format and text, the tally's
+// identity, so a count going up is one changed badge rather than a list
+// rebuilt.
+func scanCountPanel(mode core.State[string], counted core.State[[]countedCode], problem core.State[string]) core.View {
+	counting := mode.Get() == scanCount
+	var children []core.View
+	if counting {
+		children = append(children,
+			core.CameraView(
+				core.OnBarcode(func(code core.Barcode) {
+					if mode.Get() != scanCount {
+						return
+					}
+					counted.Set(addCount(counted.Get(), code))
+				}, scanRetailFormats...),
+				core.OnError(problem.Set),
+				scanViewfinderStyle(),
+				core.WithOverlay(scanFrame("Show each barcode, then take it away")),
+			),
+			comps.Button{Label: "Stop", Emphasis: comps.EmphasisOutlined,
+				OnTap: func() { mode.Set(scanIdle) }},
+		)
+	} else {
+		children = append(children, comps.Button{Label: "Start counting", OnTap: func() {
+			mode.Set(scanCount)
+			problem.Set("")
+		}})
+	}
+	if problem.Get() != "" {
+		children = append(children, caption(scanProblemText(problem.Get(), false)))
+	}
+
+	tally := counted.Get()
+	scans := 0
+	rows := []core.PropsAndChildren{core.Gap(6)}
+	for _, c := range tally {
+		scans += c.seen
+		rows = append(rows, core.Keyed(string(c.code.Format)+":"+c.code.Text, comps.ListRow{
+			Title:    c.code.Text,
+			Subtitle: strings.ToUpper(string(c.code.Format)),
+			Trailing: comps.Badge{Text: fmt.Sprintf("×%d", c.seen)},
+		}))
+	}
+	if len(tally) == 0 {
+		children = append(children, caption("Nothing counted yet. Any product barcode will do."))
+	} else {
+		children = append(children,
+			core.Column(rows...),
+			caption(fmt.Sprintf("%d codes, %d scans.", len(tally), scans)),
+			comps.Button{Label: "Clear", Emphasis: comps.EmphasisGhost,
+				OnTap: func() { counted.Set(nil) }},
+		)
+	}
+	return demoPanel("Count the barcodes on whatever is nearby. Show one twice to count it twice.", children...)
 }

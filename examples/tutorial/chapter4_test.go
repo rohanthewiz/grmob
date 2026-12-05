@@ -3787,3 +3787,219 @@ func TestBibleStudyLesson(t *testing.T) {
 	}
 	grmobtest.NoConcerns(t)
 }
+
+// --- 4.46 ----------------------------------------------------------------
+
+// scanCamera returns the CameraView on screen, or nil. 4.46 draws at most one,
+// because its two scanners take turns with the camera.
+func scanCamera(app *grmobtest.Driver) *node {
+	return grmobtest.Find(app.Tree(), func(n *node) bool { return n.Type == "CameraView" })
+}
+
+// scanReport delivers a host's report to the scanner on screen, in the wire
+// shape every host builds: the format, a newline, the text. It goes through
+// the view's onBarcode callback, so core's decoding (and its refusal of a
+// format the view did not ask for) is part of what is tested.
+func scanReport(t *testing.T, app *grmobtest.Driver, format core.BarcodeFormat, text string) {
+	t.Helper()
+	cam := scanCamera(app)
+	if cam == nil {
+		t.Fatal("no CameraView on screen to report a code to")
+	}
+	id, ok := cam.Props["onBarcode"].(string)
+	if !ok {
+		t.Fatalf("the CameraView is not a scanner: %#v", cam.Props)
+	}
+	app.Manager().DispatchTextCallback(id, string(format)+"\n"+text)
+}
+
+// scanError delivers an OnError reason to the viewfinder on screen.
+func scanError(t *testing.T, app *grmobtest.Driver, reason string) {
+	t.Helper()
+	cam := scanCamera(app)
+	if cam == nil {
+		t.Fatal("no CameraView on screen to report an error from")
+	}
+	id, ok := cam.Props["onCameraError"].(string)
+	if !ok {
+		t.Fatalf("the CameraView has no OnError: %#v", cam.Props)
+	}
+	app.Manager().DispatchTextCallback(id, reason)
+}
+
+// 4.46's one-shot scanner. What it claims: opening the lesson starts no
+// camera; the scanner asks the host for QR codes only; a QR that is not a
+// pairing link is named and the scan goes on; a pairing link pairs and takes
+// the camera away. A product code is never delivered, because the view did
+// not ask for one, and core drops it before the callback.
+func TestScanLessonPairsOnThePairingLinkAndNothingElse(t *testing.T) {
+	app := newApp(t)
+	openLesson(t, app, "Scanning a code")
+
+	if scanCamera(app) != nil {
+		t.Fatal("opening the lesson must not start a camera")
+	}
+
+	app.Tap("Scan a pairing code")
+	if got := scanCamera(app).Props["barcodes"]; got != "qr" {
+		t.Errorf("the pairing scanner asks for %v, want only qr", got)
+	}
+
+	scanReport(t, app, core.BarcodeEAN13, "4006381333931")
+	if hasTextContaining(app.Tree(), "4006381333931") {
+		t.Error("a product code reached a QR-only scanner")
+	}
+
+	scanReport(t, app, core.BarcodeQR, "https://example.com/menu")
+	if !hasTextContaining(app.Tree(), "is not a pairing link. Still looking.") {
+		t.Error("a QR that is not a pairing link should be named, and the scan go on")
+	}
+	if scanCamera(app) == nil {
+		t.Fatal("a refused code must not end the scan")
+	}
+
+	// The payload 4.23 draws, so the two lessons can be used together.
+	scanReport(t, app, core.BarcodeQR, "https://grmob.example/pair?t=9f2c1a&host=studio.local")
+	if scanCamera(app) != nil {
+		t.Error("pairing must take the viewfinder away and release the camera")
+	}
+	if !app.Shows("Paired with studio.local.") {
+		t.Error("the caption should name the paired host")
+	}
+	app.Tap("Scan again")
+	if scanCamera(app) == nil {
+		t.Error("Scan again should bring the viewfinder back")
+	}
+	app.Tap("Cancel")
+	if scanCamera(app) != nil {
+		t.Error("Cancel should take the viewfinder away")
+	}
+	grmobtest.NoConcerns(t)
+}
+
+// Where the host cannot scan, OnError hears "unsupported" and the lesson
+// offers to paste the link. The pasted link goes through the same check as a
+// scanned one, and the field stays after Cancel, since a browser that cannot
+// scan still leaves the person with a link to pair with.
+func TestScanLessonOffersPasteWhereTheHostCannotScan(t *testing.T) {
+	app := newApp(t)
+	openLesson(t, app, "Scanning a code")
+
+	app.Tap("Scan a pairing code")
+	scanError(t, app, "unsupported")
+	if !hasTextContaining(app.Tree(), "cannot read codes. Paste the link instead.") {
+		t.Fatal("unsupported should say so and point at the paste field")
+	}
+	app.Tap("Cancel")
+
+	app.Type("Paste a pairing link", "not a link")
+	app.Tap("Pair")
+	if !hasTextContaining(app.Tree(), "“not a link” is not a pairing link.") {
+		t.Error("a pasted non-link should be refused by the same check")
+	}
+
+	app.Type("Paste a pairing link", "cats://pair?t=1&host=den.local")
+	app.Tap("Pair")
+	if !app.Shows("Paired with den.local.") {
+		t.Error("a pasted pairing link should pair")
+	}
+	if hasTextContaining(app.Tree(), "Paste the link instead") {
+		t.Error("pairing should clear the fallback")
+	}
+	grmobtest.NoConcerns(t)
+}
+
+// 4.46's running scanner. Every report the host makes is one more on the
+// tally; the host's quiet window is what makes a report mean "shown again",
+// and that rule is pinned on each host (mobile/verify, wasm/verify), not
+// here. What is pinned here: the retail formats are the ones asked for, a
+// repeat raises a row's count rather than adding a row, the same digits in
+// another format are another row, and Stop releases the camera without
+// losing the tally.
+func TestScanLessonCountsEachReportOfAProductCode(t *testing.T) {
+	app := newApp(t)
+	openLesson(t, app, "Scanning a code")
+
+	app.Tap("Start counting")
+	if got := scanCamera(app).Props["barcodes"]; got != "ean13,ean8,upca,upce" {
+		t.Errorf("the counting scanner asks for %v, want the four retail formats", got)
+	}
+
+	scanReport(t, app, core.BarcodeEAN13, "4006381333931")
+	scanReport(t, app, core.BarcodeEAN13, "4006381333931")
+	scanReport(t, app, core.BarcodeUPCA, "036000291452")
+	scanReport(t, app, core.BarcodeQR, "https://example.com/manual") // not asked for
+
+	if !app.Shows("2 codes, 3 scans.") {
+		t.Error("two ean13 reports and one upca should be 2 codes and 3 scans")
+	}
+	if !app.Shows("×2") || !app.Shows("×1") {
+		t.Error("each row's badge should show its own count")
+	}
+
+	app.Tap("Stop")
+	if scanCamera(app) != nil {
+		t.Error("Stop should take the viewfinder away")
+	}
+	if !app.Shows("2 codes, 3 scans.") {
+		t.Error("stopping must keep the tally")
+	}
+	app.Tap("Clear")
+	if !hasTextContaining(app.Tree(), "Nothing counted yet.") {
+		t.Error("Clear should empty the tally")
+	}
+	grmobtest.NoConcerns(t)
+}
+
+// Starting one scanner stops the other: there is one camera, and a lesson
+// that drew two viewfinders would ask each host to open it twice.
+func TestScanLessonRunsOneScannerAtATime(t *testing.T) {
+	app := newApp(t)
+	openLesson(t, app, "Scanning a code")
+
+	app.Tap("Scan a pairing code")
+	app.Tap("Start counting")
+	cams := grmobtest.FindAll(app.Tree(), grmobtest.OfType("CameraView"))
+	if len(cams) != 1 || cams[0].Props["barcodes"] != "ean13,ean8,upca,upce" {
+		t.Fatalf("want only the counting viewfinder, got %d viewfinders", len(cams))
+	}
+	grmobtest.NoConcerns(t)
+}
+
+func TestPairingHostReadsBothLinkShapesAndNothingElse(t *testing.T) {
+	for _, c := range []struct {
+		in, host string
+		ok       bool
+	}{
+		{"https://grmob.example/pair?t=9f2c1a&host=studio.local", "studio.local", true},
+		{"cats://pair?t=9f2c1a&host=studio.local", "studio.local", true},
+		{"  cats://pair?t=1&host=den.local\n", "den.local", true},   // a pasted link's whitespace
+		{"https://grmob.example/pair?host=studio.local", "", false}, // no token
+		{"https://grmob.example/pair?t=9f2c1a", "", false},          // no host
+		{"https://grmob.example/menu?t=1&host=x", "", false},        // another route
+		{"pair?t=1&host=x", "", false},                              // no scheme
+		{"hello", "", false},
+		{"", "", false},
+	} {
+		host, ok := pairingHost(c.in)
+		if host != c.host || ok != c.ok {
+			t.Errorf("pairingHost(%q) = %q, %v; want %q, %v", c.in, host, ok, c.host, c.ok)
+		}
+	}
+}
+
+func TestAddCountNeverWritesToTheSliceItWasGiven(t *testing.T) {
+	code := core.Barcode{Format: core.BarcodeEAN13, Text: "4006381333931"}
+	first := addCount(nil, code)
+	second := addCount(first, code)
+	if first[0].seen != 1 {
+		t.Errorf("the earlier tally changed to %d; State still holds it", first[0].seen)
+	}
+	if second[0].seen != 2 {
+		t.Errorf("a repeat should raise the count to 2, got %d", second[0].seen)
+	}
+	upca := addCount(second, core.Barcode{Format: core.BarcodeUPCA, Text: "4006381333931"})
+	if len(upca) != 2 {
+		t.Errorf("the same digits in another format are another row; got %d rows", len(upca))
+	}
+}
