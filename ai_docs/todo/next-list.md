@@ -1069,11 +1069,13 @@ defect, which then becomes its own Open item.
   - A phone browser: the capture input opening the camera (rear and
     front), and the cancel event; only the sandbox has driven it.
   - core.OnBarcode (`2026-1205-1545-onbarcode-host-detectors`). ML Kit
-    through ImageAnalysis on the Fold 6. cats-mobile's pair screen is the
-    ready-made check (cats-mobile N-001). Also AVCaptureMetadataOutput on an
-    iPhone, including a facing switch while scanning and UPC-A reported as
-    `upca`, and Chrome on Android. Only headless Chrome on macOS has run a
-    real detector so far: BarcodeDetector read a fake camera playing a QR.
+    through ImageAnalysis passed on the Fold 6 on 2026-12-05: cats-mobile's
+    pair screen read a `catctl pair` QR off a laptop screen and paired
+    (cats-mobile N-001), and the permission prompt came from the view itself.
+    Still to run: AVCaptureMetadataOutput on an iPhone, including a facing
+    switch while scanning and UPC-A reported as `upca`, and Chrome on
+    Android. Headless Chrome on macOS has also run the real BarcodeDetector,
+    against a fake camera playing a QR.
 - **N-185** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value medium
   **CI's Android cache and CameraX.** The app now depends on
   `androidx.camera:camera-{camera2,lifecycle,view}:1.4.2`, and since
