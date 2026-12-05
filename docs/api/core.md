@@ -55,7 +55,7 @@ Package core's reference is split into 11 topic pages by source file. The index 
 | [Events & focus](core-events.md) | Event props and swipes, host and system events, focus refs and focus order, and scrolling a node into view. | 3 types, 25 functions and methods |
 | [Navigation & overlays](core-navigation.md) | The navigator stack, modals, toasts, deep links and opening URLs. | 4 types, 19 functions and methods |
 | [Accessibility](core-accessibility.md) | Roles, selected, expanded and current states, value ranges and the accessibility audit. | 13 types, 20 functions and methods |
-| [Device services](core-device.md) | Audio, the camera and taking a photo, clipboard, the share sheet, haptics, local notifications, compass heading, location, maps, the app lifecycle, and the window's size and fold. | 27 types, 84 functions and methods |
+| [Device services](core-device.md) | Audio, the camera and taking a photo, clipboard, the share sheet, haptics, local notifications, compass heading, location, maps, the app lifecycle, and the window's size and fold. | 29 types, 86 functions and methods |
 
 ## Index
 
@@ -424,7 +424,7 @@ Package core's reference is split into 11 topic pages by source file. The index 
     - [`type ValueRange`](core-accessibility.md#type-valuerange)
         - [`func ValueOf`](core-accessibility.md#func-valueof)
 - [Device services](core-device.md)
-    - [Constants](core-device.md#constants) — `DefaultMapZoom`
+    - [Constants](core-device.md#constants) — `BarcodeQuietMs`, `DefaultMapZoom`
     - [Variables](core-device.md#variables) — `ErrNoPhoto`
     - [`func AlarmAnswered`](core-device.md#func-alarmanswered)
     - [`func AngleDelta`](core-device.md#func-angledelta)
@@ -485,12 +485,16 @@ Package core's reference is split into 11 topic pages by source file. The index 
     - [`type AudioStatus`](core-device.md#type-audiostatus)
         - [`func CurrentAudioStatus`](core-device.md#func-currentaudiostatus)
     - [`type AudioTrack`](core-device.md#type-audiotrack)
+    - [`type Barcode`](core-device.md#type-barcode)
+    - [`type BarcodeFormat`](core-device.md#type-barcodeformat)
+        - [`func BarcodeFormats`](core-device.md#func-barcodeformats)
     - [`type CameraFacing`](core-device.md#type-camerafacing)
         - [`func CameraFacings`](core-device.md#func-camerafacings)
     - [`type CameraNode`](core-device.md#type-cameranode)
     - [`type CameraProp`](core-device.md#type-cameraprop)
         - [`func CameraActive`](core-device.md#func-cameraactive)
         - [`func CameraStyle`](core-device.md#func-camerastyle)
+        - [`func OnBarcode`](core-device.md#func-onbarcode)
         - [`func OnCapture`](core-device.md#func-oncapture)
         - [`func OnError`](core-device.md#func-onerror)
         - [`func SetFacing`](core-device.md#func-setfacing)

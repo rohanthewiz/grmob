@@ -6,11 +6,11 @@ import "github.com/rohanthewiz/grmob/core"
 
 Audio, the camera and taking a photo, clipboard, the share sheet, haptics, local notifications, compass heading, location, maps, the app lifecycle, and the window's size and fold.
 
-One of 11 topic pages of [package core](core.md), which has the package overview and an index of every topic. This page documents the declarations in `core/audio.go`, `core/camera.go`, `core/photo.go`, `core/clipboard.go`, `core/share.go`, `core/haptics.go`, `core/notifications.go`, `core/heading.go`, `core/location.go`, `core/mapview.go`, `core/lifecycle.go`, `core/window.go`.
+One of 11 topic pages of [package core](core.md), which has the package overview and an index of every topic. This page documents the declarations in `core/audio.go`, `core/camera.go`, `core/barcode.go`, `core/photo.go`, `core/clipboard.go`, `core/share.go`, `core/haptics.go`, `core/notifications.go`, `core/heading.go`, `core/location.go`, `core/mapview.go`, `core/lifecycle.go`, `core/window.go`.
 
 ## Index
 
-- [Constants](#constants) — `DefaultMapZoom`
+- [Constants](#constants) — `BarcodeQuietMs`, `DefaultMapZoom`
 - [Variables](#variables) — `ErrNoPhoto`
 - [`func AlarmAnswered`](#func-alarmanswered)
 - [`func AngleDelta`](#func-angledelta)
@@ -73,12 +73,16 @@ One of 11 topic pages of [package core](core.md), which has the package overview
     - [`func (AudioStatus) Loaded`](#func-audiostatus-loaded)
     - [`func (AudioStatus) Progress`](#func-audiostatus-progress)
 - [`type AudioTrack`](#type-audiotrack)
+- [`type Barcode`](#type-barcode)
+- [`type BarcodeFormat`](#type-barcodeformat)
+    - [`func BarcodeFormats`](#func-barcodeformats)
 - [`type CameraFacing`](#type-camerafacing)
     - [`func CameraFacings`](#func-camerafacings)
 - [`type CameraNode`](#type-cameranode)
 - [`type CameraProp`](#type-cameraprop)
     - [`func CameraActive`](#func-cameraactive)
     - [`func CameraStyle`](#func-camerastyle)
+    - [`func OnBarcode`](#func-onbarcode)
     - [`func OnCapture`](#func-oncapture)
     - [`func OnError`](#func-onerror)
     - [`func SetFacing`](#func-setfacing)
@@ -125,6 +129,14 @@ One of 11 topic pages of [package core](core.md), which has the package overview
 - [`type WindowRect`](#type-windowrect)
 
 ## Constants
+
+BarcodeQuietMs is how long a code must be out of view before the hosts report it again. Restated by each host (they never compile with Go); the census in mobile/verify holds them to this value.
+
+```go
+const BarcodeQuietMs = 1000
+```
+
+<small>[core/barcode.go:123](https://github.com/rohanthewiz/grmob/blob/master/core/barcode.go#L123)</small>
 
 DefaultMapZoom is the scale a Region with no Zoom is drawn at: a neighbourhood, which is close enough to read street names and wide enough to hold more than one marker.
 
@@ -260,7 +272,7 @@ AudioToggle plays when paused and pauses when playing — the one-button transpo
 func CameraView(props ...CameraProp) View
 ```
 
-<small>[core/camera.go:121](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L121)</small>
+<small>[core/camera.go:127](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L127)</small>
 
 ### func CancelNotification
 
@@ -975,6 +987,78 @@ AudioTrack names what to play and how the platform should describe it on the loc
 
 <small>[core/audio.go:70](https://github.com/rohanthewiz/grmob/blob/master/core/audio.go#L70)</small>
 
+### type Barcode
+
+```go
+type Barcode struct {
+	// Format is the symbology the host read it as.
+	Format BarcodeFormat
+	// Text is the code's content as text: a URL, a product number, a
+	// pairing link. A code whose bytes are not text (rare: a binary QR) is
+	// reported with whatever text the platform's detector made of it.
+	Text string
+}
+```
+
+Barcode is one code a CameraView found.
+
+<small>[core/barcode.go:126](https://github.com/rohanthewiz/grmob/blob/master/core/barcode.go#L126)</small>
+
+### type BarcodeFormat
+
+```go
+type BarcodeFormat string
+```
+
+BarcodeFormat names a barcode symbology.
+
+<small>[core/barcode.go:75](https://github.com/rohanthewiz/grmob/blob/master/core/barcode.go#L75)</small>
+
+```go
+const (
+	// BarcodeQR is a QR code: the square, two-dimensional code a link or a
+	// pairing token travels in.
+	BarcodeQR BarcodeFormat = "qr"
+	// BarcodeAztec is the two-dimensional code on boarding passes and
+	// transit tickets.
+	BarcodeAztec BarcodeFormat = "aztec"
+	// BarcodeDataMatrix is the small square code on parts and packaging.
+	BarcodeDataMatrix BarcodeFormat = "datamatrix"
+	// BarcodePDF417 is the stacked code on driving licences and shipping
+	// labels.
+	BarcodePDF417 BarcodeFormat = "pdf417"
+	// BarcodeEAN13 is the retail product code outside North America (and
+	// UPC-A with a leading zero, which some hosts report it as).
+	BarcodeEAN13 BarcodeFormat = "ean13"
+	// BarcodeEAN8 is EAN-13's short form, for small packages.
+	BarcodeEAN8 BarcodeFormat = "ean8"
+	// BarcodeUPCA is the North American retail product code.
+	BarcodeUPCA BarcodeFormat = "upca"
+	// BarcodeUPCE is UPC-A's compressed form.
+	BarcodeUPCE BarcodeFormat = "upce"
+	// BarcodeCode128 is the dense alphanumeric code on shipping labels.
+	BarcodeCode128 BarcodeFormat = "code128"
+	// BarcodeCode39 is the older alphanumeric code on badges and parts.
+	BarcodeCode39 BarcodeFormat = "code39"
+	// BarcodeCode93 is Code 39's denser successor.
+	BarcodeCode93 BarcodeFormat = "code93"
+	// BarcodeITF is Interleaved 2 of 5, numeric, on cartons.
+	BarcodeITF BarcodeFormat = "itf"
+	// BarcodeCodabar is the numeric code on library books and blood bags.
+	BarcodeCodabar BarcodeFormat = "codabar"
+)
+```
+
+#### func BarcodeFormats
+
+```go
+func BarcodeFormats() []BarcodeFormat
+```
+
+BarcodeFormats lists every BarcodeFormat, for OnBarcode's "all" and for the census that holds each host to the vocabulary (mobile/verify, wasm/verify).
+
+<small>[core/barcode.go:112](https://github.com/rohanthewiz/grmob/blob/master/core/barcode.go#L112)</small>
+
 ### type CameraFacing
 
 ```go
@@ -1032,12 +1116,16 @@ type CameraNode struct {
 	// Ref names the view for Capture. A view with no ref is a preview that
 	// can never be shot, which is a legitimate thing to show (a mirror).
 	Ref *CameraRef
+	// OnBarcode, when set, makes the view a scanner; see barcode.go.
+	OnBarcode func(Barcode)
+	// BarcodeFormats are the formats OnBarcode wants; empty means all.
+	BarcodeFormats []BarcodeFormat
 }
 ```
 
 CameraNode is CameraView's configuration as its props build it.
 
-<small>[core/camera.go:95](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L95)</small>
+<small>[core/camera.go:97](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L97)</small>
 
 ### type CameraProp
 
@@ -1093,6 +1181,8 @@ The view asks for the camera permission itself when it first appears, where the 
 
 	"denied"       the person or a policy refused the camera
 	"unavailable"  no camera (the iOS Simulator), or one another app holds
+	"unsupported"  the preview runs, but this host cannot scan codes for
+	               OnBarcode (a browser without BarcodeDetector)
 	anything else  the platform's own message, for a log
 
 The view stays on screen as its themed box (black in every bundled theme) whatever the reason, so the layout holds and the overlay can explain.
@@ -1101,7 +1191,7 @@ The view stays on screen as its themed box (black in every bundled theme) whatev
 
 The camera is opened when the view appears with CameraActive(true) (the default) and released when it leaves the tree or turns inactive. Keeping a screen's viewfinder inactive while a sheet covers it is what saves the battery and turns the camera-in-use indicator off; the natives also release it while the app is in the background, as their lifecycles require.
 
-<small>[core/camera.go:90](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L90)</small>
+<small>[core/camera.go:92](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L92)</small>
 
 #### func CameraActive
 
@@ -1111,7 +1201,7 @@ func CameraActive(active bool) CameraProp
 
 CameraActive opens (true, the default) or releases (false) the camera without taking the view out of the layout.
 
-<small>[core/camera.go:278](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L278)</small>
+<small>[core/camera.go:300](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L300)</small>
 
 #### func CameraStyle
 
@@ -1121,7 +1211,19 @@ func CameraStyle(props ...StyleProp) CameraProp
 
 CameraStyle applies ordinary style props (core.Width, core.Height, core.BorderRadius, …) to the viewfinder, the way every other node takes them.
 
-<small>[core/camera.go:318](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L318)</small>
+<small>[core/camera.go:340](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L340)</small>
+
+#### func OnBarcode
+
+```go
+func OnBarcode(fn func(Barcode), formats ...BarcodeFormat) CameraProp
+```
+
+OnBarcode makes the viewfinder a scanner: fn runs with each code the host finds in the preview, in the formats named (all of BarcodeFormats when none are). See the top of barcode.go for when a code is reported, and why the detection runs on the host.
+
+fn runs on the event path like any other handler, so it may Set state; the pass that follows renders the result.
+
+<small>[core/barcode.go:142](https://github.com/rohanthewiz/grmob/blob/master/core/barcode.go#L142)</small>
 
 #### func OnCapture
 
@@ -1131,7 +1233,7 @@ func OnCapture(fn func(string)) CameraProp
 
 OnCapture runs with the Src of every successful Capture through this view's ref. See CameraNode.OnCapture.
 
-<small>[core/camera.go:294](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L294)</small>
+<small>[core/camera.go:316](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L316)</small>
 
 #### func OnError
 
@@ -1141,7 +1243,7 @@ func OnError(fn func(string)) CameraProp
 
 OnError reports why the preview cannot run: "denied", "unavailable", or a platform message. See CameraView.
 
-<small>[core/camera.go:286](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L286)</small>
+<small>[core/camera.go:308](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L308)</small>
 
 #### func SetFacing
 
@@ -1151,7 +1253,7 @@ func SetFacing(facing CameraFacing) CameraProp
 
 SetFacing chooses the camera; changing it on a later render switches the live preview. "front" and "rear" (CameraFront, CameraRear) as untyped strings still compile, which is what callers of the older string signature wrote.
 
-<small>[core/camera.go:270](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L270)</small>
+<small>[core/camera.go:292](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L292)</small>
 
 #### func WithFlash
 
@@ -1161,7 +1263,7 @@ func WithFlash(enabled bool) CameraProp
 
 WithFlash fires the flash for each Capture (natives only).
 
-<small>[core/camera.go:260](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L260)</small>
+<small>[core/camera.go:282](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L282)</small>
 
 #### func WithOverlay
 
@@ -1171,7 +1273,7 @@ func WithOverlay(view View) CameraProp
 
 WithOverlay draws view over the preview, from its top-leading corner. Give it Width/Height 100% to lay it out against the whole viewfinder.
 
-<small>[core/camera.go:302](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L302)</small>
+<small>[core/camera.go:324](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L324)</small>
 
 #### func WithStyle
 
@@ -1181,7 +1283,7 @@ func WithStyle(style Style) CameraProp
 
 WithStyle layers a whole Style over the viewfinder's themed base.
 
-<small>[core/camera.go:309](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L309)</small>
+<small>[core/camera.go:331](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L331)</small>
 
 ### type CameraRef
 
@@ -1193,7 +1295,7 @@ type CameraRef struct {
 
 CameraRef names one CameraView so Capture can take its picture. Get one from UseCameraRef and pass it to CameraView as a prop.
 
-<small>[core/camera.go:181](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L181)</small>
+<small>[core/camera.go:203](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L203)</small>
 
 #### func UseCameraRef
 
@@ -1203,7 +1305,7 @@ func UseCameraRef(ctx *Context) *CameraRef
 
 UseCameraRef returns a CameraRef that is stable for the lifetime of this hook slot, for the reason UseFocusRef's is: a ref built inline would be a new identity every pass, and the view and the button would name different cameras.
 
-<small>[core/camera.go:203](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L203)</small>
+<small>[core/camera.go:225](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L225)</small>
 
 #### func (*CameraRef) Apply
 
@@ -1213,7 +1315,7 @@ func (r *CameraRef) Apply(c *CameraNode)
 
 Apply makes a ref a CameraProp: core.CameraView(cam, …).
 
-<small>[core/camera.go:218](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L218)</small>
+<small>[core/camera.go:240](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L240)</small>
 
 #### func (*CameraRef) Capture
 
@@ -1227,7 +1329,7 @@ done may be nil when the view's OnCapture is all the caller wants. A nil ref ans
 
 Call it while the view is on screen and active; see "Taking the picture" on CameraView for what happens otherwise.
 
-<small>[core/camera.go:230](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L230)</small>
+<small>[core/camera.go:252](https://github.com/rohanthewiz/grmob/blob/master/core/camera.go#L252)</small>
 
 ### type ColorScheme
 

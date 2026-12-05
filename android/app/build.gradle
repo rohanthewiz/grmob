@@ -271,6 +271,15 @@ dependencies {
     implementation 'androidx.camera:camera-camera2:1.4.2'
     implementation 'androidx.camera:camera-lifecycle:1.4.2'
     implementation 'androidx.camera:camera-view:1.4.2'
+    // core.OnBarcode's detector: ML Kit's barcode scanner, fed by a CameraX
+    // ImageAnalysis use case beside the preview (GrMobCameraView.kt). The
+    // bundled artifact, not play-services-mlkit-barcode-scanning: the bundled
+    // model ships inside the APK (about 2.4 MB per ABI), so scanning works on
+    // a device without Google Play services, on an emulator image without
+    // them, and offline on first launch. The unbundled one is smaller but
+    // downloads its model through Play services on first use, and until that
+    // finishes a scanner silently finds nothing.
+    implementation 'com.google.mlkit:barcode-scanning:17.3.0'
 }
 
 // The compile classpath and the platform jar, printed for android/verify.

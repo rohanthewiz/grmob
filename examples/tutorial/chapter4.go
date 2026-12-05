@@ -7574,6 +7574,10 @@ func lessonTakePhoto() Lesson {
 			selfie := core.NewState(ctx, false)
 			finderShot := core.NewState(ctx, core.Photo{})
 			finderProblem := core.NewState(ctx, "")
+			// The scanner half of the viewfinder: whether OnBarcode is on,
+			// and the last code it reported.
+			scanning := core.NewState(ctx, false)
+			scanned := core.NewState(ctx, core.Barcode{})
 
 			take := func(opts core.PhotoOptions) func() {
 				return func() {
@@ -7668,7 +7672,18 @@ core.CameraView(cam,
 core.Button("Shoot", func() {
     cam.Capture(1200, func(p core.Photo) { shot.Set(p) })
 })`),
-				lessonViewfinder(cam, finder, selfie, finderShot, finderProblem),
+				lessonViewfinder(cam, finder, selfie, finderShot, finderProblem, scanning, scanned),
+				prose("OnBarcode makes the same viewfinder a scanner. The platform's own detector reads "+
+					"the preview — ML Kit on Android, AVFoundation on iOS, BarcodeDetector in Chrome — "+
+					"and your callback hears each code once as it comes into view. Turn the view off "+
+					"in the callback when one code is all the screen wants."),
+				codeBlock(`core.CameraView(cam,
+    core.OnBarcode(func(code core.Barcode) {
+        link.Set(code.Text)          // code.Format is core.BarcodeQR
+        scanning.Set(false)
+    }, core.BarcodeQR),
+    core.CameraActive(scanning.Get()),
+)`),
 				keyPoints(
 					"TakePhoto(opts, done): the platform's camera, one answer per request.",
 					"Statuses: taken, cancelled, denied, unavailable, failed. Only taken carries a picture.",
@@ -7678,6 +7693,7 @@ core.Button("Shoot", func() {
 					"Facing is a hint; the person can always switch cameras.",
 					"CameraView + UseCameraRef: a live preview in your layout; Capture answers with a Photo.",
 					"The view asks for the camera itself, and CameraActive(false) releases it.",
+					"OnBarcode(fn, formats…): the host's detector scans the preview; one report per code in view.",
 				),
 			)
 		},
@@ -7690,7 +7706,8 @@ core.Button("Shoot", func() {
 // because the body already holds the TakePhoto half, and the two share
 // nothing but the Photo type.
 func lessonViewfinder(cam *core.CameraRef, on, selfie core.State[bool],
-	shot core.State[core.Photo], problem core.State[string]) core.View {
+	shot core.State[core.Photo], problem core.State[string],
+	scanning core.State[bool], scanned core.State[core.Barcode]) core.View {
 	status := "The viewfinder is off."
 	if on.Get() {
 		status = "Live. Shoot takes the picture from the preview."
@@ -7716,11 +7733,18 @@ func lessonViewfinder(cam *core.CameraRef, on, selfie core.State[bool],
 		if selfie.Get() {
 			facing = core.CameraFront
 		}
+		// A nil prop is skipped, so the scanner is on only while its switch is.
+		var scan core.CameraProp
+		if scanning.Get() {
+			scan = core.OnBarcode(scanned.Set)
+		}
 		children = append(children,
+			comps.SwitchRow{Title: "Scan codes", On: scanning.Get(), OnToggle: scanning.Set},
 			core.CameraView(cam,
 				core.SetFacing(facing),
 				core.CameraStyle(core.Width("100%"), core.Height("280px"), core.BorderRadius(12)),
 				core.OnError(problem.Set),
+				scan,
 				// The overlay: a caption pinned to the top-leading corner,
 				// readable over any scene.
 				core.WithOverlay(core.Text("Line it up",
@@ -7740,6 +7764,9 @@ func lessonViewfinder(cam *core.CameraRef, on, selfie core.State[bool],
 		)
 	}
 	children = append(children, caption(status))
+	if code := scanned.Get(); code.Text != "" {
+		children = append(children, caption(fmt.Sprintf("Scanned %s: %s", code.Format, code.Text)))
+	}
 	if p.OK() {
 		children = append(children,
 			core.ImageWithMode(p.Src, core.ContentModeFit,

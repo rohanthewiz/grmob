@@ -4659,7 +4659,29 @@ const GrMob = (() => {
     //
     // The front camera's preview is mirrored, as every phone's selfie preview
     // is; the picture taken from it is not, as every phone's selfie is not.
+    //
+    // # Scanning (core.OnBarcode)
+    //
+    // A view with a "barcodes" prop is a scanner. The Shape Detection API's
+    // BarcodeDetector reads the <video> about four times a second (one
+    // detect() in flight at a time) and each newly seen code goes to Go as
+    // "format\ntext" on the onBarcode listener. A code is reported when it
+    // comes into view and again only after BARCODE_QUIET_MS out of it
+    // (core.BarcodeQuietMs). A browser without the API (Firefox, desktop
+    // Safari) keeps the preview and says "unsupported" once through
+    // onCameraError; core.OnBarcode documents that reason.
     const CAMERA_RECORD = "__grmobCamera";
+    const BARCODE_QUIET_MS = 1000;
+    const BARCODE_TICK_MS = 250;
+    // core.BarcodeFormats' names → BarcodeDetector's. Every name in Go's list
+    // is here; wasm/verify holds the two together.
+    const BARCODE_FORMATS = {
+        "qr": "qr_code", "aztec": "aztec", "datamatrix": "data_matrix", "pdf417": "pdf417",
+        "ean13": "ean_13", "ean8": "ean_8", "upca": "upc_a", "upce": "upc_e",
+        "code128": "code_128", "code39": "code_39", "code93": "code_93", "itf": "itf",
+        "codabar": "codabar",
+    };
+    const BARCODE_NAMES = Object.fromEntries(Object.entries(BARCODE_FORMATS).map(([go, web]) => [web, go]));
     // cameraId → element, for Capture to find the preview a ref names. One
     // entry per CameraView with a ref; dropped when the element is detached
     // or its id changes.
@@ -4681,11 +4703,16 @@ const GrMob = (() => {
         write("cameraFacing", props.facing === "front" ? "front" : "rear");
         write("cameraActive", props.active === false ? "false" : "true");
         write("cameraFlash", props.flash === true ? "true" : "");
+        write("cameraBarcodes", props.barcodes);
+        // The onBarcode listener id is stored by the generic on* branch of
+        // the props loop (as listener_onBarcode, with an inert listener for a
+        // "barcode" DOM event that never fires); the scanner reads it there.
         if (previous && previous !== el.dataset.cameraId && cameras.get(previous) === el) {
             cameras.delete(previous);
         }
         if (el.dataset.cameraId) cameras.set(el.dataset.cameraId, el);
         syncCamera(el);
+        syncScanner(el);
     }
 
     // The element's camera state, made on first use: the video, the stream,
@@ -4720,12 +4747,24 @@ const GrMob = (() => {
             // The reason the last attempt failed and the facing it was for.
             failed: "",
             failedFacing: "",
+            // The scanner: the formats its detector was made for, the
+            // detector (or a promise of one), the pending tick, whether a
+            // detect() is in flight, each code's last sighting, and whether
+            // "unsupported" has been said for these formats.
+            scanFormats: "",
+            detector: null,
+            scanTimer: null,
+            detecting: false,
+            lastSeen: new Map(),
+            scanUnsupported: false,
         };
         el[CAMERA_RECORD] = record;
         // The camera indicator goes off when the view leaves: nothing else
         // would ever stop the tracks of a removed element.
         onDetach(el, "camera", () => {
             stopCamera(record);
+            if (record.scanTimer) clearTimeout(record.scanTimer);
+            record.scanTimer = null;
             if (cameras.get(el.dataset.cameraId) === el) cameras.delete(el.dataset.cameraId);
             el[CAMERA_RECORD] = null;
         });
@@ -4818,6 +4857,115 @@ const GrMob = (() => {
         record.failedFacing = facing;
         const cbId = el.dataset.listener_onCameraError;
         if (cbId) dispatchToGo(cbId, { value: reason });
+    }
+
+    // Brings the scanner in line with the view's "barcodes" dataset entry: a
+    // detector for those formats and a tick reading the video, or neither.
+    function syncScanner(el) {
+        const record = el[CAMERA_RECORD];
+        if (!record) return;
+        const formats = el.dataset.cameraBarcodes || "";
+        if (formats === record.scanFormats) {
+            if (formats && !record.scanTimer && !record.scanUnsupported) scheduleScan(el, record);
+            return;
+        }
+        record.scanFormats = formats;
+        record.detector = null;
+        record.lastSeen = new Map();
+        record.scanUnsupported = false;
+        if (record.scanTimer) {
+            clearTimeout(record.scanTimer);
+            record.scanTimer = null;
+        }
+        if (!formats) return;
+        const Detector = typeof globalThis !== "undefined" ? globalThis.BarcodeDetector : undefined;
+        if (typeof Detector !== "function") {
+            scanUnsupported(el, record);
+            return;
+        }
+        // The detector is made against what this browser can read: asking
+        // for a format it lacks makes the constructor throw, which would cost
+        // the formats it has. None of the wanted ones readable is
+        // "unsupported", as no detector at all is.
+        const wanted = formats.split(",").map((f) => BARCODE_FORMATS[f]).filter(Boolean);
+        const supported = typeof Detector.getSupportedFormats === "function"
+            ? Promise.resolve(Detector.getSupportedFormats()).catch(() => wanted)
+            : Promise.resolve(wanted);
+        record.detector = supported.then((have) => {
+            const usable = wanted.filter((f) => have.includes(f));
+            if (!usable.length) return null;
+            return new Detector({ formats: usable });
+        }).catch(() => null);
+        const madeFor = formats;
+        record.detector.then((detector) => {
+            if (el[CAMERA_RECORD] !== record || record.scanFormats !== madeFor) return;
+            record.detector = detector;
+            if (!detector) scanUnsupported(el, record);
+        });
+        scheduleScan(el, record);
+    }
+
+    function scanUnsupported(el, record) {
+        if (record.scanUnsupported) return;
+        record.scanUnsupported = true;
+        // In a microtask, for the reason startCamera gives: on the create
+        // path the listener id is not written yet.
+        Promise.resolve().then(() => {
+            const cbId = el.dataset.listener_onCameraError;
+            if (cbId && el[CAMERA_RECORD] === record) dispatchToGo(cbId, { value: "unsupported" });
+        });
+    }
+
+    function scheduleScan(el, record) {
+        if (record.scanTimer) return;
+        record.scanTimer = setTimeout(() => {
+            record.scanTimer = null;
+            scanTick(el, record);
+        }, BARCODE_TICK_MS);
+    }
+
+    // One look at the video. Rescheduled from inside, so a view that leaves,
+    // stops scanning or turns out unsupported simply stops ticking.
+    function scanTick(el, record) {
+        if (el[CAMERA_RECORD] !== record || !record.scanFormats || record.scanUnsupported) return;
+        const detector = record.detector;
+        const video = record.video;
+        const ready = record.stream && video && video.readyState >= 2 && video.videoWidth > 0;
+        if (!ready || !detector || typeof detector.detect !== "function" || record.detecting) {
+            scheduleScan(el, record);
+            return;
+        }
+        record.detecting = true;
+        const madeFor = record.scanFormats;
+        Promise.resolve(detector.detect(video)).then((codes) => {
+            if (el[CAMERA_RECORD] === record && record.scanFormats === madeFor) reportCodes(el, record, codes || []);
+        }, () => {
+            // A frame the detector could not read is not news; the next one
+            // follows in a quarter of a second.
+        }).then(() => {
+            record.detecting = false;
+            scheduleScan(el, record);
+        });
+    }
+
+    // Each newly seen code to Go; one still in view is not sent again.
+    function reportCodes(el, record, codes) {
+        const cbId = el.dataset.listener_onBarcode;
+        const wanted = record.scanFormats.split(",");
+        const now = Date.now();
+        for (const code of codes) {
+            const format = BARCODE_NAMES[code && code.format];
+            const text = code && code.rawValue;
+            if (!format || !text || !wanted.includes(format)) continue;
+            const key = format + "\n" + text;
+            const previous = record.lastSeen.get(key);
+            record.lastSeen.set(key, now);
+            if (previous !== undefined && now - previous <= BARCODE_QUIET_MS) continue;
+            if (cbId) dispatchToGo(cbId, { value: key });
+        }
+        for (const [key, seen] of record.lastSeen) {
+            if (now - seen > BARCODE_QUIET_MS * 10) record.lastSeen.delete(key);
+        }
     }
 
     // A capture from a live preview (CameraRef.Capture): the reply for the

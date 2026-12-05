@@ -778,6 +778,11 @@
       view asks for the camera itself, reports `"denied"`/`"unavailable"`
       through `OnError` once rather than looping, and releases the camera when
       it leaves the tree or turns `CameraActive(false)` (tutorial 4.45)
+- [x] Barcode and QR scanning — `core.OnBarcode(fn, formats…)` on a
+      `CameraView` runs the host's own detector over the preview (ML Kit's
+      bundled model in a CameraX `ImageAnalysis`, `AVCaptureMetadataOutput`,
+      `BarcodeDetector`) and reports each code once as it comes into view, as
+      a `core.Barcode{Format, Text}`; 13 formats (tutorial 4.45)
 - [x] Persistence via `bytdb` (see `examples/todoapp`)
 - [x] System events on every host — `mobile.SetSystemEventListener` plus the
       Kotlin and Swift sinks behind it. Toasts previously reached only the

@@ -3,13 +3,21 @@ package com.grmob.runtime
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.util.Log
+import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
@@ -25,7 +33,14 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.mlkit.vision.barcode.BarcodeScanner
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
 import java.io.File
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 // The Android half of core.CameraView's live preview: CameraX's Preview and
 // ImageCapture use cases bound to the Activity's lifecycle, drawn by a
@@ -64,6 +79,29 @@ import java.io.File
 // target rotation set just before the shot, and PhotoCapture's own prepare
 // step turns it upright and applies the size cap — the same code the system
 // camera path's pictures go through, so the two produce the same file.
+//
+// # Scanning (core.OnBarcode)
+//
+// A node with a "barcodes" prop is a scanner: a third use case, ImageAnalysis,
+// is bound beside Preview and ImageCapture, and each frame it delivers goes to
+// ML Kit's barcode scanner, built for exactly the formats named.
+//
+//	camera ─┬─ Preview ──────▶ PreviewView (what the person sees)
+//	        ├─ ImageCapture ─▶ Capture's file
+//	        └─ ImageAnalysis ─▶ analyzer thread ─▶ ML Kit ─▶ main: report()
+//	                (keep only latest)    (one frame in flight at a time)
+//
+// KEEP_ONLY_LATEST plus closing each frame only once ML Kit has answered
+// means one frame is ever in flight: a slow detector drops frames rather than
+// queueing them, so what it reads is always close to what is on screen.
+//
+// A code is reported when it comes into view and again only after it has been
+// out of view for BARCODE_QUIET_MS (core.BarcodeQuietMs); see
+// [GrMobCameraHolder.reportCodes]. The formats string is part of what a bind is
+// for, so changing them rebuilds the use cases (and the scanner) the way
+// changing the facing does. A device that cannot run all three use cases
+// together binds Preview and ImageAnalysis alone: on a scanner the scanning is
+// the point, and Capture then answers "failed" with the reason.
 
 /** CameraView's live previews by cameraId, for Capture. Main thread only. */
 object GrMobCameras {
@@ -101,6 +139,30 @@ internal class GrMobCameraHolder {
     private var provider: ProcessCameraProvider? = null
     private var preview: Preview? = null
     private var imageCapture: ImageCapture? = null
+    private var analysis: ImageAnalysis? = null
+    private var scanner: BarcodeScanner? = null
+
+    /**
+     * The analyzer's thread: ML Kit is handed frames from here, off the main
+     * thread, so a busy UI never delays a frame and a slow frame never
+     * stalls the UI. One per holder, made on the first scanner bind.
+     */
+    private var analyzerThread: ExecutorService? = null
+
+    /** The node's "barcodes" prop as of the latest composition; "" when it is not a scanner. */
+    var scanFormats = ""
+
+    /** The formats the bound use cases scan for, or "" when none scan. */
+    private var boundFormats = ""
+
+    /** The node's onBarcode callback id as of the latest composition. */
+    var barcodeCallback = ""
+
+    /** Each code's last sighting (elapsedRealtime ms), by "format\ntext". Main thread only. */
+    private val lastSeen = HashMap<String, Long>()
+
+    /** Why Capture cannot run while a scanner bound without ImageCapture, else "". */
+    private var captureMissing = ""
 
     /** The facing currently bound, or "" when nothing is. */
     var boundFacing = ""
@@ -136,8 +198,11 @@ internal class GrMobCameraHolder {
     }
 
     fun bind(context: Context, owner: LifecycleOwner, facing: String) {
-        if (boundFacing == facing) return
+        if (boundFacing == facing && boundFormats == scanFormats) return
         if (failed.isNotEmpty() && failedFacing == facing) return
+        // Captured now: the composition may change scanFormats again before
+        // the provider answers, and a bind is for what was asked of it.
+        val formats = scanFormats
         appContext = context.applicationContext
         val mine = ++generation
         val future = ProcessCameraProvider.getInstance(context)
@@ -171,18 +236,40 @@ internal class GrMobCameraHolder {
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setFlashMode(if (flash) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF)
                 .build()
+            val newAnalysis = if (formats.isNotEmpty()) scannerAnalysis(formats) else null
+            var bound: List<UseCase> = listOfNotNull(newPreview, newCapture, newAnalysis)
+            captureMissing = ""
             try {
-                cameraProvider.bindToLifecycle(owner, selector, newPreview, newCapture)
+                cameraProvider.bindToLifecycle(owner, selector, *bound.toTypedArray())
             } catch (e: Exception) {
-                // Another app holds the camera, or the device cannot combine
-                // the two use cases at any resolution.
-                Log.w(TAG, "cannot bind the camera", e)
-                fail(e.message ?: "unavailable", facing)
-                return@addListener
+                if (newAnalysis == null) {
+                    // Another app holds the camera, or the device cannot
+                    // combine the two use cases at any resolution.
+                    Log.w(TAG, "cannot bind the camera", e)
+                    fail(e.message ?: "unavailable", facing)
+                    return@addListener
+                }
+                // A scanner on a device that cannot run three use cases at
+                // once (some LEGACY-level cameras): keep the preview and the
+                // scanning, which is what this screen is for, and let Capture
+                // say why it cannot.
+                Log.w(TAG, "cannot bind capture beside scanning; scanning only", e)
+                bound = listOf(newPreview, newAnalysis)
+                try {
+                    cameraProvider.unbind(newCapture)
+                    cameraProvider.bindToLifecycle(owner, selector, *bound.toTypedArray())
+                } catch (e2: Exception) {
+                    Log.w(TAG, "cannot bind the camera", e2)
+                    fail(e2.message ?: "unavailable", facing)
+                    return@addListener
+                }
+                captureMissing = "this camera cannot take a picture while it scans"
             }
             preview = newPreview
-            imageCapture = newCapture
+            imageCapture = if (bound.contains(newCapture)) newCapture else null
+            analysis = newAnalysis
             boundFacing = facing
+            boundFormats = formats
             clearFailure()
         }, ContextCompat.getMainExecutor(context))
     }
@@ -194,16 +281,120 @@ internal class GrMobCameraHolder {
 
     private fun unbindUseCases() {
         val p = provider
-        val uses = listOfNotNull(preview, imageCapture)
+        val uses = listOfNotNull(preview, imageCapture, analysis)
         if (p != null && uses.isNotEmpty()) p.unbind(*uses.toTypedArray())
+        analysis?.clearAnalyzer()
+        // The scanner holds a native detector; a new bind builds its own for
+        // the formats it is for.
+        scanner?.close()
+        scanner = null
         preview = null
         imageCapture = null
+        analysis = null
         boundFacing = ""
+        boundFormats = ""
+        captureMissing = ""
+        lastSeen.clear()
+    }
+
+    /** Releases the analyzer thread; the holder is leaving the tree. */
+    fun dispose() {
+        unbind()
+        analyzerThread?.shutdown()
+        analyzerThread = null
+    }
+
+    /**
+     * The ImageAnalysis use case for a scanner of [formats] (the wire's
+     * comma-separated list), with its ML Kit scanner made and wired to it.
+     */
+    private fun scannerAnalysis(formats: String): ImageAnalysis {
+        val codes = formats.split(',').mapNotNull { BARCODE_FORMATS[it] }
+        // Never empty in practice (Go sends only names it knows, and every
+        // one is in the table), but an empty list would make ML Kit scan for
+        // everything, which is the safer reading of a table that fell behind.
+        val options = if (codes.isEmpty()) {
+            BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS).build()
+        } else {
+            BarcodeScannerOptions.Builder().setBarcodeFormats(codes.first(), *codes.drop(1).toIntArray()).build()
+        }
+        val client = BarcodeScanning.getClient(options)
+        scanner = client
+        val thread = analyzerThread ?: Executors.newSingleThreadExecutor().also { analyzerThread = it }
+        val use = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            // 720p rather than the 640×480 default: a QR code shown on a
+            // laptop screen across a desk is a small part of the frame, and
+            // its modules need a few pixels each to be read. Higher costs
+            // every frame and buys little; the closest size is taken when
+            // the camera has no exact 1280×720.
+            .setResolutionSelector(
+                ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
+                    )
+                    .build(),
+            )
+            .build()
+        val main = appContext?.let { ContextCompat.getMainExecutor(it) }
+        use.setAnalyzer(thread) { frame -> analyze(frame, client, main) }
+        return use
+    }
+
+    /**
+     * One frame through ML Kit. The frame is closed only when ML Kit has
+     * answered, which is what holds the pipeline to one frame in flight.
+     */
+    @androidx.annotation.OptIn(markerClass = [ExperimentalGetImage::class])
+    private fun analyze(frame: ImageProxy, client: BarcodeScanner, main: java.util.concurrent.Executor?) {
+        val media = frame.image
+        if (media == null || main == null) {
+            frame.close()
+            return
+        }
+        val input = InputImage.fromMediaImage(media, frame.imageInfo.rotationDegrees)
+        client.process(input)
+            .addOnSuccessListener(main) { found -> reportCodes(found, client) }
+            // A frame ML Kit cannot read is not news: the next one follows in
+            // a few milliseconds. Logged quietly for a developer chasing a
+            // scanner that never fires.
+            .addOnFailureListener(main) { e -> Log.d(TAG, "barcode frame failed", e) }
+            .addOnCompleteListener { frame.close() }
+    }
+
+    /**
+     * Sends each newly seen code to Go: "format\ntext", which core decodes
+     * (core/barcode.go). A code still in view is not sent again; one that
+     * has been gone for BARCODE_QUIET_MS is sent as new.
+     */
+    private fun reportCodes(found: List<Barcode>, client: BarcodeScanner) {
+        // A frame from a scanner since replaced (a rebind while ML Kit was
+        // working) is dropped: its formats may not be the ones asked for now.
+        if (client !== scanner) return
+        val cb = barcodeCallback
+        val now = SystemClock.elapsedRealtime()
+        for (code in found) {
+            val format = BARCODE_NAMES[code.format] ?: continue
+            val text = code.rawValue ?: code.displayValue ?: continue
+            if (text.isEmpty()) continue
+            val key = format + "\n" + text
+            val previous = lastSeen[key]
+            lastSeen[key] = now
+            if (previous != null && now - previous <= BARCODE_QUIET_MS) continue
+            if (cb.isNotEmpty()) report?.invoke(cb, key)
+        }
+        // Forget codes long gone, so a scanner left running all day keeps a
+        // map the size of what is in view, not of everything it ever saw.
+        lastSeen.entries.removeAll { now - it.value > BARCODE_QUIET_MS * 10 }
     }
 
     fun capture(file: File, onSaved: (File) -> Unit, onFailed: (String, String) -> Unit) {
         val ic = imageCapture
         val context = appContext
+        if (ic == null && captureMissing.isNotEmpty() && boundFacing.isNotEmpty()) {
+            onFailed("failed", captureMissing)
+            return
+        }
         if (ic == null || context == null || boundFacing.isEmpty()) {
             when (failed) {
                 "denied", "unavailable" -> onFailed(failed, "")
@@ -231,6 +422,32 @@ internal class GrMobCameraHolder {
 
     companion object {
         private const val TAG = "GrMobCamera"
+
+        /** core.BarcodeQuietMs: how long a code is out of view before it is reported again. */
+        const val BARCODE_QUIET_MS = 1000L
+
+        /**
+         * core.BarcodeFormats' names → ML Kit's format constants. Every name
+         * in Go's list is here; mobile/verify holds the two together.
+         */
+        val BARCODE_FORMATS = mapOf(
+            "qr" to Barcode.FORMAT_QR_CODE,
+            "aztec" to Barcode.FORMAT_AZTEC,
+            "datamatrix" to Barcode.FORMAT_DATA_MATRIX,
+            "pdf417" to Barcode.FORMAT_PDF417,
+            "ean13" to Barcode.FORMAT_EAN_13,
+            "ean8" to Barcode.FORMAT_EAN_8,
+            "upca" to Barcode.FORMAT_UPC_A,
+            "upce" to Barcode.FORMAT_UPC_E,
+            "code128" to Barcode.FORMAT_CODE_128,
+            "code39" to Barcode.FORMAT_CODE_39,
+            "code93" to Barcode.FORMAT_CODE_93,
+            "itf" to Barcode.FORMAT_ITF,
+            "codabar" to Barcode.FORMAT_CODABAR,
+        )
+
+        /** The reverse, for naming what ML Kit found. */
+        private val BARCODE_NAMES = BARCODE_FORMATS.entries.associate { (name, code) -> code to name }
     }
 }
 
@@ -255,6 +472,11 @@ internal fun GrMobCameraPreview(node: GrMobNode, modifier: Modifier) {
     holder.errorCallback = node.stringProp("onCameraError")
     holder.report = { cb, value -> runtime.textChanged(cb, value) }
     holder.flash = node.boolProp("flash")
+    holder.barcodeCallback = node.stringProp("onBarcode")
+    // Read into a local too: it keys the bind effect below, so turning
+    // scanning on, off, or to other formats rebinds the use cases.
+    val barcodes = node.stringProp("barcodes")
+    holder.scanFormats = barcodes
 
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -286,7 +508,7 @@ internal fun GrMobCameraPreview(node: GrMobNode, modifier: Modifier) {
         },
     )
 
-    LaunchedEffect(active, granted, facing) {
+    LaunchedEffect(active, granted, facing, barcodes) {
         if (!active) {
             holder.unbind()
             // Off and on again is how an app retries.
@@ -306,7 +528,7 @@ internal fun GrMobCameraPreview(node: GrMobNode, modifier: Modifier) {
 
     DisposableEffect(Unit) {
         onDispose {
-            holder.unbind()
+            holder.dispose()
             holder.previewView = null
         }
     }

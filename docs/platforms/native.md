@@ -402,6 +402,42 @@ stays unreported in the cache. `mobile/verify` holds the shells to the event's
 keys and statuses and to the `CameraView` props each preview reads;
 `wasm/verify/photo_test.mjs` and `camera_test.mjs` drive the browser half.
 
+### Scanning codes
+
+`core.OnBarcode(fn, formats…)` makes a `CameraView` a barcode and QR scanner.
+The detection runs on the host, against every preview frame, and Go hears
+only about codes: `fn(core.Barcode{Format, Text})` runs once when a code comes
+into view, and again only after it has been out of view for
+`core.BarcodeQuietMs` (one second).
+
+```go
+core.CameraView(cam,
+    core.OnBarcode(func(code core.Barcode) {
+        link.Set(code.Text)
+        scanning.Set(false) // one code is all this screen wants
+    }, core.BarcodeQR),
+    core.CameraActive(scanning.Get()),
+)
+```
+
+| Shell | Detector | Frames |
+|---|---|---|
+| Android | ML Kit barcode scanning, the bundled model (`com.google.mlkit:barcode-scanning`) | a CameraX `ImageAnalysis` use case beside `Preview` and `ImageCapture`, 1280×720, keep-only-latest |
+| iOS | `AVCaptureMetadataOutput` | the preview's own session |
+| Browser | the Shape Detection API's `BarcodeDetector` | the `<video>`, about four times a second |
+| Headless | none | — |
+
+The view carries two more props when it scans, `barcodes` (the formats as one
+comma-separated string in `core.BarcodeFormats()` order) and `onBarcode` (a
+text callback). Each host answers `"<format>\n<text>"`. A browser without
+`BarcodeDetector` (Firefox, desktop Safari) keeps the preview and reports
+`"unsupported"` once through `OnError`. AVFoundation reads UPC-A as an EAN-13
+with a leading zero, so iOS reports such a code as `upca` (zero dropped) when
+`upca` was asked for. An Android camera that cannot run three use cases at
+once keeps the preview and the scanning, and `Capture` answers `failed`.
+`mobile/verify/barcode_test.go` holds each host's format table, prop names
+and quiet window to core's.
+
 ## Keystore
 
 The `keystore` package keeps small secrets — a bearer token, an API key — in

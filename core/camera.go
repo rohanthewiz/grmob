@@ -75,6 +75,8 @@ import (
 //
 //	"denied"       the person or a policy refused the camera
 //	"unavailable"  no camera (the iOS Simulator), or one another app holds
+//	"unsupported"  the preview runs, but this host cannot scan codes for
+//	               OnBarcode (a browser without BarcodeDetector)
 //	anything else  the platform's own message, for a log
 //
 // The view stays on screen as its themed box (black in every bundled theme)
@@ -116,6 +118,10 @@ type CameraNode struct {
 	// Ref names the view for Capture. A view with no ref is a preview that
 	// can never be shot, which is a legitimate thing to show (a mirror).
 	Ref *CameraRef
+	// OnBarcode, when set, makes the view a scanner; see barcode.go.
+	OnBarcode func(Barcode)
+	// BarcodeFormats are the formats OnBarcode wants; empty means all.
+	BarcodeFormats []BarcodeFormat
 }
 
 func CameraView(props ...CameraProp) View {
@@ -160,6 +166,22 @@ func CameraView(props ...CameraProp) View {
 			// that name, and "error" is a real DOM event with its own meaning.
 			// A name no DOM event has keeps the generic path inert.
 			propMap["onCameraError"] = ctx.registerTextCallback(node.OnError)
+		}
+		if node.OnBarcode != nil {
+			// Two props, both present only on a scanner, so a plain
+			// viewfinder's wire shape is unchanged and a host never runs a
+			// detector nobody listens to. "barcodes" is the formats as one
+			// stable string (the hosts compare it to decide whether to
+			// rebuild their detector); "onBarcode" is a name no DOM event
+			// has, for the reason onCameraError gives above.
+			formats := barcodeFormatsProp(node.BarcodeFormats)
+			onBarcode := node.OnBarcode
+			propMap["barcodes"] = formats
+			propMap["onBarcode"] = ctx.registerTextCallback(func(payload string) {
+				if code, ok := parseBarcodePayload(payload, formats); ok {
+					onBarcode(code)
+				}
+			})
 		}
 
 		children := []View{}

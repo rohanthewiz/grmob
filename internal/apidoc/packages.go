@@ -213,7 +213,7 @@ var Packages = []Pkg{
 			Slug:  "device",
 			Title: "Device services",
 			Blurb: "Audio, the camera and taking a photo, clipboard, the share sheet, haptics, local notifications, compass heading, location, maps, the app lifecycle, and the window's size and fold.",
-			Files: []string{"audio.go", "camera.go", "photo.go", "clipboard.go", "share.go", "haptics.go", "notifications.go", "heading.go", "location.go", "mapview.go", "lifecycle.go", "window.go"},
+			Files: []string{"audio.go", "camera.go", "barcode.go", "photo.go", "clipboard.go", "share.go", "haptics.go", "notifications.go", "heading.go", "location.go", "mapview.go", "lifecycle.go", "window.go"},
 		}},
 	},
 	{

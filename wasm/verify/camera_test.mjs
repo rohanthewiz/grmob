@@ -228,3 +228,136 @@ test("a capture with no view, no stream or no frame says why", async () => {
     assert.match(by["3"].error, /not active/);
     assert.equal(by["4"].status, "denied");
 });
+
+// ── Scanning (core.OnBarcode) ────────────────────────────────────────────
+//
+// A fake BarcodeDetector stands in for the Shape Detection API: it records
+// the formats it was made for, and each detect() answers with whatever the
+// test has put in view. The scan tick is a setTimeout, so the sandbox's timer
+// queue is what moves time on, and Date.now is pinned so the quiet window is
+// the test's to cross.
+
+function scanHarness({ supported = ["qr_code", "ean_13", "upc_a"] } = {}) {
+    const h = harness(() => fakeStream("rear"));
+    const made = [];
+    let inView = [];
+    h.rt.sandbox.BarcodeDetector = class {
+        constructor(opts) { made.push(JSON.parse(JSON.stringify(opts.formats))); }
+        static getSupportedFormats() { return Promise.resolve(supported); }
+        detect() { return Promise.resolve(inView.map((c) => ({ ...c }))); }
+    };
+    // The context's own Date is not reachable from here; a global of the same
+    // name on the sandbox shadows it for the runtime.
+    let now = 1_000_000;
+    h.rt.sandbox.Date = class extends Date { static now() { return now; } };
+    const tick = async () => {
+        // A frame has arrived once the video reports a size and a ready state.
+        for (const el of [nodeAt(h.rt.document, "root/0")]) {
+            const v = video(el);
+            if (v) { v.videoWidth = 1280; v.videoHeight = 720; v.readyState = 4; }
+        }
+        h.rt.drainTimers(250);
+        await h.settle();
+    };
+    return {
+        ...h, made, tick,
+        show: (codes) => { inView = codes; },
+        advance: (ms) => { now += ms; },
+        reports: () => h.rt.dispatched.filter((d) => d.id === "cb_scan").map((d) => d.payload.value),
+    };
+}
+
+const scanTree = (barcodes = "qr") =>
+    cameraTree({ barcodes, onBarcode: "cb_scan" });
+
+test("a scanner reports a code once while it stays in view, and again after it has been gone", async () => {
+    const h = scanHarness();
+    h.rt.GrMob.mount(JSON.stringify(scanTree("qr")));
+    await h.settle();
+    assert.deepEqual(h.made, [["qr_code"]], "the detector was made for the wrong formats");
+
+    h.show([{ format: "qr_code", rawValue: "cats://pair?u=a" }]);
+    await h.tick();
+    await h.tick();
+    h.advance(500);
+    await h.tick();
+    assert.deepEqual(h.reports(), ["qr\ncats://pair?u=a"], "a code in view was reported more than once");
+
+    // Out of view for longer than the quiet window, then back: a new sighting.
+    h.show([]);
+    h.advance(1500);
+    await h.tick();
+    h.show([{ format: "qr_code", rawValue: "cats://pair?u=a" }]);
+    await h.tick();
+    assert.equal(h.reports().length, 2);
+
+    // A second code beside the first is its own report; a format the view
+    // did not ask for (or that core does not know) is never sent.
+    h.show([
+        { format: "qr_code", rawValue: "cats://pair?u=a" },
+        { format: "qr_code", rawValue: "cats://pair?u=b" },
+        { format: "ean_13", rawValue: "4006381333931" },
+        { format: "unknown", rawValue: "?" },
+    ]);
+    await h.tick();
+    assert.deepEqual(h.reports().slice(2), ["qr\ncats://pair?u=b"]);
+});
+
+test("the detector is made only for formats the browser reads, and remade when they change", async () => {
+    const h = scanHarness({ supported: ["qr_code", "ean_13"] });
+    h.rt.GrMob.mount(JSON.stringify(scanTree("qr,ean13,upca")));
+    await h.settle();
+    assert.deepEqual(h.made, [["qr_code", "ean_13"]]);
+
+    h.rt.GrMob.patch(JSON.stringify([{ Type: "update-props", TargetID: "root/0",
+        Changes: { cameraId: "cam-1", facing: "rear", active: true, flash: false,
+            onCameraError: "cb_err", barcodes: "ean13", onBarcode: "cb_scan" } }]));
+    await h.settle();
+    assert.deepEqual(h.made, [["qr_code", "ean_13"], ["ean_13"]]);
+
+    // The same formats again build nothing.
+    h.rt.GrMob.patch(JSON.stringify([{ Type: "update-props", TargetID: "root/0",
+        Changes: { cameraId: "cam-1", facing: "rear", active: true, flash: false,
+            onCameraError: "cb_err", barcodes: "ean13", onBarcode: "cb_scan" } }]));
+    await h.settle();
+    assert.equal(h.made.length, 2);
+});
+
+test("a browser without BarcodeDetector says unsupported once and keeps the preview", async () => {
+    const h = harness(() => fakeStream("rear"));
+    h.rt.GrMob.mount(JSON.stringify(scanTree("qr")));
+    await h.settle();
+    h.rt.GrMob.patch(JSON.stringify([{ Type: "update-props", TargetID: "root/0",
+        Changes: { cameraId: "cam-1", facing: "rear", active: true, flash: false,
+            onCameraError: "cb_err", barcodes: "qr", onBarcode: "cb_scan" } }]));
+    await h.settle();
+    assert.deepEqual(h.rt.dispatched.map((d) => [d.id, d.payload.value]), [["cb_err", "unsupported"]]);
+    assert.equal(video(nodeAt(h.rt.document, "root/0")).srcObject, h.streams[0], "the preview stopped");
+});
+
+test("none of the wanted formats readable is unsupported too", async () => {
+    const h = scanHarness({ supported: ["ean_13"] });
+    h.rt.GrMob.mount(JSON.stringify(scanTree("qr")));
+    await h.settle();
+    assert.deepEqual(h.made, []);
+    assert.deepEqual(h.rt.dispatched.map((d) => d.payload.value), ["unsupported"]);
+});
+
+test("a plain viewfinder runs no scanner, and dropping the prop stops one", async () => {
+    const h = scanHarness();
+    h.rt.GrMob.mount(JSON.stringify(cameraTree()));
+    await h.settle();
+    assert.deepEqual(h.made, []);
+    const idle = h.rt.pendingTimers();
+
+    h.rt.GrMob.patch(JSON.stringify([{ Type: "update-props", TargetID: "root/0",
+        Changes: { cameraId: "cam-1", facing: "rear", active: true, flash: false,
+            onCameraError: "cb_err", barcodes: "qr", onBarcode: "cb_scan" } }]));
+    await h.settle();
+    assert.equal(h.rt.pendingTimers(), idle + 1, "a scanner queued no tick");
+
+    h.rt.GrMob.patch(JSON.stringify([{ Type: "update-props", TargetID: "root/0",
+        Changes: { cameraId: "cam-1", facing: "rear", active: true, flash: false, onCameraError: "cb_err" } }]));
+    await h.settle();
+    assert.equal(h.rt.pendingTimers(), idle, "a viewfinder that stopped scanning kept ticking");
+});
