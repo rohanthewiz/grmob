@@ -100,3 +100,19 @@ shots moved.
 Closed: None. Declined: None. Raised: None. Deferred: None. Promoted: None.
 Moved: None. Updated: N-184 (OnBarcode on hardware), N-185 (ML Kit in
 the cache). Full list: `ai_docs/todo/next-list.md`.
+
+## Released as v0.9.0 (after the first save)
+
+The user asked to "do a release of GrMob then use the new version tag".
+v0.9.0 is a minor release, since there is new API and two incompatible
+changes. It covers 130 commits since v0.8.1 (2026-10-23). The annotated tag
+is on `c81bb65`, after N-185 was closed: CI run 47572686876 compiled and
+linted the Kotlin with ML Kit, without the cache-miss skip. Before tagging,
+apidiff was run locally with release.yml's pinned version. It found the two
+incompatible changes (`core.SetFacing` and `CameraNode.Facing`, `string` →
+`CameraFacing`; untyped literals still compile) and the rest were additions,
+which the notes say. On the pushed tag, release.yml's apidiff job and its
+publish job both passed. This was the workflow's first real tag (it landed
+2026-11-14 under N-143 D3):
+https://github.com/rohanthewiz/grmob/releases/tag/v0.9.0. cats-mobile now
+pins `v0.9.0`.
