@@ -1068,11 +1068,20 @@ defect, which then becomes its own Open item.
     and `always_finish_activities` set by `settings put` did not apply).
   - A phone browser: the capture input opening the camera (rear and
     front), and the cancel event; only the sandbox has driven it.
+  - core.OnBarcode (`2026-1205-1545-onbarcode-host-detectors`). ML Kit
+    through ImageAnalysis on the Fold 6. cats-mobile's pair screen is the
+    ready-made check (cats-mobile N-001). Also AVCaptureMetadataOutput on an
+    iPhone, including a facing switch while scanning and UPC-A reported as
+    `upca`, and Chrome on Android. Only headless Chrome on macOS has run a
+    real detector so far: BarcodeDetector read a fake camera playing a QR.
 - **N-185** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value medium
   **CI's Android cache and CameraX.** The app now depends on
-  `androidx.camera:camera-{camera2,lifecycle,view}:1.4.2`. Locally an
-  `--offline` build failed until one online `installDebug` fetched the
-  runtime classpath. Check that CI's Android job still compiles and lints
+  `androidx.camera:camera-{camera2,lifecycle,view}:1.4.2`, and since
+  `2026-1205-1545-onbarcode-host-detectors` also
+  `com.google.mlkit:barcode-scanning:17.3.0`. Locally an `--offline` build
+  failed until one online `installDebug` fetched the runtime classpath. The
+  same was true for ML Kit: sources.sh and lint.sh both skipped until one
+  online `printVerifyClasspath` / `lintDebug` ran. Check that CI's Android job still compiles and lints
   rather than taking the cache-miss skip (lint.sh's remedy line).
 
 ## Roadmap
