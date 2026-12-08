@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-186
+**Next ID:** N-187
 
 ## Open
 
@@ -190,69 +190,6 @@ with each item's `raised` traced back through all session docs.
     reading AlarmKit's `alarms` for the ones in a countdown. The second is
     smaller (skip snoozed entries in both hosts' sweep) and stops the snooze
     being lost, but the hook still cannot show or cancel it.
-- **N-153** · raised `2026-1114-1736-n146-talkback-walks-charts-poll-grid-cart-biblestudy-share` · value low
-  **TalkBack's swipe order skips row 2's Category cell in lesson 4.37's
-  EditableGrid.** Seen on every Alt+Right walk on the emulator (2026-11-14):
-  rows 1, 3 and 4 read "Category, row N, <choice>", but row 2 goes from Item
-  to Amount. uiautomator shows row 2's cell like the others ("Category, row
-  2" holding a TextView "Food"). The move to row 2 also scrolls the grid
-  sideways (N-072), so the scroll may be what drops it. Find whether it is
-  the scroll, and whether a Tab walk skips it too.
-  - Both answered 2026-12-02 on GrMob_Foldable unfolded (1768px, where the
-    grid fits and never scrolls sideways), with a rebuilt harness (TTS off,
-    TalkBack on, a `hid` boot keyboard: Alt+Right, Alt+Left, Tab):
-    - Not the scroll: row 2's Category is skipped with no sideways scroll,
-      walking forwards (Item → Amount) and backwards (Amount → Item).
-    - A Tab walk reaches it: "Category, row 2, Food", in place between Item
-      and Amount. So Compose's focus order has the cell and TalkBack's
-      reading order drops it.
-    - It follows the value. With row 2 picked to Home (TalkBack off for the
-      pick), Alt+Right reads "Category, row 2, Home". Picked back to Food,
-      it is skipped again. Row 4 also holds Food and is read every time.
-    - uiautomator shows rows 2–4 the same shape: a View named "Category, row
-      N", neither clickable nor focusable, holding a TextView with the
-      choice.
-    Next: see what TalkBack is handed for that node (a temporary
-    AccessibilityDelegate on the ComposeView logging each
-    AccessibilityNodeInfo's traversalBefore/After and visibility), and try
-    the other values in row 2 (Travel, Fun) to see which are dropped.
-  - Values tried 2026-12-02 (`/work-next-list`, fresh install, unfolded
-    GrMob_Foldable). The grid's options are Home, Food and Travel; there is no
-    Fun. Picked to Travel with TalkBack off, row 2 reads "Category, row 2,
-    Travel", in place between Item and Amount. So in row 2, Home and Travel
-    are read and only Food is dropped, while row 4's Food is read. Nothing in
-    lesson 4.37's data treats row 2 specially (`chapter4.go`: the rows are
-    plain strings). Still skipped after N-176 made every labelled container,
-    the Category cell included, a traversal group. The AccessibilityNodeInfo
-    logging above is the next step.
-  - Found 2026-12-02 (`/work-next-list`), with a temporary probe in the app
-    (reverted) that logged each AccessibilityNodeInfo and Compose's
-    traversal maps (`idToBeforeMap`/`idToAfterMap`) and every action
-    TalkBack performed. Walking forwards from the top, TalkBack's first stop
-    in the list is row 2's Category cell: it says only "In list, 4 items"
-    there, then goes to Row 1, and later steps from Item, row 2 to Amount.
-    Compose's own order, dumped at that scroll position: header "Row" →
-    "Category, row 2" → "Row 1" → … → "Item, row 2" → "Amount, row 2".
-    The cause is the sort's rectangle. The grid sits at the window's foot,
-    row 2's cell boxes reach 15 px into the window, and every row-2 cell
-    clips to (2109–2124). But the Category cell's labelled node is the inner
-    `core.Select`, which sits inside the cell's padding and lies wholly below
-    the window: its `boundsInWindow` is `Rect.Zero`, and Compose's
-    geometric sort puts a zero rect first in its traversal group. Its
-    accessibility bounds are the touch target (min 48dp, so 14 px above its
-    box), which still reaches the window, so TalkBack treats it as visible.
-    Every other cell labels the cell box itself. Walking backwards from
-    below the grid, with row 2 on screen, it is read in place. The "Food"
-    pattern is likely where each walk began scrolling, not the value.
-    The fix: the picker takes the cell's box. The choice cell's padding
-    (cellBase's, plus any `CellStyle` padding, resolved) moves onto the
-    Select, which stretches to the cell's height, and Compose's GrMobSelect
-    centres its text vertically (`Alignment.CenterStart`, as a `<select>`
-    and the iOS Menu already do), so the text does not rise. Look at 4.37 on
-    the three hosts after (the picker's tap area grows to the whole cell),
-    and repeat the forward walk. A whole row whose boxes are just off the
-    window while its touch targets reach in would still sort first. That is
-    Compose's rule, shared by every list.
 - **N-170** · raised `2026-1202-0121-n162-n163-n165-n170-backglyph-rtl-overflow-floor-ios-percent-height` · value low
   **iOS resolves a percentage Width or Height other than 100% against the
   nearest container, not the parent.** grMobDimension maps "50%" to
@@ -318,6 +255,19 @@ with each item's `raised` traced back through all session docs.
   screen behind losing its scroll position and focus on each open), or
   raising the deployment floor to iOS 18. No iOS 17 simulator runtime is
   installed to measure either.
+- **N-186** · raised `2026-1208-HHMM-work-next-list-2` · value low
+  **On Compose a Select's value is not spoken while its text is off
+  screen.** Seen during N-153's walk on the emulator. Row 2's picker cell
+  reached 5 px into the window, and TalkBack said "Category, row 2" with no
+  "Food", because the chosen label is a child Text that was still below the
+  window. The other cells carry their value in their own label ("Item, row
+  2, Groceries"), so they read whole at any position. A fully visible picker
+  reads "Category, row 1, Home". It is likely TalkBack's rule for an
+  off-screen child, and so the same for any GrMobSelect at a window edge.
+  One possible fix: GrMobSelect states its chosen label in its own semantics
+  (a stateDescription, with the Text cleared from the merge) so it does not
+  depend on the child being on screen. Check that the value is not then read
+  twice.
 
 ## Validate
 
@@ -1203,6 +1153,95 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-153** · raised `2026-1114-1736-n146-talkback-walks-charts-poll-grid-cart-biblestudy-share` · value low
+  · closed 2026-12-08, `2026-1208-HHMM-work-next-list-2` — the item's fix,
+  plus the iOS half it assumed was there. EditableGrid's choice cell gives
+  its padding (cellBase's, then CellStyle's, resolved side by side in
+  `cellPadding`) to the Select. The Select stretches to the row, so it is
+  the cell's whole box.
+  - Compose's GrMobSelect centres its label (`Alignment.CenterStart`).
+  - iOS did not centre it: the stretched Menu drew "Home" above "Rent" on the
+    simulator. grMobBox gained a `contentAlignment` override, which the
+    Select passes as `.leading`.
+  - Reproduced first on the old build: GrMob_Camera at 1768×2208, TalkBack
+    off, and the page nudged with motion events until row 2's cells reached
+    5 px into the window (2140–2145). uiautomator gave "Category, row 2"
+    [0,0][0,0]. A TalkBack walk from the top then said a bare "In list, 4
+    items" before Row 1, and went Item, row 2 → Amount, row 2.
+  - The fixed build at the same position: the node spans [757,2140]–[1164,2145]
+    like its row. The walk reads "Row 1 … In list, 4 items" first, then
+    "Category, row 2" in place. Its value was not spoken while its text was
+    still below the window (N-186).
+  - Looked at on all three hosts: Android, iOS (the UI test's start shot)
+    and headless Chrome. The web's text rows are pixel-identical to HEAD's.
+  - Pinned by `TestEditableGridChoicePickerIsTheWholeCell` and
+    `TestNativeSelectCentresItsLabelAcross`, each seen to fail on its
+    mutation. go test, android/verify, ios/verify, run.sh and
+    `testGridEditRoundTripAndDiscard` passed.
+  The item as it stood:
+  **TalkBack's swipe order skips row 2's Category cell in lesson 4.37's
+  EditableGrid.** Seen on every Alt+Right walk on the emulator (2026-11-14):
+  rows 1, 3 and 4 read "Category, row N, <choice>", but row 2 goes from Item
+  to Amount. uiautomator shows row 2's cell like the others ("Category, row
+  2" holding a TextView "Food"). The move to row 2 also scrolls the grid
+  sideways (N-072), so the scroll may be what drops it. Find whether it is
+  the scroll, and whether a Tab walk skips it too.
+  - Both answered 2026-12-02 on GrMob_Foldable unfolded (1768px, where the
+    grid fits and never scrolls sideways), with a rebuilt harness (TTS off,
+    TalkBack on, a `hid` boot keyboard: Alt+Right, Alt+Left, Tab):
+    - Not the scroll: row 2's Category is skipped with no sideways scroll,
+      walking forwards (Item → Amount) and backwards (Amount → Item).
+    - A Tab walk reaches it: "Category, row 2, Food", in place between Item
+      and Amount. So Compose's focus order has the cell and TalkBack's
+      reading order drops it.
+    - It follows the value. With row 2 picked to Home (TalkBack off for the
+      pick), Alt+Right reads "Category, row 2, Home". Picked back to Food,
+      it is skipped again. Row 4 also holds Food and is read every time.
+    - uiautomator shows rows 2–4 the same shape: a View named "Category, row
+      N", neither clickable nor focusable, holding a TextView with the
+      choice.
+    Next: see what TalkBack is handed for that node (a temporary
+    AccessibilityDelegate on the ComposeView logging each
+    AccessibilityNodeInfo's traversalBefore/After and visibility), and try
+    the other values in row 2 (Travel, Fun) to see which are dropped.
+  - Values tried 2026-12-02 (`/work-next-list`, fresh install, unfolded
+    GrMob_Foldable). The grid's options are Home, Food and Travel; there is no
+    Fun. Picked to Travel with TalkBack off, row 2 reads "Category, row 2,
+    Travel", in place between Item and Amount. So in row 2, Home and Travel
+    are read and only Food is dropped, while row 4's Food is read. Nothing in
+    lesson 4.37's data treats row 2 specially (`chapter4.go`: the rows are
+    plain strings). Still skipped after N-176 made every labelled container,
+    the Category cell included, a traversal group. The AccessibilityNodeInfo
+    logging above is the next step.
+  - Found 2026-12-02 (`/work-next-list`), with a temporary probe in the app
+    (reverted) that logged each AccessibilityNodeInfo and Compose's
+    traversal maps (`idToBeforeMap`/`idToAfterMap`) and every action
+    TalkBack performed. Walking forwards from the top, TalkBack's first stop
+    in the list is row 2's Category cell: it says only "In list, 4 items"
+    there, then goes to Row 1, and later steps from Item, row 2 to Amount.
+    Compose's own order, dumped at that scroll position: header "Row" →
+    "Category, row 2" → "Row 1" → … → "Item, row 2" → "Amount, row 2".
+    The cause is the sort's rectangle. The grid sits at the window's foot,
+    row 2's cell boxes reach 15 px into the window, and every row-2 cell
+    clips to (2109–2124). But the Category cell's labelled node is the inner
+    `core.Select`, which sits inside the cell's padding and lies wholly below
+    the window: its `boundsInWindow` is `Rect.Zero`, and Compose's
+    geometric sort puts a zero rect first in its traversal group. Its
+    accessibility bounds are the touch target (min 48dp, so 14 px above its
+    box), which still reaches the window, so TalkBack treats it as visible.
+    Every other cell labels the cell box itself. Walking backwards from
+    below the grid, with row 2 on screen, it is read in place. The "Food"
+    pattern is likely where each walk began scrolling, not the value.
+    The fix: the picker takes the cell's box. The choice cell's padding
+    (cellBase's, plus any `CellStyle` padding, resolved) moves onto the
+    Select, which stretches to the cell's height, and Compose's GrMobSelect
+    centres its text vertically (`Alignment.CenterStart`, as a `<select>`
+    and the iOS Menu already do), so the text does not rise. Look at 4.37 on
+    the three hosts after (the picker's tap area grows to the whole cell),
+    and repeat the forward walk. A whole row whose boxes are just off the
+    window while its touch targets reach in would still sort first. That is
+    Compose's rule, shared by every list.
 
 - **N-182** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value low (delete?)
   · closed 2026-12-08, `2026-1208-HHMM-work-next-list-2` — both options, by

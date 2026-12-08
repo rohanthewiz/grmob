@@ -1843,7 +1843,14 @@ private fun GrMobSelect(node: GrMobNode, extra: Modifier) {
     var open by remember { mutableStateOf(false) }
     val enabled = !node.isDisabled()
 
-    Box(modifier = s.boxModifier(extra).clickable(enabled = enabled) { open = true }) {
+    // CenterStart, not the Box's TopStart: a picker taller than its line (a
+    // stated Height, or stretched to its row as EditableGrid's choice cell
+    // is, N-153) draws its text centred on the cross axis, as a <select> and
+    // the iOS Menu do. A box that hugs its text is unchanged.
+    Box(
+        modifier = s.boxModifier(extra).clickable(enabled = enabled) { open = true },
+        contentAlignment = Alignment.CenterStart,
+    ) {
         Text(text = chosen?.get("label") as? String ?: value, style = textStyle(s))
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             // Material's dropdown has no Section construct, so a run of

@@ -320,3 +320,32 @@ func TestNativeMenuDecompositionsAgree(t *testing.T) {
 		}
 	}
 }
+
+// A Select taller than its label draws the label centred across, as a
+// <select> does (N-153). EditableGrid's choice picker now stretches to its
+// row so that it is the cell's whole box, and a box's own default places its
+// content at the top on both natives: iOS's grMobFrameAlignment and Compose's
+// Box both start top-leading. Without these two lines the picker's text sat
+// above its neighbours' on iOS (seen on the simulator) and would on Compose.
+func TestNativeSelectCentresItsLabelAcross(t *testing.T) {
+	for _, pin := range []struct {
+		file, marker string
+		next         *regexp.Regexp
+		want         string
+	}{
+		{swiftRenderer, "private struct GrMobSelect", swiftCompositeStart,
+			".grMobBox(s, grow: grow, contentAlignment: .leading)"},
+		{kotlinRenderer, "private fun GrMobSelect", kotlinCompositeStart,
+			"contentAlignment = Alignment.CenterStart"},
+	} {
+		if body := dispatchArm(t, pin.file, pin.marker, pin.next); !strings.Contains(body, pin.want) {
+			t.Errorf("%s: %s has no %q, so a stretched picker draws its label at the top",
+				pin.file, pin.marker, pin.want)
+		}
+	}
+	// And the iOS box honours the override, ahead of its own default.
+	if !strings.Contains(codeIn(t, swiftStyle),
+		"let alignment = contentAlignment ?? grMobFrameAlignment(s, axis: axis)") {
+		t.Errorf("%s: GrMobBoxModifier ignores contentAlignment", swiftStyle)
+	}
+}

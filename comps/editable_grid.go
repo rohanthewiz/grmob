@@ -710,6 +710,29 @@ func (s gridSession) cellBase(c int, fill string) []core.PropsAndChildren {
 	return append(items, asProps(s.g.CellStyle)...)
 }
 
+// cellPadding is the padding a body cell resolves to, side by side:
+// cellBase's, then any padding in CellStyle over it, each side read the way
+// every renderer reads an EdgeInsets (the side if it is set, else its axis's
+// shorthand). The choice cell hands it to its picker; see cell.
+func (s gridSession) cellPadding() (top, right, bottom, left int) {
+	h, v := s.g.pad(s.t)
+	var st core.Style
+	props := append([]core.StyleProp{core.Padding(0), core.PaddingHorizontal(h), core.PaddingVertical(v)},
+		s.g.CellStyle...)
+	for _, p := range props {
+		p.Apply(&st)
+	}
+	e := st.Padding
+	side := func(own, axis int) int {
+		if own != 0 {
+			return own
+		}
+		return axis
+	}
+	return side(e.Top, e.Vertical), side(e.Right, e.Horizontal),
+		side(e.Bottom, e.Vertical), side(e.Left, e.Horizontal)
+}
+
 // spoken is a cell's name: "<column>, row <n>, <value>".
 func (s gridSession) spoken(r, c int, value string) string {
 	if value == "" {
@@ -790,9 +813,27 @@ func (s gridSession) cell(r, c int, landing bool) core.View {
 		// The cell is the frame, as it is for the editor: a picker drawn with
 		// its own border and padding made every row half again as tall and
 		// left room for one letter of the choice.
-		items = append(items, core.AccessibilityRole(core.RoleCell),
+		//
+		// The picker is the cell's whole box (N-153). The cell gives up its
+		// padding, resolved as it would be drawn (cellBase's, then CellStyle's
+		// over it), and the Select takes it on and stretches to the row's
+		// height, so its text sits where every other cell's does. The Select
+		// is the node that carries the name, and it used to sit inside the
+		// cell's padding. When a row was just below the window, its cell
+		// boxes reached in by a few pixels but this Select lay wholly outside
+		// it: Compose clipped its bounds to Rect.Zero and sorted it FIRST in
+		// its traversal group, so TalkBack read it on entering the list and
+		// skipped it in place. As the whole box, it is clipped like its
+		// neighbours. The picker's tap area grows to the whole cell, as the
+		// other cells' already are.
+		top, right, bottom, left := s.cellPadding()
+		items = append(items, core.Padding(0), core.AccessibilityRole(core.RoleCell),
 			core.Select(raw, opts, func(v string) { s.choose(r, c, v) },
-				core.Padding(0), core.BorderWidth(0), core.BorderRadius(0),
+				core.Padding(0),
+				core.PaddingTop(top), core.PaddingRight(right),
+				core.PaddingBottom(bottom), core.PaddingLeft(left),
+				core.AlignSelf(core.AlignItemsStretch),
+				core.BorderWidth(0), core.BorderRadius(0),
 				core.BackgroundColor(ColorTransparent),
 				core.FontSize(t.Typography.Body.FontSize),
 				core.FlexGrow(1), core.MinWidth("0"),

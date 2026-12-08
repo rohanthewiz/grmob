@@ -3028,7 +3028,10 @@ private struct GrMobSelect: View {
                 .foregroundStyle(s?.textColor ?? .primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .grMobBox(s, grow: grow)
+        // .leading: vertically centred in a box taller than the label (a
+        // stretched choice cell, a stated Height), as a <select> draws it,
+        // and at the leading edge, which follows the layout direction.
+        .grMobBox(s, grow: grow, contentAlignment: .leading)
     }
 }
 

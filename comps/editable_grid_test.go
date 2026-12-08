@@ -500,6 +500,40 @@ func TestEditableGridBoolAndChoice(t *testing.T) {
 	}
 }
 
+// The picker is the choice cell's whole box (N-153). Its labelled node used
+// to sit inside the cell's padding, so a row just below the window, whose
+// cell boxes reached in by a few pixels, left the picker wholly outside:
+// Compose clipped its bounds to Rect.Zero and TalkBack read it first in the
+// list and skipped it in place. The cell now gives its padding, resolved
+// through CellStyle, to the Select, which stretches to the row.
+func TestEditableGridChoicePickerIsTheWholeCell(t *testing.T) {
+	g := newGridHarness(t, func(e *EditableGrid) {
+		// A caller's padding on one side, over the theme's on all four: the
+		// picker must take the resolved sides, not cellBase's alone.
+		e.CellStyle = []core.StyleProp{core.PaddingLeft(20)}
+	})
+	sel := findFirst(g.node, func(n *core.Node) bool {
+		return n.Type == "Select" && n.Style.AccessibilityLabel == "Category, row 2"
+	})
+	cell := findFirst(g.node, func(n *core.Node) bool {
+		return n.Type == "Row" && len(n.Children) == 1 && n.Children[0] == sel
+	})
+	if sel == nil || cell == nil {
+		t.Fatal("no choice cell holding the row 2 picker")
+	}
+	if cell.Style.Padding != (core.EdgeInsets{}) {
+		t.Errorf("the cell keeps padding %+v; the picker would not reach its edges", cell.Style.Padding)
+	}
+	h, v := EditableGrid{}.pad(core.DefaultTheme)
+	want := core.EdgeInsets{Top: v, Right: h, Bottom: v, Left: 20}
+	if sel.Style.Padding != want {
+		t.Errorf("the picker's padding = %+v, want the cell's resolved %+v", sel.Style.Padding, want)
+	}
+	if sel.Style.AlignSelf != core.AlignItemsStretch {
+		t.Errorf("the picker's AlignSelf = %q, want stretch to the row's height", sel.Style.AlignSelf)
+	}
+}
+
 // A value outside Options is offered as itself, so the picker does not draw
 // the first option over it.
 func TestEditableGridChoiceKeepsAForeignValue(t *testing.T) {

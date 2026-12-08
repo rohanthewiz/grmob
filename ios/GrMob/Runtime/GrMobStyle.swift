@@ -1212,6 +1212,14 @@ struct GrMobBoxModifier: ViewModifier {
     /// states no accessibility modifier at all. See "A container with
     /// nothing to say" on GrMobHidden.
     var quietable: Bool = false
+    /// Where the content sits in a frame larger than it, in place of
+    /// grMobFrameAlignment's answer. nil for every box but a control whose
+    /// platform counterparts centre their text on the cross axis: a Select
+    /// stretched to its row (EditableGrid's choice cell, N-153), or given a
+    /// Height, draws its label centred, as a <select> and Compose's
+    /// GrMobSelect do. A box's own default is top-leading (see
+    /// grMobFrameAlignment), which put that label at the top of the cell.
+    var contentAlignment: Alignment? = nil
 
     /// Which side leading is, because core's corners are physical (left and
     /// right, as CSS's are) and SwiftUI's are leading and trailing. See
@@ -1240,7 +1248,7 @@ struct GrMobBoxModifier: ViewModifier {
         let shape = grMobShape(s, direction: layoutDirection)
         let clip = grMobClipsToShape(s, clipsContent: clipsContent)
             ? grMobShape(s, clips: s?.overflow == "hidden", direction: layoutDirection) : nil
-        let alignment = grMobFrameAlignment(s, axis: axis)
+        let alignment = contentAlignment ?? grMobFrameAlignment(s, axis: axis)
         // A container with nothing to say states no accessibility modifier,
         // which would fold it into its one visible element (N-174).
         let quiet = quietable && grMobStatesNoSemantics(s, onTap: onTap, onLongPress: onLongPress)
@@ -1441,11 +1449,13 @@ extension View {
     func grMobBox(
         _ s: GrMobStyle?, grow: GrMobGrow = .none,
         onTap: String = "", onLongPress: String = "", axis: Axis? = nil,
-        clipsContent: Bool = false, quietable: Bool = false
+        clipsContent: Bool = false, quietable: Bool = false,
+        contentAlignment: Alignment? = nil
     ) -> ModifiedContent<Self, GrMobBoxModifier> {
         modifier(GrMobBoxModifier(style: s, grow: grow, onTap: onTap,
                                   onLongPress: onLongPress, axis: axis,
-                                  clipsContent: clipsContent, quietable: quietable))
+                                  clipsContent: clipsContent, quietable: quietable,
+                                  contentAlignment: contentAlignment))
     }
 
     /// The property-change half of Transition support: when the style
