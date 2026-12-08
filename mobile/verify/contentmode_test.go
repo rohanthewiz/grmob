@@ -1,6 +1,7 @@
 package verify
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/rohanthewiz/grmob/core"
@@ -28,11 +29,12 @@ import (
 //
 // Coverage turns out to be the half that bites. Both natives fold the
 // unrecognized case into fit, because SwiftUI and Compose have no "unset" to
-// fall back to the way CSS does. So a fifth ContentMode added to core would
-// today draw as fit on iOS and Android while both DOM targets fell back to the
-// browser's default — four renderers, two behaviors, no error anywhere. The
-// failure mode is not a crash but a design that is subtly wrong on half the
-// platforms it ships to, which is exactly the sort of thing that ships.
+// fall back to the way CSS does, and since N-181 both DOM targets fold it into
+// fit too (they used to leave it to the browser's stretching default). So a
+// fifth ContentMode added to core without its arms would draw as fit
+// everywhere, silently, while its doc promised something else. The failure
+// mode is not a crash but a design that is subtly wrong on the platforms it
+// ships to, which is exactly the sort of thing that ships.
 //
 // See switchlabels_test.go for why this is a parse and not a compile.
 
@@ -97,5 +99,31 @@ func requireContentModeCoverage(t *testing.T, file, fn string, arms []string) {
 		t.Errorf("%s: %s has no arm for core.ContentMode %q — it falls through to the catch-all and "+
 			"draws as fit, while htmlout and the WASM runtime fall back to the browser default",
 			file, fn, mode)
+	}
+}
+
+// Compose measures a downloaded bitmap in dp, one source pixel to a dp, as
+// the web counts one to a CSS px and iOS one to a point (N-180). Coil's
+// BitmapPainter reports its size in pixels, and an Image with no stated size
+// drew 2.6× smaller on a 420 dpi phone than on the other hosts. The fix is a
+// painter wrapper applied through AsyncImage's transform; each of the three
+// pieces below is the fix, and losing any one of them brings the pixel count
+// back without an error.
+func TestComposeMeasuresAnImageInDp(t *testing.T) {
+	// codeIn: the renderer must DO this, so a comment quoting a line cannot
+	// satisfy it.
+	src := codeIn(t, kotlinRenderer)
+	for _, want := range []struct{ code, why string }{
+		{"transform = dpSized,", "the Image arm must hand AsyncImage the dp transform"},
+		{"state.copy(painter = GrMobDpPainter(state.painter, density))",
+			"a loaded state's painter must be wrapped"},
+		{"fun dp(v: Float) = if (v.isFinite() && v > 0f) v * density else v",
+			"the wrapper must scale its intrinsic size by the density"},
+		{"with(inner) { draw(size, alpha, colorFilter) }",
+			"the wrapper must draw the bitmap into whatever size it is given"},
+	} {
+		if !strings.Contains(src, want.code) {
+			t.Errorf("Renderer.kt has no %q: %s", want.code, want.why)
+		}
 	}
 }

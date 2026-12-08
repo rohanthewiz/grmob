@@ -318,18 +318,6 @@ with each item's `raised` traced back through all session docs.
   screen behind losing its scroll position and focus on each open), or
   raising the deployment floor to iOS 18. No iOS 17 simulator runtime is
   installed to measure either.
-- **N-180** · raised `2026-1202-2027-n178-n177-n170-unsized-image-alarm-banner-column-percent-width` · value medium
-  **Compose draws a downloaded bitmap's own size in physical pixels.** An
-  unsized `core.Image` of a 200×100 PNG in a Row drew 200 × 100 px (76 × 38
-  dp at 420 dpi) on the emulator, where Chrome drew 200 × 100 CSS px and iOS
-  200 × 100 pt (N-178's probe). Coil's painter reports its intrinsic size in
-  pixels, and Compose's Image takes that as px. The web and iOS count a
-  source pixel as one CSS px or one point, so the same tree draws about 2.6×
-  smaller on this phone. `ContentModeCenter` (ContentScale.None) is the same
-  case, and so is any natural-size floor Compose reads off the painter. The
-  fix is likely a size in dp taken from the bitmap's pixels, through
-  `Modifier.size` or a painter wrapper, wherever no side is stated. It must
-  match GrMobMinContent's image floor on iOS (a source pixel to a point).
 - **N-182** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value low (delete?)
   **`wasm/camera.js` is dead code.** Its `GrMobCameraView` class was never
   instantiated by the runtime, and the live viewfinder now lives in
@@ -1229,6 +1217,34 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-180** · raised `2026-1202-2027-n178-n177-n170-unsized-image-alarm-banner-column-percent-width` · value medium
+  · closed 2026-12-08, `2026-1208-HHMM-work-next-list-1` — Compose counts a
+  source pixel as one dp. AsyncImage's `transform` swaps a loaded state's
+  painter for `GrMobDpPainter`, which reports the bitmap's intrinsic size
+  times the density and draws it into whatever size it is given. So the
+  unsized measure, the ratio a single stated side uses, ContentScale.None's
+  drawn size and Row intrinsics all read dp from that one value. On the
+  GrMob_Camera emulator (420 dpi), a temporary probe in lesson 1.1 (reverted)
+  drew an unsized 200×100 PNG in a Row at 525×263 px (200×100 dp; N-178 saw
+  200×100 px). A Center-mode copy in a 300×150 box drew its bitmap at
+  525×263 px, centred (131.5 px each side). Lesson 4.41's Fill pictures drew
+  as before. Coil's inexact downsampling keeps a bitmap at least the
+  constraint's pixels, so a shrunk decode is still bound by the constraint,
+  as on the web. Pinned by `TestComposeMeasuresAnImageInDp` (it fails with
+  the transform commented out); android/verify and `go test ./...` passed.
+  The item as it stood:
+  **Compose draws a downloaded bitmap's own size in physical pixels.** An
+  unsized `core.Image` of a 200×100 PNG in a Row drew 200 × 100 px (76 × 38
+  dp at 420 dpi) on the emulator, where Chrome drew 200 × 100 CSS px and iOS
+  200 × 100 pt (N-178's probe). Coil's painter reports its intrinsic size in
+  pixels, and Compose's Image takes that as px. The web and iOS count a
+  source pixel as one CSS px or one point, so the same tree draws about 2.6×
+  smaller on this phone. `ContentModeCenter` (ContentScale.None) is the same
+  case, and so is any natural-size floor Compose reads off the painter. The
+  fix is likely a size in dp taken from the bitmap's pixels, through
+  `Modifier.size` or a painter wrapper, wherever no side is stated. It must
+  match GrMobMinContent's image floor on iOS (a source pixel to a point).
 
 - **N-181** · raised `2026-1202-2027-n178-n177-n170-unsized-image-alarm-banner-column-percent-width` · value medium
   · closed 2026-12-08, `2026-1208-HHMM-work-next-list-1` — both DOM targets

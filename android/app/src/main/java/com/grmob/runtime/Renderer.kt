@@ -138,6 +138,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.Placeable
@@ -919,8 +925,15 @@ private fun RenderNodeContent(node: GrMobNode, extra: Modifier) {
             // would read to AsyncImage as a new model and reload the image.
             val src = node.stringProp("src")
             val model = remember(src) { grMobImageModel(src) }
+            // A source pixel is one dp, as it is one CSS px on the web and one
+            // point on iOS (N-180). See grMobDpSized.
+            val density = LocalDensity.current.density
+            val dpSized = remember(density) {
+                { state: AsyncImagePainter.State -> grMobDpSized(state, density) }
+            }
             AsyncImage(
                 model = model,
+                transform = dpSized,
                 contentScale = contentScaleFor(node.stringProp("contentMode")),
                 // The Go-side AccessibilityLabel style prop is the first choice
                 // for the description; the legacy "alt" prop remains a fallback.
@@ -1292,6 +1305,91 @@ private fun contentScaleFor(mode: String): ContentScale = when (mode) {
     // Absent (core.imageNode omits the prop entirely) or a mode this build of
     // the runtime predates.
     else -> ContentScale.Fit
+}
+
+/**
+ * Coil's loaded state, with its painter reporting one source pixel as one dp
+ * (N-180).
+ *
+ * Coil hands AsyncImage a BitmapPainter whose intrinsic size is the bitmap's
+ * size in pixels, and Compose lays a painter out at its intrinsic size in px.
+ * So an Image with no stated size drew a 200×100 PNG at 200×100 px, 76×38 dp
+ * at 420 dpi, where a browser draws 200×100 CSS px and iOS 200×100 pt
+ * (GrMobImageLoader, and GrMobMinContent's image floor, count a source pixel
+ * as a point). The same tree drew about 2.6× smaller on that phone.
+ *
+ * Every place Compose reads the natural size reads it off this one value:
+ * AsyncImage's measure for an unsized side, the ratio a single stated side
+ * takes the other from (unchanged, since both axes scale alike),
+ * ContentScale.None's drawn size (Center), and the intrinsic measurements a
+ * Row's IntrinsicSize.Max asks for. So the painter is wrapped once rather than
+ * each of those being corrected.
+ *
+ * Done in AsyncImage's `transform`, which every state passes through on its
+ * way to the painter AsyncImage draws, so the placeholder-free Loading and
+ * Error states (no painter) pass through untouched.
+ *
+ * A downsampled decode does not break the count where it matters. Coil
+ * decodes to the layout's constraints and, at its default inexact precision,
+ * only ever shrinks, by a power of two that keeps the bitmap at least as
+ * large as the constraint in pixels. Its dp size is then at least the
+ * constraint, so the constraint binds, exactly as the web's natural size
+ * (larger still) would be bound by it.
+ */
+private fun grMobDpSized(state: AsyncImagePainter.State, density: Float): AsyncImagePainter.State =
+    when (state) {
+        is AsyncImagePainter.State.Success ->
+            state.copy(painter = GrMobDpPainter(state.painter, density))
+        else -> state
+    }
+
+/**
+ * Draws [inner] wherever it is asked to, and reports its intrinsic size scaled
+ * by [density], so a pixel of it measures as a dp. A side the inner painter
+ * leaves unspecified (a drawable with no intrinsic size) stays unspecified.
+ *
+ * Alpha and colour filter are forwarded on each draw, not applied here:
+ * AsyncImagePainter draws its state's painter with its own alpha and filter,
+ * and a BitmapPainter applies them itself when it paints.
+ */
+private class GrMobDpPainter(
+    private val inner: Painter,
+    private val density: Float,
+) : Painter() {
+    private var alpha: Float = 1f
+    private var colorFilter: ColorFilter? = null
+
+    override val intrinsicSize: Size
+        get() {
+            val px = inner.intrinsicSize
+            if (px == Size.Unspecified) return px
+            // Scaled per side: a drawable may state one side and not the
+            // other (NaN or infinite), which must stay as it is.
+            fun dp(v: Float) = if (v.isFinite() && v > 0f) v * density else v
+            return Size(dp(px.width), dp(px.height))
+        }
+
+    override fun applyAlpha(alpha: Float): Boolean {
+        this.alpha = alpha
+        return true
+    }
+
+    override fun applyColorFilter(colorFilter: ColorFilter?): Boolean {
+        this.colorFilter = colorFilter
+        return true
+    }
+
+    override fun DrawScope.onDraw() {
+        with(inner) { draw(size, alpha, colorFilter) }
+    }
+
+    // Equal when wrapping the same painter at the same density, so a state
+    // re-emitted with its painter unchanged compares equal and does not
+    // read as a new image.
+    override fun equals(other: Any?): Boolean =
+        other is GrMobDpPainter && other.inner == inner && other.density == density
+
+    override fun hashCode(): Int = inner.hashCode() * 31 + density.hashCode()
 }
 
 // ---------------------------------------------------------------------------
