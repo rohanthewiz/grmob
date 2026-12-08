@@ -429,24 +429,29 @@ func TestImageContentModeBecomesObjectFit(t *testing.T) {
 	}
 }
 
-// The default has to stay absent rather than become object-fit:contain: a
-// mode-less Image is the pre-ContentMode output, and every existing snapshot
-// pins it.
-func TestImageWithoutContentModeEmitsNoObjectFit(t *testing.T) {
+// A mode-less Image is ContentModeFit, core.Image's documented default and
+// what both natives draw for it (N-181). Leaving the declaration out let the
+// browser's own default, `fill`, stretch the bitmap in a sized box.
+func TestImageWithoutContentModeIsFit(t *testing.T) {
 	n := &core.Node{Type: "Image", Props: map[string]any{"src": "a.png"}}
-	if out := ExportHTML(n); strings.Contains(out, "object-fit") {
-		t.Fatalf("a mode-less image emitted object-fit:\n%s", out)
+	if out := ExportHTML(n); !strings.Contains(out, "object-fit:contain") {
+		t.Fatalf("a mode-less image did not export object-fit:contain:\n%s", out)
 	}
 }
 
 // An unrecognized mode must not leak an invalid declaration into the style
-// attribute — a malformed declaration can invalidate the ones around it.
-func TestUnknownContentModeIsDropped(t *testing.T) {
+// attribute — a malformed declaration can invalidate the ones around it. It
+// is drawn as Fit instead, as the natives' else arms draw it.
+func TestUnknownContentModeIsFit(t *testing.T) {
 	n := &core.Node{Type: "Image", Props: map[string]any{
 		"src": "a.png", "contentMode": "sideways",
 	}}
-	if out := ExportHTML(n); strings.Contains(out, "object-fit") {
+	out := ExportHTML(n)
+	if strings.Contains(out, "sideways") {
 		t.Fatalf("unknown mode reached the output:\n%s", out)
+	}
+	if !strings.Contains(out, "object-fit:contain") {
+		t.Fatalf("unknown mode was not drawn as Fit:\n%s", out)
 	}
 }
 

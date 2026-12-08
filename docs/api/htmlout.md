@@ -561,7 +561,7 @@ ObjectFitFor returns the CSS object-fit value a content mode maps to, or "" for 
 
 It takes a string rather than a core.ContentMode because every caller is reading it back out of a node's Props, where it arrives as one — the same reason InputTypeFor and TagFor take strings.
 
-<small>[htmlout/objectfit.go:52](https://github.com/rohanthewiz/grmob/blob/master/htmlout/objectfit.go#L52)</small>
+<small>[htmlout/objectfit.go:51](https://github.com/rohanthewiz/grmob/blob/master/htmlout/objectfit.go#L51)</small>
 
 ### func ObjectFits
 
@@ -573,7 +573,7 @@ ObjectFits returns a copy of the whole table, keyed by the mode's string form, f
 
 A copy, not the map itself, for the reason InputTypes and Tags return one. Keyed by string rather than by core.ContentMode because both callers are comparing against something that has already lost the Go type — a parsed JavaScript literal, and a set built from strings.
 
-<small>[htmlout/objectfit.go:65](https://github.com/rohanthewiz/grmob/blob/master/htmlout/objectfit.go#L65)</small>
+<small>[htmlout/objectfit.go:64](https://github.com/rohanthewiz/grmob/blob/master/htmlout/objectfit.go#L64)</small>
 
 ### func OverlayTypes
 

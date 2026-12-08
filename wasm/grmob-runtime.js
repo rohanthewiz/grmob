@@ -166,6 +166,9 @@ const GrMob = (() => {
             applyCanvasProps(el, node.Props, node.Type);
             // A chart's hidden data table; see "Chart data table".
             applyChartData(el, node.Props);
+            // An Image's object-fit, total so a mode-less Image is Fit (N-181).
+            // See applyImageFit.
+            applyImageFit(el, node.Props, node.Type);
         }
 
         // The <input> variant, which the tag alone cannot express: tagForType
@@ -344,7 +347,9 @@ const GrMob = (() => {
                     el.src = value;
                 }
                 else if (key === "contentMode" && node.Type === "Image") {
-                    el.style.objectFit = objectFitFor(value);
+                    // Already written by applyImageFit above; repeated through
+                    // the same fallback so an unknown mode cannot undo it.
+                    el.style.objectFit = imageObjectFit(value);
                 }
                 else if (key === "focusEpoch") {
                     // Recorded so the update path below can tell a genuinely
@@ -8022,10 +8027,10 @@ const GrMob = (() => {
     // joins "object-fit:" onto it for its style attribute, and this assigns
     // it to a property.
     //
-    // An unknown or absent mode yields "", which *clears* the property. That
-    // is not the same as doing nothing, and the patch path is why: an Image
-    // whose contentMode prop is removed has to fall back to the browser's
-    // default rather than keep the last mode it was handed.
+    // An unknown or absent mode yields "" here, the table's way of saying
+    // "no row". The table itself keeps that shape for the parse; what an
+    // Image is drawn with is imageObjectFit's answer below, which folds ""
+    // into Fit.
     function objectFitFor(mode) {
         return {
             fit: "contain",
@@ -8033,6 +8038,31 @@ const GrMob = (() => {
             stretch: "fill",
             center: "none",
         }[mode] || "";
+    }
+
+    // The object-fit an Image is drawn with: its mode's, or Fit's when the
+    // mode is absent or unknown (N-181).
+    //
+    // core.Image omits the prop for its default (imageNode), and documents
+    // that default as ContentModeFit. Both natives fold a missing or unknown
+    // mode into Fit (Compose's contentScaleFor, SwiftUI's grMobScaled). The
+    // runtime used to leave the property unset, and a browser's own default is
+    // `fill`, a stretch whenever the box's ratio is not the bitmap's: a
+    // comps.Avatar of a non-square photo was distorted here and letterboxed on
+    // the natives. htmlout's objectFitDecl takes the same fallback.
+    function imageObjectFit(mode) {
+        return objectFitFor(mode) || objectFitFor("fit");
+    }
+
+    // Writes an Image's object-fit from its whole prop map, on create and on
+    // every update-props patch. Total, as applyCameraProps is: the patch
+    // carries the whole new map, so an absent contentMode means the default,
+    // not "leave it". Decided per key, an Image whose mode was removed kept
+    // the last mode it was given, because a key that is not in the map never
+    // reaches the per-key loop. Any other node type is left alone.
+    function applyImageFit(el, props, nodeType) {
+        if (nodeType !== "Image") return;
+        el.style.objectFit = imageObjectFit(props.contentMode);
     }
 
     // core.Alignment -> CSS text-align. Go states this table once, in
@@ -10273,6 +10303,9 @@ const GrMob = (() => {
                         applyCanvasProps(el, p.Changes, el.dataset.nodeType);
                         // A chart's data table, rebuilt whole for the same reason.
                         applyChartData(el, p.Changes);
+                        // An Image's object-fit, total for the same reason: an
+                        // Image whose contentMode was removed is Fit again.
+                        applyImageFit(el, p.Changes, el.dataset.nodeType);
                         // The editor's own props, before the per-key loop and for
                         // the same reason the hint and the map's dataset are: they
                         // are read together (the command's epoch and its string,
@@ -10353,7 +10386,9 @@ const GrMob = (() => {
                                 if (el.src === v) continue;
                                 el.src = v;
                             } else if (k === "contentMode") {
-                                el.style.objectFit = objectFitFor(v);
+                                // applyImageFit has written it already, before
+                                // the loop; the same fallback keeps the two equal.
+                                el.style.objectFit = imageObjectFit(v);
                             } else if (k === "focusEpoch") {
                                 // The epoch is the whole trigger; focusAction is
                                 // only read once it has moved. An update-props

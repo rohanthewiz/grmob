@@ -1671,12 +1671,12 @@ The last row is the important one: an unnamed avatar is decoration beside
 text that already names the person, and unlabeled it is announced as
 "image" or read out as its URL.
 
-*Non-square images letterbox* inside the circle — the renderers scale with
-`.scaledToFit` / Compose's Fit default. `Avatar` does not expose a way to
-change that, though the underlying prop now exists:
-`core.ImageWithMode(src, core.ContentModeFill, ...)` covers the four modes
-(`Fit`, `Fill`, `Stretch`, `Center`) on every renderer. Threading it through
-`Avatar` is a widget change waiting for a caller that wants it.
+*Non-square images are cropped* to the circle: the photo is drawn with
+`core.ContentModeFill`, so it covers the disc and loses the overflow on its
+longer axis, the same on every renderer. Under `core.Image`'s default, `Fit`,
+a portrait letterboxed inside the circle on the natives and was stretched on
+the web. A picture that must keep its edges is a plain
+`core.Image` with `BorderRadius`.
 
 ## AvatarStack
 

@@ -1960,14 +1960,21 @@ func isFormControl(nodeType string) bool {
 // "object-fit:" prefix is this function's own, because the runtime assigns the
 // value to a property and never spells the declaration.
 //
-// An unset (or unrecognized) mode yields "", which addDecl drops — the
-// browser's own object-fit default is `fill`, but an <img> with no explicit
-// size is laid out at its intrinsic ratio either way, which is what a
-// mode-less Image has always exported as.
+// An unset (or unrecognized) mode is Fit, "object-fit:contain" (N-181).
+// core.Image documents Fit as its default and omits the prop for it, and both
+// natives fold a missing or unknown mode into Fit. This used to emit nothing
+// for it, leaving the browser's own default, `fill`, which stretches the
+// bitmap whenever the box's ratio is not its own: an unsized <img> keeps its
+// ratio either way, but a sized one (a comps.Avatar's square) did not. The
+// runtime's imageObjectFit takes the same fallback.
+//
+// The fallback is applied here rather than in the table, because the table's
+// "" is also what the runtime's parsed copy falls back to, and the two must
+// stay comparable row for row (TestRuntimeObjectFitsMatchGo).
 func objectFitDecl(mode string) string {
 	fit := ObjectFitFor(mode)
 	if fit == "" {
-		return ""
+		fit = ObjectFitFor(string(core.ContentModeFit))
 	}
 	return "object-fit:" + fit
 }

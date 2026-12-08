@@ -14,9 +14,9 @@ import (
 // can be a test instead of a hope.
 //
 // It is worth having because the failure is invisible on both sides. A mode
-// missing from the table exports no declaration and, in the runtime, clears
-// the property — so a new ContentMode would render as the browser default on
-// both DOM targets while the natives honored it, and nothing would say so.
+// missing from the table is drawn as Fit on both DOM targets (the fallback
+// for an absent mode) — so a new ContentMode would render as Fit there while
+// the natives honored it, and nothing would say so.
 func TestObjectFitsCoversEveryContentMode(t *testing.T) {
 	table := ObjectFits()
 
@@ -56,13 +56,14 @@ func TestObjectFitDeclPrefixesTheProperty(t *testing.T) {
 	}
 }
 
-// "" has to stay "" rather than become "object-fit:", which is a malformed
-// declaration — and a malformed declaration can invalidate the ones beside it
-// in the same style attribute.
-func TestObjectFitDeclDropsAnUnknownMode(t *testing.T) {
+// An absent or unknown mode is Fit (N-181), never "object-fit:", which is a
+// malformed declaration — and a malformed declaration can invalidate the ones
+// beside it in the same style attribute. "contain" is a CSS keyword, not a
+// ContentMode, so it is unknown here too.
+func TestObjectFitDeclFallsBackToFit(t *testing.T) {
 	for _, mode := range []string{"", "sideways", "contain"} {
-		if got := objectFitDecl(mode); got != "" {
-			t.Errorf("objectFitDecl(%q) = %q, want no declaration at all", mode, got)
+		if got := objectFitDecl(mode); got != "object-fit:contain" {
+			t.Errorf("objectFitDecl(%q) = %q, want Fit's object-fit:contain", mode, got)
 		}
 	}
 }

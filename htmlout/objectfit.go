@@ -22,20 +22,19 @@ import "github.com/rohanthewiz/grmob/core"
 // the shared table holds the part they share and objectFitDecl (export.go) adds
 // the property name for the one caller that wants a declaration.
 //
-// # Two ways of saying nothing
+// # No row, and the default
 //
-// An absent or unrecognized mode yields "". The two renderers then express
-// that differently and mean the same thing: htmlout emits no declaration at
-// all, and the runtime assigns "" to the property, which *clears* it — which
-// matters on the patch path, where an Image whose contentMode prop is removed
-// has to go back to the browser's default rather than keep the last mode it
-// was given.
+// An absent or unrecognized mode yields "" from the table: "no row". Neither
+// DOM renderer draws that as "": both fold it into ContentModeFit, which is
+// core.Image's documented default and what both natives draw for a missing
+// prop (N-181). htmlout does it in objectFitDecl, and the runtime in
+// imageObjectFit, which every create and update-props patch applies whole, so
+// an Image whose contentMode is removed goes back to Fit rather than keeping
+// the last mode it was given.
 //
-// Note that "" is not the same as ContentModeFit here. core.Image omits the
-// prop entirely rather than writing "fit" (see imageNode), so the mode-less
-// case has to export exactly as it did before ContentMode existed; the natives
-// are the ones that fold the missing prop into Fit, because SwiftUI and
-// Compose have no "unset" to fall back to.
+// Before N-181 the two DOM targets left the property unset for a mode-less
+// Image, and a browser's own object-fit default is `fill`: a stretch whenever
+// the box's ratio is not the bitmap's.
 var objectFits = map[core.ContentMode]string{
 	core.ContentModeFit:     "contain",
 	core.ContentModeFill:    "cover",

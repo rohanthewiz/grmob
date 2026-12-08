@@ -563,10 +563,15 @@ Go's table holds the bare value rather than the whole declaration, because
 that is the half the two sides share: `htmlout` joins `object-fit:` onto it
 for a style attribute, the runtime assigns it to `el.style.objectFit`.
 
-An absent or unrecognized mode yields `""`, and the runtime assigns that,
-**clearing** the property — which is what a patch removing an Image's
-`contentMode` needs, so the image falls back to the browser's default instead
-of keeping the last mode it was handed.
+An absent or unrecognized mode yields `""` from the table, and neither DOM
+target draws that: both fold it into `fit` → `contain`, `core.Image`'s
+documented default and what both natives draw for a missing mode. htmlout does
+it in `objectFitDecl`; the runtime's `applyImageFit` writes the property from
+the whole prop map on create and on every update-props patch, so a patch that
+removes an Image's `contentMode` puts it back to `contain` instead of leaving
+the last mode standing. Before N-181 a mode-less Image was left to the
+browser's own default, `object-fit: fill`, which stretched it in any box whose
+ratio was not the bitmap's.
 
 Coverage is checkable here in a way the tag table's is not: `ContentMode` is a
 named type with four declared constants, and `core.ContentModes()` — itself

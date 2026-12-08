@@ -688,7 +688,7 @@ Both branches are the same square with BorderRadius = Size/2. An oversized radiu
 
 #### A note on non-square images
 
-The iOS renderer scales images with .scaledToFit, so a portrait that is not square letterboxes inside the circle rather than filling it (Compose's AsyncImage defaults to Fit as well). That is a renderer-level choice shared with every other Image in the framework, not something Avatar can set from Go today — the fix is a ContentMode prop on Image, which would want its own pass across both renderers.
+The photo is drawn with core.ContentModeFill: it covers the disc and the overflow on its longer axis is cropped, so a portrait that is not square fills the circle on every host. Under core.Image's default, Fit, it letterboxed inside the circle on the natives, and on the web (where a mode-less image was the browser's \`fill\` until N-181) it was stretched. An avatar is a face in a fixed circle, and an edge lost to the crop is worse than nothing only for a picture that is not a face; a caller with one draws its own core.Image.
 
 #### Accessibility
 
@@ -700,7 +700,7 @@ Unlike ListRow, Avatar \*does\* synthesize a label, because it can: an avatar ha
 
 The last case is the important one. An avatar with no name is decoration sitting next to text that already names the person, and an unlabeled image in that position is announced as an unhelpful "image" — or, worse, as its URL. Hiding it is the correct default rather than a fallback.
 
-<small>[comps/avatar.go:50](https://github.com/rohanthewiz/grmob/blob/master/comps/avatar.go#L50)</small>
+<small>[comps/avatar.go:52](https://github.com/rohanthewiz/grmob/blob/master/comps/avatar.go#L52)</small>
 
 #### func (Avatar) Render
 
@@ -708,7 +708,7 @@ The last case is the important one. An avatar with no name is decoration sitting
 func (a Avatar) Render(ctx *core.Context) *core.Node
 ```
 
-<small>[comps/avatar.go:81](https://github.com/rohanthewiz/grmob/blob/master/comps/avatar.go#L81)</small>
+<small>[comps/avatar.go:83](https://github.com/rohanthewiz/grmob/blob/master/comps/avatar.go#L83)</small>
 
 ### type AvatarStack
 

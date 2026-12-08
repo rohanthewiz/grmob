@@ -16,6 +16,10 @@ func TestAvatarImageBranch(t *testing.T) {
 	if n.Props["src"] != "https://example.com/ada.jpg" {
 		t.Errorf("src = %v", n.Props["src"])
 	}
+	// A cropped portrait on every host, not Image's letterboxing Fit (N-181).
+	if n.Props["contentMode"] != string(core.ContentModeFill) {
+		t.Errorf("contentMode = %v, want fill so a non-square photo covers the disc", n.Props["contentMode"])
+	}
 	if n.Style.Width != "64px" || n.Style.Height != "64px" {
 		t.Errorf("avatar must be square: Width=%q Height=%q", n.Style.Width, n.Style.Height)
 	}

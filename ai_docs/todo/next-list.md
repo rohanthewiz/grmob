@@ -330,20 +330,6 @@ with each item's `raised` traced back through all session docs.
   fix is likely a size in dp taken from the bitmap's pixels, through
   `Modifier.size` or a painter wrapper, wherever no side is stated. It must
   match GrMobMinContent's image floor on iOS (a source pixel to a point).
-- **N-181** · raised `2026-1202-2027-n178-n177-n170-unsized-image-alarm-banner-column-percent-width` · value medium
-  **The web stretches a mode-less Image; core and the natives fit it.**
-  `core.Image` documents ContentModeFit as its default, and Compose
-  (`ContentScale.Fit`) and iOS (`aspectRatio(.fit)`) draw a mode-less image
-  that way. The web runtime's `objectFitFor` and htmlout's `objectFitDecl`
-  map an absent mode to "", so the browser's default, `object-fit: fill`,
-  applies. That is a stretch whenever the box's ratio is not the bitmap's
-  (computed `fill` in Chrome 158, N-178's probe). `comps.Avatar` is the
-  case that shows: a mode-less Image at a stated square size, so a
-  non-square photo is distorted on the web and letterboxed inside the disc
-  on the natives. Map an absent mode to `contain` on both DOM targets. The
-  runtime comment says "" is deliberate, so a removed mode falls back,
-  and `contain` is that fallback now. Separately, Avatar probably wants
-  ContentModeFill (a cropped portrait) on every host.
 - **N-182** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value low (delete?)
   **`wasm/camera.js` is dead code.** Its `GrMobCameraView` class was never
   instantiated by the runtime, and the live viewfinder now lives in
@@ -1243,6 +1229,35 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-181** · raised `2026-1202-2027-n178-n177-n170-unsized-image-alarm-banner-column-percent-width` · value medium
+  · closed 2026-12-08, `2026-1208-HHMM-work-next-list-1` — both DOM targets
+  draw an absent or unknown mode as Fit. htmlout's `objectFitDecl` falls back
+  to `object-fit:contain`; the runtime's new `applyImageFit` writes the
+  property from the whole prop map on create and on every update-props patch
+  (an Image whose mode was removed by a patch had kept the last one, since a
+  key absent from the map never reaches the per-key loop). The table and its
+  parsed runtime copy keep "" as "no row". `comps.Avatar` now draws its photo
+  with ContentModeFill. Headless Chrome over an htmlout export of a 200×100
+  two-colour PNG: a mode-less 120×120 Image letterboxes, and a 120 Avatar is
+  cropped to the disc. Pinned by `objectfit_test.mjs` (both mutations, no
+  update-path call and no fallback, fail it), the htmlout export and decl
+  tests, and `TestAvatarImageBranch`. run.sh and `go test ./...` passed. The
+  natives already drew Fill as cropped and rounded (N-123's 64pt cart
+  thumbnail). The item as it stood:
+  **The web stretches a mode-less Image; core and the natives fit it.**
+  `core.Image` documents ContentModeFit as its default, and Compose
+  (`ContentScale.Fit`) and iOS (`aspectRatio(.fit)`) draw a mode-less image
+  that way. The web runtime's `objectFitFor` and htmlout's `objectFitDecl`
+  map an absent mode to "", so the browser's default, `object-fit: fill`,
+  applies. That is a stretch whenever the box's ratio is not the bitmap's
+  (computed `fill` in Chrome 158, N-178's probe). `comps.Avatar` is the
+  case that shows: a mode-less Image at a stated square size, so a
+  non-square photo is distorted on the web and letterboxed inside the disc
+  on the natives. Map an absent mode to `contain` on both DOM targets. The
+  runtime comment says "" is deliberate, so a removed mode falls back,
+  and `contain` is that fallback now. Separately, Avatar probably wants
+  ContentModeFill (a cropped portrait) on every host.
 
 - **N-185** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value medium
   · closed 2026-12-05, `2026-1205-1545-onbarcode-host-detectors` — passed. CI
