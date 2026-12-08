@@ -774,17 +774,15 @@ A percentage width is proportional on all three targets instead:
 
 	Android   fillMaxWidth(fraction)  — exact
 	HTML      width:<pct>%            — exact
-	iOS       containerRelativeFrame  — proportional, see the caveat below
+	iOS       the Row's flex base     — exact (N-170)
 
-The iOS caveat is that containerRelativeFrame measures against the nearest \*container\* (the scroll view or root), not the immediate parent. A bar that spans its container — the common case, a full-width bar in a screen column — is therefore exact; one inset inside a narrow card reads wider than it should. That is an over-long fill in an uncommon layout, against a permanently-half-full bar everywhere.
-
-That custom SwiftUI Layout has since landed: GrMobFlexStack, with the arithmetic in GrMobFlexSolver, resolves FlexGrow by value on all three targets. This widget has not been migrated, so the caveat above is still what it does today — but the blocker is gone, and moving to flex would remove the caveat, since a flex child is measured against its immediate parent rather than the nearest container.
+iOS used to draw a percentage width with containerRelativeFrame, which measures against the nearest \*container\* (the scroll view or root), not the immediate parent, so a bar inset in a card read wider than it should. The iOS Row now resolves a percentage Width of its child as CSS does, a flex base of that fraction of its own width (GrMobFlexPercentMain), so the fill is a fraction of the track itself. Seen on the simulator: a 0.4 bar in a card with 30 of padding drew 104.7 of a 262 track. Value 1 is "100%", which iOS draws as a fill of the track, and Value 0 is "0%", no width at all.
 
 #### The fill is always rendered
 
 Even at Value 0, where it is zero pixels wide. Keeping the child count fixed means advancing progress is a style patch on one node rather than an insert or a remove, so the reconciler emits an update-style op per frame instead of restructuring the tree — which is also what lets a Transition on the fill animate the bar smoothly.
 
-<small>[comps/progress_bar.go:52](https://github.com/rohanthewiz/grmob/blob/master/comps/progress_bar.go#L52)</small>
+<small>[comps/progress_bar.go:47](https://github.com/rohanthewiz/grmob/blob/master/comps/progress_bar.go#L47)</small>
 
 #### func (ProgressBar) Render
 
@@ -792,7 +790,7 @@ Even at Value 0, where it is zero pixels wide. Keeping the child count fixed mea
 func (p ProgressBar) Render(ctx *core.Context) *core.Node
 ```
 
-<small>[comps/progress_bar.go:112](https://github.com/rohanthewiz/grmob/blob/master/comps/progress_bar.go#L112)</small>
+<small>[comps/progress_bar.go:107](https://github.com/rohanthewiz/grmob/blob/master/comps/progress_bar.go#L107)</small>
 
 ### type SheetAction
 

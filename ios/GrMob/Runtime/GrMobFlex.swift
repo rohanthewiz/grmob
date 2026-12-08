@@ -181,6 +181,9 @@ struct GrMobFlexSolver {
     /// out at 80% of its own width and wrapped (the simulator, lesson 4.31;
     /// the end-justified ones were already claiming). Filling is CSS's rule
     /// for every flex container, applied here only where it changes an answer.
+    /// GrMobFlexLayout passes it as well for a Row child whose Width is a
+    /// percentage, its flex base (GrMobFlexPercentMain, N-170), for the same
+    /// reason.
     func containerMain(offered: CGFloat?, bases: [CGFloat], weights: [CGFloat],
                        percentCapped: Bool = false) -> CGFloat {
         let natural = natural(bases: bases)

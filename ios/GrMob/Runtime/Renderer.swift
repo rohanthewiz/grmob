@@ -1190,14 +1190,23 @@ private struct FlexChildren: View {
             // taller than the fraction makes the child taller, where CSS
             // would let it overflow.
             //
-            // A Row's percentage Width is left alone: as a floor it could not
-            // shrink, where CSS lets a percentage flex base shrink with its
-            // siblings.
+            // A Row's percentage Width is not a floor, because a floor could
+            // not shrink, where CSS lets a percentage flex base shrink with its
+            // siblings. It is a base instead (GrMobFlexPercentMain, below).
             let percentHeight: CGFloat = axis == .vertical
                 ? GrMobMinSize.fraction(child.style?.height ?? "") ?? 0 : 0
             // A percentage Width across a Column (N-170): the Column proposes
             // that fraction of its own cross extent (GrMobFlexPercentCross).
             let percentWidth: CGFloat = axis == .vertical
+                ? GrMobMinSize.fraction(child.style?.width ?? "") ?? 0 : 0
+            // A percentage Width along a Row (N-170): CSS's percentage flex
+            // base, fraction × the Row's definite extent, which then grows and
+            // shrinks like any other base (GrMobFlexPercentMain). "100%" is
+            // left as it was, a fill frame measured at its content: comps use
+            // it, and moving it would move rows no check has looked at. Every
+            // other percentage was containerRelativeFrame, a fraction of the
+            // window rather than of the Row.
+            let percentMain: CGFloat = axis == .horizontal && (child.style?.width ?? "") != "100%"
                 ? GrMobMinSize.fraction(child.style?.width ?? "") ?? 0 : 0
             let floor = max(GrMobMinSize.fraction(axis == .horizontal ? (child.style?.minWidth ?? "")
                                                                       : (child.style?.minHeight ?? "")) ?? 0,
@@ -1210,13 +1219,16 @@ private struct FlexChildren: View {
                                                squeezable: axis == .horizontal
                                                    && GrMobMinContent.isReplacedImage(child),
                                                percentHeight: percentHeight > 0,
-                                               percentWidth: percentWidth > 0))
+                                               // Both percentage Widths draw as a fill
+                                               // that takes what the layout gives them.
+                                               percentWidth: percentWidth > 0 || percentMain > 0))
                 // Tells the child's GrMobMaxWidthModifier to stand down; set
                 // only where the layout below will apply the cap instead.
                 .environment(\.grMobPercentCapResolved, cap > 0)
                 .layoutValue(key: GrMobFlexWeight.self, value: weight)
                 .layoutValue(key: GrMobFlexPercentFloor.self, value: floor)
                 .layoutValue(key: GrMobFlexPercentCross.self, value: percentWidth)
+                .layoutValue(key: GrMobFlexPercentMain.self, value: percentMain)
                 .layoutValue(key: GrMobFlexPercentCap.self, value: cap)
                 .layoutValue(key: GrMobFlexCapMargin.self, value: grMobHorizontalMargin(child.style))
                 // The reading, not the raw field: core.FlexShrink(0) arrives as
@@ -1331,10 +1343,30 @@ private struct GrMobFlexPercentFloor: LayoutValueKey {
 ///     now:    proposed 150 across, drawn as a fill           (150)
 /// ```
 ///
-/// Vertical stacks only. A Row's percentage Width is its main axis, where a
-/// floor could not shrink as CSS's percentage flex base does (see
-/// FlexChildren), and it stays on containerRelativeFrame.
+/// Vertical stacks only. A Row's percentage Width is its main axis, and is
+/// GrMobFlexPercentMain's.
 private struct GrMobFlexPercentCross: LayoutValueKey {
+    static let defaultValue: CGFloat = 0
+}
+
+/// A Row child's percentage Width as a fraction (0.5 for "50%"), 0 for none
+/// and for "100%" (N-170). It is CSS's percentage flex base: with a definite
+/// main extent the child's base is that fraction of it (baseMains), and the
+/// solver then grows and shrinks it like any other base, down to its
+/// automatic minimum, which for a declared width is 0 (GrMobMinContent). With
+/// no definite extent (an ideal-size query) it is measured at its content, as
+/// CSS treats a percentage of an indefinite size as auto. The child draws its
+/// Width as a fill (GrMobGrow.percentWidthResolved), which takes its slot.
+///
+/// ```
+///   Row 300 wide: Width("50%"), Width("25%")
+///     before: containerRelativeFrame -> 50% and 25% of the window (201, 100.5)
+///     now:    bases 150 and 75                                     (150, 75)
+///   Row 300 wide: Width("75%") twice
+///     before: 301.5 each, overflowing
+///     now:    bases 225 + 225 shrink by base to 150 each, as CSS does
+/// ```
+private struct GrMobFlexPercentMain: LayoutValueKey {
     static let defaultValue: CGFloat = 0
 }
 
@@ -1528,11 +1560,17 @@ private struct GrMobFlexLayout: Layout {
         let caps = percentCaps(subviews, extent: offered)
         let definite = GrMobFlexSolver.definite(offered) != nil
         let measured = GrMobFlexSolver.capped(
-            baseMains(subviews, crossBound: crossBound, floors: floors, definite: definite),
+            baseMains(subviews, crossBound: crossBound, floors: floors, definite: definite,
+                      extent: offered),
             by: caps)
         let weights = subviews.map { $0[GrMobFlexWeight.self] }
+        // A percentage base (GrMobFlexPercentMain) claims the offer for the
+        // reason a percentage cap does: it is a fraction of this container's
+        // box, and a hugging Row would shrink the length it is taken of, so
+        // placement would take the fraction of the fraction.
+        let percentBased = subviews.contains { $0[GrMobFlexPercentMain.self] > 0 }
         let main = solver.containerMain(offered: offered, bases: measured, weights: weights,
-                                        percentCapped: caps.contains { $0 != nil })
+                                        percentCapped: caps.contains { $0 != nil } || percentBased)
         // The second pass of a zero basis under an ideal-size query.
         //
         // Pass one (above) sized the container from its children's content,
@@ -1632,7 +1670,8 @@ private struct GrMobFlexLayout: Layout {
         // Caps against the same extent as the floors, for the same reason.
         let caps = percentCaps(subviews, extent: extent)
         let bases = GrMobFlexSolver.capped(
-            baseMains(subviews, crossBound: containerCross, floors: floors, definite: true),
+            baseMains(subviews, crossBound: containerCross, floors: floors, definite: true,
+                      extent: extent),
             by: caps)
         let weights = subviews.map { $0[GrMobFlexWeight.self] }
         let resolved = solver.resolve(
@@ -1741,12 +1780,21 @@ private struct GrMobFlexLayout: Layout {
     /// its measured base even with a definite extent, because the floor had
     /// no number until the child was measured. minMains now measures it, so
     /// the base can be the padding here.
+    ///
+    /// A Row child's percentage Width (GrMobFlexPercentMain) is its base when
+    /// `extent` is definite: fraction × extent, raised to its percentage
+    /// floor. A zero basis still wins over it, as `flex-basis: 0` wins over a
+    /// width in CSS. Without a definite extent it is measured like any child.
     private func baseMains(_ subviews: Subviews, crossBound: CGFloat?, floors: [CGFloat],
-                           definite: Bool) -> [CGFloat] {
+                           definite: Bool, extent: CGFloat?) -> [CGFloat] {
         subviews.enumerated().map { i, subview in
             let padding = subview[GrMobFlexZeroBasis.self]
             if definite, padding >= 0 {
                 return padding
+            }
+            let fraction = subview[GrMobFlexPercentMain.self]
+            if fraction > 0, let extent = GrMobFlexSolver.definite(extent) {
+                return max(fraction * extent, floors[i])
             }
             return contentMain(subview, crossBound: crossBound, floor: floors[i])
         }

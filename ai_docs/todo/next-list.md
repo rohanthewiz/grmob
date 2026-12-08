@@ -239,6 +239,34 @@ with each item's `raised` traced back through all session docs.
     Still on containerRelativeFrame: a Row's percentage Width (its main
     axis, where a floor could not shrink as CSS's percentage flex base
     does), and a percentage under a ZStack, a Scroll or a List.
+  - A Row's percentage Width landed 2026-12-08 (`/work-next-list`, session
+    `2026-1208-HHMM-work-next-list-2`), as CSS's percentage flex base rather
+    than a floor. FlexChildren hands a Row child's percentage Width ("100%"
+    excepted, which stays the fill it was) to the layout as
+    `GrMobFlexPercentMain` and marks it `percentWidthResolved`. With a
+    definite extent, baseMains makes its base that fraction of the extent;
+    the solver then grows and shrinks it like any base, down to its
+    automatic minimum (0 for a declared width). Without one it is measured
+    at its content, as CSS treats a cyclic percentage. It claims the offer
+    as a percentage cap does, so a hugging Row does not shrink the length
+    it is taken of.
+    - A probe in lesson 1.1 (reverted) used 300-wide Rows with 16 of theme
+      padding, 268 across. The iOS 26.5 simulator and Chrome 158 drew the
+      same:
+      - 50% + 25%: 134 + 67. Before: 178.7 + 100.7, fractions of the window.
+      - Two 75% boxes: 134 + 134. Before: 134 + 204.
+      - 50% beside a FlexGrow(1) box: 134 + 134.
+      - 50% in a Row with Padding(10): 140.
+      - 50% in an unsized Row: half of that Row on each host.
+    - comps.ProgressBar's fill is such a Width, so its iOS caveat (a bar
+      inset in a card read wide) is gone. A 0.4 bar in a padded card drew
+      104.7 of a 262 track. Its doc and docs/components.md say so.
+    - Pinned by `TestARowResolvesAPercentageWidthAsItsBase`. ios/verify, `go
+      test ./...` and four tutorial UI suites passed (NativeFloors,
+      ZeroBasisAndGradients, RoundFour, Next; 17 tests, 1 skipped for the
+      hardware keyboard).
+    Still on containerRelativeFrame: a percentage under a ZStack, a Scroll
+    or a List.
 - **N-172** · raised `2026-1202-0231-n113-scale-rotatey-backface-gallery-turn` · value low
   **core has no pinch or pan gesture, so `core.Scale` cannot make a
   magnifying zoom.** N-113 added the scale; Gallery's in-place zoom is still

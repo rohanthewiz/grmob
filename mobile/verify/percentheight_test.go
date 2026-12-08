@@ -110,3 +110,30 @@ func TestAColumnResolvesEveryPercentageWidthOfItsChild(t *testing.T) {
 		}
 	}
 }
+
+// A Row resolves a percentage Width of its child as CSS's percentage flex
+// base (N-170): fraction × the Row's definite extent, which then grows and
+// shrinks like any base. It was containerRelativeFrame, a fraction of the
+// window. A probe on the iOS 26.5 simulator, in 300-wide Rows with 16 of
+// theme padding (268 across), drew 50% + 25% as 178.7 + 100.7 before and
+// 134 + 67 after, and two 75% boxes as 134 + 204 before and 134 + 134
+// after, which is what Chrome drew. "100%" stays the fill it was.
+func TestARowResolvesAPercentageWidthAsItsBase(t *testing.T) {
+	renderer := valuesIn(t, swiftRenderer)
+	for _, c := range []struct{ want, why string }{
+		{"let percentMain: CGFloat = axis == .horizontal && (child.style?.width ?? \"\") != \"100%\"",
+			"FlexChildren must read a Row child's percentage Width, \"100%\" excepted"},
+		{".layoutValue(key: GrMobFlexPercentMain.self, value: percentMain)",
+			"the fraction must reach the layout"},
+		{"percentWidth: percentWidth > 0 || percentMain > 0",
+			"the child must draw its Width as a fill that takes its slot"},
+		{"if fraction > 0, let extent = GrMobFlexSolver.definite(extent) {\n                return max(fraction * extent, floors[i])",
+			"the base must be the fraction of a definite extent"},
+		{"percentCapped: caps.contains { $0 != nil } || percentBased",
+			"a hugging Row would shrink the length the percentage is taken of"},
+	} {
+		if !strings.Contains(renderer, c.want) {
+			t.Errorf("%s: %q not found; %s", swiftRenderer, c.want, c.why)
+		}
+	}
+}

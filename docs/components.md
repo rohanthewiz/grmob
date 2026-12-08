@@ -1757,14 +1757,13 @@ percentage width is proportional on all three targets instead:
 |---|---|---|
 | Android | `fillMaxWidth(fraction)` | exact |
 | HTML | `width:<pct>%` | exact |
-| iOS | `containerRelativeFrame` | proportional; measured against the nearest *container*, so a bar that spans its container is exact and one inset in a narrow card reads wide |
+| iOS | the Row's flex base | exact |
 
-Proportional weights have since landed on iOS: `GrMobFlexStack` is that
-custom `Layout`, and `GrMobFlexSolver` resolves `FlexGrow` by value on all
-three targets. The bar has not been migrated, so the caveat above still
-describes what it does today — but the blocker is gone, and moving it to flex
-would remove the caveat, since a flex child is measured against its immediate
-parent rather than the nearest container.
+iOS used to draw a percentage width with `containerRelativeFrame`, which
+measures against the nearest *container* rather than the parent, so a bar
+inset in a narrow card read wide. Since N-170 the iOS Row resolves a
+percentage `Width` of its child the way CSS does, as a flex base of that
+fraction of the Row's own width, so the fill is a fraction of the track.
 
 ## StepIndicator
 
