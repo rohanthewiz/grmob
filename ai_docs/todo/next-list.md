@@ -1213,7 +1213,7 @@ defect, which then becomes its own Open item.
 ## Closed
 
 - **N-183** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value low
-  · closed 2026-12-08, `2026-1208-HHMM-work-next-list-1` — Permissions.swift
+  · closed 2026-12-08, `2026-1208-0055-n181-n180-n183-image-fit-compose-dp-camera-unavailable` — Permissions.swift
   asks `hasCamera` (a default video device) before AVFoundation. With no
   camera, the check answers "unavailable", and so does the request, without
   calling requestAccess. On the iOS 26.5 simulator (iPhone 17 Pro), a
@@ -1230,7 +1230,7 @@ defect, which then becomes its own Open item.
   first and answering "unavailable"; the permission package should agree.
 
 - **N-180** · raised `2026-1202-2027-n178-n177-n170-unsized-image-alarm-banner-column-percent-width` · value medium
-  · closed 2026-12-08, `2026-1208-HHMM-work-next-list-1` — Compose counts a
+  · closed 2026-12-08, `2026-1208-0055-n181-n180-n183-image-fit-compose-dp-camera-unavailable` — Compose counts a
   source pixel as one dp. AsyncImage's `transform` swaps a loaded state's
   painter for `GrMobDpPainter`, which reports the bitmap's intrinsic size
   times the density and draws it into whatever size it is given. So the
@@ -1258,7 +1258,7 @@ defect, which then becomes its own Open item.
   match GrMobMinContent's image floor on iOS (a source pixel to a point).
 
 - **N-181** · raised `2026-1202-2027-n178-n177-n170-unsized-image-alarm-banner-column-percent-width` · value medium
-  · closed 2026-12-08, `2026-1208-HHMM-work-next-list-1` — both DOM targets
+  · closed 2026-12-08, `2026-1208-0055-n181-n180-n183-image-fit-compose-dp-camera-unavailable` — both DOM targets
   draw an absent or unknown mode as Fit. htmlout's `objectFitDecl` falls back
   to `object-fit:contain`; the runtime's new `applyImageFit` writes the
   property from the whole prop map on create and on every update-props patch
