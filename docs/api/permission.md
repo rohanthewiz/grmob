@@ -76,7 +76,7 @@ Check asks what the platform currently says about p, without prompting.
 
 Safe on mount and safe to repeat, which is what makes it the right call on a lifecycle change: a user can grant or revoke a permission in the system settings and come back, and nothing tells an app that happened. Re-checking when core.CurrentLifecycle returns to "active" is how a screen notices, and WatchForeground is that arrangement written once — one check per permission per resume however many screens are watching. hooks.UsePermissionLive is this and the mount check together, and is what most callers want.
 
-<small>[permission/permission.go:338](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L338)</small>
+<small>[permission/permission.go:340](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L340)</small>
 
 ### func IsGranted
 
@@ -88,7 +88,7 @@ Granted reports whether p is usable right now. Sugar for the comparison every ca
 
 Note which way the unknown cases fall: only Granted is true, so a status that has not come back yet is treated as not-yet-usable rather than optimistically allowed. That is the safe direction — the alternative reaches for a camera the OS has not opened.
 
-<small>[permission/permission.go:380](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L380)</small>
+<small>[permission/permission.go:382](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L382)</small>
 
 ### func On
 
@@ -102,7 +102,7 @@ fn runs on whichever goroutine delivered the host event — a bridge call on the
 
 Only \*changes\* notify. A host that answers a Check with the status already on record — which is every repeat check on an unchanged permission, and a lifecycle-driven re-check is mostly those — reaches here and stops, so the screen does not re-render for news that is not news.
 
-<small>[permission/permission.go:395](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L395)</small>
+<small>[permission/permission.go:397](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L397)</small>
 
 ### func Receive
 
@@ -114,7 +114,7 @@ Receive is the typed entry point for a host that builds the answer in Go — a t
 
 It validates exactly as the JSON path does rather than trusting a typed caller: the two constants are strings, so a typed caller can produce the same nonsense a malformed payload can.
 
-<small>[permission/permission.go:451](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L451)</small>
+<small>[permission/permission.go:453](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L453)</small>
 
 ### func Request
 
@@ -130,7 +130,7 @@ Call it from a user gesture. Every platform here either requires that (a browser
 
 Requesting something already Granted is harmless and re-reports the same status; requesting something Denied usually shows nothing at all, which is what Denied's doc is about.
 
-<small>[permission/permission.go:327](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L327)</small>
+<small>[permission/permission.go:329](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L329)</small>
 
 ### func WatchForeground
 
@@ -176,7 +176,9 @@ The set began as the four the original file named and grows only by a capability
 const (
 	// Camera is the still/video capture device.
 	//
-	//	iOS       AVCaptureDevice.requestAccess(for: .video)
+	//	iOS       AVCaptureDevice.requestAccess(for: .video). No camera (the
+	//	          Simulator, an iPad without one): Unavailable, as TakePhoto
+	//	          and CameraView answer there.
 	//	Android   Manifest.permission.CAMERA
 	//	Browser   the "camera" descriptor
 	Camera Permission = "camera"
@@ -292,7 +294,7 @@ Permissions returns every declared Permission, in declaration order.
 
 Pinned to the const block above by permission\_enum\_test.go and consumed by the host coverage checks, on the same footing as core.Roles(): a host that has no arm for a permission drops it silently, which on this bridge is indistinguishable from a user who has not answered yet.
 
-<small>[permission/permission.go:203](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L203)</small>
+<small>[permission/permission.go:205](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L205)</small>
 
 ### type PermissionStatus
 
@@ -304,7 +306,7 @@ PermissionStatus is the name this type had when the package was a vocabulary wit
 
 Deprecated: use Status. permission.PermissionStatus stutters, and the alias costs one line where a rename would break an import that may exist outside this repository.
 
-<small>[permission/permission.go:216](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L216)</small>
+<small>[permission/permission.go:218](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L218)</small>
 
 ### type Status
 
@@ -314,7 +316,7 @@ type Status string
 
 Status is what the platform says about one Permission.
 
-<small>[permission/permission.go:208](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L208)</small>
+<small>[permission/permission.go:210](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L210)</small>
 
 ```go
 const (
@@ -380,7 +382,7 @@ func Current(p Permission) Status
 
 Current returns the last status recorded for p, or Unknown if none. Safe from any goroutine.
 
-<small>[permission/permission.go:366](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L366)</small>
+<small>[permission/permission.go:368](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L368)</small>
 
 #### func Statuses
 
@@ -392,5 +394,5 @@ Statuses returns every status a host can report, in declaration order.
 
 Unknown is excluded for the reason core.RoleNone is excluded from Roles(): it is the field's zero value rather than one of the answers, no host has an arm for it, and a coverage check that demanded one would be asking each platform to implement "we have not asked yet".
 
-<small>[permission/permission.go:278](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L278)</small>
+<small>[permission/permission.go:280](https://github.com/rohanthewiz/grmob/blob/master/permission/permission.go#L280)</small>
 

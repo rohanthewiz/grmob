@@ -326,12 +326,6 @@ with each item's `raised` traced back through all session docs.
   `cmd/grmob/new_test.go` and named in `docs/platforms/wasm.md`. Remove it
   from all of them, or keep it as an empty shim if older generated apps'
   pages must keep loading it.
-- **N-183** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value low
-  **iOS `permission.Camera` says "denied" on the Simulator.**
-  `Permissions.swift` maps `AVCaptureDevice.authorizationStatus(for: .video)`
-  alone, and the iOS 26 Simulator (no camera) reads as refused. TakePhoto
-  and CameraView were fixed by checking `AVCaptureDevice.default(for: .video)`
-  first and answering "unavailable"; the permission package should agree.
 
 ## Validate
 
@@ -1217,6 +1211,23 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-183** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value low
+  · closed 2026-12-08, `2026-1208-HHMM-work-next-list-1` — Permissions.swift
+  asks `hasCamera` (a default video device) before AVFoundation. With no
+  camera, the check answers "unavailable", and so does the request, without
+  calling requestAccess. On the iOS 26.5 simulator (iPhone 17 Pro), a
+  temporary probe in lesson 1.1 (reverted) ran a Check, reset the record to
+  Prompt, then ran a Request. It logged "denied prompt denied" with the old
+  file and "unavailable prompt unavailable" with the new one. permission.Camera's
+  doc names the case. Pinned by `TestIOSCameraWithNoDeviceIsUnavailable`
+  (three misses against the old file). ios/verify and `go test ./...`
+  passed. The item as it stood:
+  **iOS `permission.Camera` says "denied" on the Simulator.**
+  `Permissions.swift` maps `AVCaptureDevice.authorizationStatus(for: .video)`
+  alone, and the iOS 26 Simulator (no camera) reads as refused. TakePhoto
+  and CameraView were fixed by checking `AVCaptureDevice.default(for: .video)`
+  first and answering "unavailable"; the permission package should agree.
 
 - **N-180** · raised `2026-1202-2027-n178-n177-n170-unsized-image-alarm-banner-column-percent-width` · value medium
   · closed 2026-12-08, `2026-1208-HHMM-work-next-list-1` — Compose counts a

@@ -342,3 +342,26 @@ func TestTheAndroidAskedFlagSurvivesARestart(t *testing.T) {
 		}
 	}
 }
+
+// iOS answers "unavailable" for the camera on a device with none, before
+// AVFoundation is asked (N-183). The iOS 26 Simulator has no camera and its
+// authorization status reads as refused, so without the device check both
+// commands said "denied" (seen: a probe logged "denied" for a Check and a
+// Request, and "unavailable" for both after). permission.Unavailable is what
+// Go documents for a device with no camera, and TakePhoto and CameraView
+// already answer it there. Both commands are pinned: a check that answers
+// "unavailable" beside a request that still says "denied" would flip a screen
+// from "nothing to ask for" to "go to Settings" the moment the user taps.
+func TestIOSCameraWithNoDeviceIsUnavailable(t *testing.T) {
+	src := codeIn(t, swiftPermissions)
+	for _, want := range []struct{ code, why string }{
+		{"AVCaptureDevice.default(for: .video) != nil", "hasCamera must look for a default video device"},
+		{`send(kind, hasCamera ? map(AVCaptureDevice.authorizationStatus(for: .video)) : `,
+			"the check must ask hasCamera before AVFoundation's status"},
+		{"guard hasCamera else {", "the request must ask hasCamera before requestAccess"},
+	} {
+		if !strings.Contains(src, want.code) {
+			t.Errorf("%s has no %q: %s", swiftPermissions, want.code, want.why)
+		}
+	}
+}

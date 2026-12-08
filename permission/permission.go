@@ -89,7 +89,9 @@ type Permission string
 const (
 	// Camera is the still/video capture device.
 	//
-	//	iOS       AVCaptureDevice.requestAccess(for: .video)
+	//	iOS       AVCaptureDevice.requestAccess(for: .video). No camera (the
+	//	          Simulator, an iPad without one): Unavailable, as TakePhoto
+	//	          and CameraView answer there.
 	//	Android   Manifest.permission.CAMERA
 	//	Browser   the "camera" descriptor
 	Camera Permission = "camera"

@@ -98,7 +98,10 @@ final class Permissions: NSObject, CLLocationManagerDelegate {
 
     private func check(_ kind: String) {
         switch kind {
-        case "camera": send(kind, map(AVCaptureDevice.authorizationStatus(for: .video)))
+        case "camera":
+            // No camera is "unavailable" whatever AVFoundation says; see
+            // hasCamera.
+            send(kind, hasCamera ? map(AVCaptureDevice.authorizationStatus(for: .video)) : "unavailable")
         case "microphone": send(kind, map(AVCaptureDevice.authorizationStatus(for: .audio)))
         case "storage": send(kind, map(PHPhotoLibrary.authorizationStatus(for: .readWrite)))
         case "location": send(kind, map(location.authorizationStatus))
@@ -126,6 +129,12 @@ final class Permissions: NSObject, CLLocationManagerDelegate {
     private func request(_ kind: String) {
         switch kind {
         case "camera":
+            // Nothing to ask for without a camera, and requestAccess would
+            // answer false, which reads as a refusal. See hasCamera.
+            guard hasCamera else {
+                send(kind, "unavailable")
+                return
+            }
             AVCaptureDevice.requestAccess(for: .video) { [weak self] ok in
                 self?.send(kind, ok ? "granted" : "denied")
             }
@@ -172,6 +181,26 @@ final class Permissions: NSObject, CLLocationManagerDelegate {
         default:
             break
         }
+    }
+
+    // MARK: - Whether there is a camera
+
+    /// Whether the device has a camera at all: a default video device.
+    ///
+    /// AVFoundation's authorization status does not say. The iOS 26 Simulator
+    /// has no camera and reads as refused (`.denied`), and requestAccess
+    /// answers false, so permission.Camera said "denied" and an app offered
+    /// "Open Settings" for a switch that cannot help. permission.Unavailable
+    /// is the answer Go documents for a device with no camera (an iPad
+    /// without one is its example). TakePhoto and CameraView already make
+    /// this check and answer "unavailable" (PhotoCapture.swift,
+    /// GrMobCameraView.swift); this keeps the permission package in step
+    /// with them (N-183).
+    ///
+    /// Asked each time rather than cached: it is a cheap lookup, and a
+    /// camera can appear (an external one on an iPad) while the app runs.
+    private var hasCamera: Bool {
+        AVCaptureDevice.default(for: .video) != nil
     }
 
     // MARK: - CLLocationManagerDelegate
