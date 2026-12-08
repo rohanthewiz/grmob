@@ -413,8 +413,8 @@ const (
 // # Why the host page needs a command at all
 //
 // Everything else grmob owns on the browser side follows go.mod by itself:
-// webhost is imported, and build.sh re-copies grmob-runtime.js and camera.js
-// on every build. The host page is the exception. new renders it once, because
+// webhost is imported, and build.sh re-copies grmob-runtime.js on every
+// build. The host page is the exception. new renders it once, because
 // an app is expected to edit it, and nothing afterwards compares it with a
 // newer grmob's — so v0.3.0's page, whose Scroll rule collapses a horizontal
 // Scroll to 0px, stays in every app scaffolded then through every upgrade,

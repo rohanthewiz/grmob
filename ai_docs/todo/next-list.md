@@ -318,14 +318,6 @@ with each item's `raised` traced back through all session docs.
   screen behind losing its scroll position and focus on each open), or
   raising the deployment floor to iOS 18. No iOS 17 simulator runtime is
   installed to measure either.
-- **N-182** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value low (delete?)
-  **`wasm/camera.js` is dead code.** Its `GrMobCameraView` class was never
-  instantiated by the runtime, and the live viewfinder now lives in
-  grmob-runtime.js's camera section. It is still loaded by both index.html
-  files, copied by `build.sh.tmpl`, ignored by `dot-gitignore`, listed in
-  `cmd/grmob/new_test.go` and named in `docs/platforms/wasm.md`. Remove it
-  from all of them, or keep it as an empty shim if older generated apps'
-  pages must keep loading it.
 
 ## Validate
 
@@ -1211,6 +1203,26 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-182** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value low (delete?)
+  · closed 2026-12-08, `2026-1208-HHMM-work-next-list-2` — both options, by
+  audience. Nothing new loads or copies it: it is gone from both
+  index.html files, build.sh.tmpl, dot-gitignore, the site workflow's stage
+  step, browser.mjs's site routes, and the docs and comments that named it.
+  `wasm/camera.js` itself stays as an empty, commented shim. Apps scaffolded
+  earlier keep their rendered build.sh, which syncs it under `set -eu`. A
+  fresh scaffold with that line appended builds against the shim, and fails
+  ("cp: …/wasm/camera.js: No such file or directory") with the file moved
+  away. `TestNewScaffoldsAnAppThatBuildsAndPasses` now asserts that a new
+  scaffold neither copies nor loads it. run.sh (the site-page boot included)
+  and `go test ./...` passed. The item as it stood:
+  **`wasm/camera.js` is dead code.** Its `GrMobCameraView` class was never
+  instantiated by the runtime, and the live viewfinder now lives in
+  grmob-runtime.js's camera section. It is still loaded by both index.html
+  files, copied by `build.sh.tmpl`, ignored by `dot-gitignore`, listed in
+  `cmd/grmob/new_test.go` and named in `docs/platforms/wasm.md`. Remove it
+  from all of them, or keep it as an empty shim if older generated apps'
+  pages must keep loading it.
 
 - **N-183** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value low
   · closed 2026-12-08, `2026-1208-0055-n181-n180-n183-image-fit-compose-dp-camera-unavailable` — Permissions.swift

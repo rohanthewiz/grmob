@@ -214,10 +214,19 @@ func TestNewScaffoldsAnAppThatBuildsAndPasses(t *testing.T) {
 		t.Fatalf("grmob new: %v", err)
 	}
 
-	for _, f := range []string{"grmob.json", ".gitignore", "wasm/main.wasm", "wasm/wasm_exec.js", "wasm/grmob-runtime.js", "wasm/camera.js"} {
+	for _, f := range []string{"grmob.json", ".gitignore", "wasm/main.wasm", "wasm/wasm_exec.js", "wasm/grmob-runtime.js"} {
 		if !fileExists(filepath.Join(dir, f)) {
 			t.Errorf("the scaffold has no %s", f)
 		}
+	}
+	// camera.js was a bridge nothing called (N-182). The module keeps it as an
+	// empty file for apps scaffolded earlier, whose build.sh still copies it;
+	// a new app neither copies nor loads it.
+	if fileExists(filepath.Join(dir, "wasm", "camera.js")) {
+		t.Error("the scaffold copied wasm/camera.js, which nothing loads")
+	}
+	if page, _ := os.ReadFile(filepath.Join(dir, "wasm", "index.html")); strings.Contains(string(page), "camera.js") {
+		t.Error("the scaffold's host page still loads camera.js")
 	}
 	// The runtime copy must be byte-identical to the module's: that identity
 	// is the point of copying it at build time.

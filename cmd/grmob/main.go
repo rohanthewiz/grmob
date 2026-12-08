@@ -37,8 +37,7 @@
 //	──────────────────                     ─────────────────────────────
 //	app/app.go         ─── imports ──────▶ core, mobile, ...
 //	wasm/main.go       ─── webhost.Run ──▶ webhost
-//	                                       wasm/grmob-runtime.js ┐
-//	build.sh           ─── copies ◀──────── wasm/camera.js        ┘ each build, if changed
+//	build.sh           ─── copies ◀──────── wasm/grmob-runtime.js  each build, if changed
 //	dev server         ─── go run ───────▶ serve -dev
 //	android/…/runtime  ◀── synced ───────── android/…/runtime ┐ each native build
 //	ios/GrMob/Runtime  ◀── synced ───────── ios/GrMob/Runtime  ┘ (shell.go)

@@ -1,59 +1,18 @@
-// grmob-camera.js (WASM-specific Camera bridge)
-
-window.GrMobCameraView = class {
-    constructor(props) {
-        this.props = props;
-        this.videoElement = document.createElement("video");
-        this.videoElement.autoplay = true;
-        this.videoElement.style.width = "100%";
-        this.videoElement.style.height = "100%";
-        this.videoElement.style.objectFit = "cover";
-        this.stream = null;
-
-        this.init();
-    }
-
-    async init() {
-        try {
-            const facingMode = this.props.facing === "front" ? "user" : "environment";
-            const constraints = {
-                video: {
-                    facingMode: { ideal: facingMode },
-                }
-            };
-
-            this.stream = await navigator.mediaDevices.getUserMedia(constraints);
-            this.videoElement.srcObject = this.stream;
-        } catch (err) {
-            console.error("Camera access error:", err);
-            if (this.props.onError) {
-                window.GoInvokeCallback(this.props.onError, err.message);
-            }
-        }
-    }
-
-    capture() {
-        if (!this.videoElement || !this.stream) return;
-
-        const canvas = document.createElement("canvas");
-        canvas.width = this.videoElement.videoWidth;
-        canvas.height = this.videoElement.videoHeight;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(this.videoElement, 0, 0);
-        const dataURL = canvas.toDataURL("image/png");
-
-        if (this.props.onCapture) {
-            window.GoInvokeCallback(this.props.onCapture, dataURL);
-        }
-    }
-
-    stop() {
-        if (this.stream) {
-            this.stream.getTracks().forEach(track => track.stop());
-        }
-    }
-
-    getElement() {
-        return this.videoElement;
-    }
-};
+// camera.js: an empty file, kept on purpose (N-182).
+//
+// This used to hold `window.GrMobCameraView`, a getUserMedia bridge the
+// runtime never instantiated. The live viewfinder is grmob-runtime.js's camera
+// section (core.CameraView), and nothing loads this file any more: neither
+// wasm/index.html nor the host page `grmob new` renders, and build.sh.tmpl no
+// longer copies it.
+//
+// It stays in the module, empty, for apps scaffolded before that change.
+// Their build.sh was rendered once and is never re-rendered, and it runs
+//
+//     sync "$grmob/wasm/camera.js" wasm/camera.js
+//
+// under `set -eu`, so a module without this file would fail their build on
+// the next grmob upgrade. Their host page also still has
+// <script src="camera.js">, which this keeps from being a 404. Such an app
+// can drop both lines (and wasm/camera.js from its .gitignore) whenever it
+// likes. Once nothing old enough to need it is in use, delete this file.

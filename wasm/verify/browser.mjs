@@ -5779,11 +5779,6 @@ async function main() {
             res.end(runtimeSource);
             return;
         }
-        if (liveBuild && req.url === "/site/camera.js") {
-            res.writeHead(200, { "content-type": "text/javascript" });
-            res.end(readFileSync(join(HERE, "..", "camera.js")));
-            return;
-        }
         if (liveBuild && req.url === "/site/wasm_exec.js") {
             res.writeHead(200, { "content-type": "text/javascript" });
             res.end(readFileSync(liveBuild.wasmExec));

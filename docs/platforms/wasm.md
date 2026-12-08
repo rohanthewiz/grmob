@@ -50,9 +50,11 @@ func main() { webhost.Run(nil, app.App) } // nil: a fresh context with core.Defa
 
 `grmob new` (see [Getting Started](../getting-started.md#start-your-own-app))
 generates that file, a host page, and a `build.sh` that copies
-`grmob-runtime.js` and `camera.js` from the grmob module in `go.mod` on every
-build — only when their content changed, because the dev server reads a
-changed `.js` in the served directory as a page edit. The host page is the
+`grmob-runtime.js` from the grmob module in `go.mod` on every build — only
+when its content changed, because the dev server reads a changed `.js` in the
+served directory as a page edit. (Apps scaffolded before N-182 also copy and
+load `camera.js`; the module keeps it as an empty file so their builds keep
+working, and either line can be dropped.) The host page is the
 one piece rendered once and then left to the app; `grmob web` compares it with
 the page the grmob in `go.mod` scaffolds, and `grmob web -refresh` re-renders
 it. `wasm/main.go` and the

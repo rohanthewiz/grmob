@@ -106,7 +106,7 @@ jobs:
       - name: Stage site
         run: |
           mkdir -p _site
-          cp wasm/index.html wasm/grmob-runtime.js wasm/camera.js \
+          cp wasm/index.html wasm/grmob-runtime.js \
              wasm/wasm_exec.js wasm/main.wasm _site/
       - uses: actions/upload-pages-artifact@v3
         with:
