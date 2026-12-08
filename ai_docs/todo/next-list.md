@@ -240,7 +240,7 @@ with each item's `raised` traced back through all session docs.
     axis, where a floor could not shrink as CSS's percentage flex base
     does), and a percentage under a ZStack, a Scroll or a List.
   - A Row's percentage Width landed 2026-12-08 (`/work-next-list`, session
-    `2026-1208-HHMM-work-next-list-2`), as CSS's percentage flex base rather
+    `2026-1208-0131-n182-n153-n170-camerajs-shim-grid-picker-box-ios-row-percent-width`), as CSS's percentage flex base rather
     than a floor. FlexChildren hands a Row child's percentage Width ("100%"
     excepted, which stays the fill it was) to the layout as
     `GrMobFlexPercentMain` and marks it `percentWidthResolved`. With a
@@ -283,7 +283,7 @@ with each item's `raised` traced back through all session docs.
   screen behind losing its scroll position and focus on each open), or
   raising the deployment floor to iOS 18. No iOS 17 simulator runtime is
   installed to measure either.
-- **N-186** · raised `2026-1208-HHMM-work-next-list-2` · value low
+- **N-186** · raised `2026-1208-0131-n182-n153-n170-camerajs-shim-grid-picker-box-ios-row-percent-width` · value low
   **On Compose a Select's value is not spoken while its text is off
   screen.** Seen during N-153's walk on the emulator. Row 2's picker cell
   reached 5 px into the window, and TalkBack said "Category, row 2" with no
@@ -1183,7 +1183,7 @@ defect, which then becomes its own Open item.
 ## Closed
 
 - **N-153** · raised `2026-1114-1736-n146-talkback-walks-charts-poll-grid-cart-biblestudy-share` · value low
-  · closed 2026-12-08, `2026-1208-HHMM-work-next-list-2` — the item's fix,
+  · closed 2026-12-08, `2026-1208-0131-n182-n153-n170-camerajs-shim-grid-picker-box-ios-row-percent-width` — the item's fix,
   plus the iOS half it assumed was there. EditableGrid's choice cell gives
   its padding (cellBase's, then CellStyle's, resolved side by side in
   `cellPadding`) to the Select. The Select stretches to the row, so it is
@@ -1272,7 +1272,7 @@ defect, which then becomes its own Open item.
     Compose's rule, shared by every list.
 
 - **N-182** · raised `2026-1204-1355-camera-takephoto-and-live-viewfinder` · value low (delete?)
-  · closed 2026-12-08, `2026-1208-HHMM-work-next-list-2` — both options, by
+  · closed 2026-12-08, `2026-1208-0131-n182-n153-n170-camerajs-shim-grid-picker-box-ios-row-percent-width` — both options, by
   audience. Nothing new loads or copies it: it is gone from both
   index.html files, build.sh.tmpl, dot-gitignore, the site workflow's stage
   step, browser.mjs's site routes, and the docs and comments that named it.
