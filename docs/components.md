@@ -2654,7 +2654,9 @@ comps.DataTable[Entry]{
 ```
 
 Both are hook-free and fully controlled. Rows are sorted, then paged, then
-grouped. Give a column `Less` only when `Rows` is the whole set: `Less` sorts
+grouped. The sort's order is kept between passes and checked against the
+rows before reuse, so a page step on a 10,000-row table does not sort again,
+and editing `Rows` in place is still seen. Give a column `Less` only when `Rows` is the whole set: `Less` sorts
 all of `Rows` and only `Rows`, so sorting an accumulated window yields the
 first rows *of the window* under a header claiming the first rows of the
 table. When the server pages, set `Sortable` without `Less` and put the sort

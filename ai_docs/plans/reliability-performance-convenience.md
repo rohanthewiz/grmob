@@ -398,7 +398,7 @@ encode durations, patch count and payload bytes per pass, readable through
 | # | Item | Where | Cost | Fix |
 |---|---|---|---|---|
 | a | `CodeEditor` re-tokenises the whole buffer every pass | `comps/code_editor.go:139` | 0.19 ms and 465 KB at 500 lines; 0.92 ms and 2.7 MB at 1,700. Paid on any pass of the screen, not only on edits | A small LRU in `highlight` keyed by language, scheme and value |
-| b | `DataTable` sorts every row every pass | `comps/data_table.go:377-395` | 4.67 ms at 10,000 rows, to show a page of 20 | Sort only on a change of rows or sort order |
+| b | `DataTable` sorts every row every pass | `comps/data_table.go:377-395` | 4.67 ms at 10,000 rows, to show a page of 20 | Sort only on a change of rows or sort order. **Landed 2026-12-09 (N-139)**: a kept order, checked against the current rows and Less before reuse (n-1 to 2(n-1) comparisons), so neither a hook nor a trusted identity key; pdqsort over indices on a miss. 4.4 ms to 0.11 ms a pass warm, 1.4 ms cold |
 | c | Form error reads are O(fields²) | `forms/form.go:505-535,442-472,189-195` | 314 µs and 655 KB per pass at 40 fields | Memoise `derived()` on the per-pass `Form`; allocate the record lazily. September's Phase 4 item 4 |
 | d | The tutorial's `codeBlock` re-highlights static source | `examples/tutorial/widgets.go:124` | 19% of lesson build CPU | Falls out of (a) |
 

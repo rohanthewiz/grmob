@@ -95,7 +95,7 @@ Reported through core.ReportConcern rather than detected in core: this is a widg
 const ConcernPartialSort = "partial-sort"
 ```
 
-<small>[comps/data_table.go:82](https://github.com/rohanthewiz/grmob/blob/master/comps/data_table.go#L82)</small>
+<small>[comps/data_table.go:86](https://github.com/rohanthewiz/grmob/blob/master/comps/data_table.go#L86)</small>
 
 ConcernSelectRowValueNotAnOption is raised, in debug builds only, when Value is set to something no option in Options carries. The row has nothing to put in its trailing slot then and shows Placeholder, which looks exactly like an unset field — so the mismatch would otherwise be invisible until somebody noticed a setting that never displays its own value.
 
@@ -452,7 +452,7 @@ type Column[T any] struct {
 
 Column describes one column of a DataTable: its header, how a row's value is drawn, how much of the row's width it takes, and whether it sorts.
 
-<small>[comps/data_table.go:12](https://github.com/rohanthewiz/grmob/blob/master/comps/data_table.go#L12)</small>
+<small>[comps/data_table.go:16](https://github.com/rohanthewiz/grmob/blob/master/comps/data_table.go#L16)</small>
 
 ### type DataTable
 
@@ -571,11 +571,13 @@ One shape of this is detectable and is reported as a debug concern: Sort active 
 
 Everything is controlled. The table holds no state and calls no hook: Sort is read from the caller and OnSort reports the tap, Pagination.Page is read and OnChange reports the step. Only the \*work\* is optionally the table's: a column with Less is sorted here, a Pagination with PageSize and no PageCount is sliced here. Both are pure functions of the inputs.
 
+The sort's order is kept between passes and checked against the rows before it is used again, so a pass that changes neither Rows nor Sort (a page step, a selection) does not sort again: about n comparisons instead of n log n. The check reads the current rows, so editing or reordering Rows in place is seen, and the table needs no hooks.UseMemo around it.
+
 #### Compact
 
 A phone is too narrow for a five-column table. Compact drops every Narrow column and leaves the rest; the header and cells stay in step because both walk the same filtered column list. The caller decides when the table is compact — from a breakpoint, a settings toggle, an orientation event.
 
-<small>[comps/data_table.go:151](https://github.com/rohanthewiz/grmob/blob/master/comps/data_table.go#L151)</small>
+<small>[comps/data_table.go:161](https://github.com/rohanthewiz/grmob/blob/master/comps/data_table.go#L161)</small>
 
 #### func (DataTable) Render
 
@@ -583,7 +585,7 @@ A phone is too narrow for a five-column table. Compact drops every Narrow column
 func (d DataTable[T]) Render(ctx *core.Context) *core.Node
 ```
 
-<small>[comps/data_table.go:231](https://github.com/rohanthewiz/grmob/blob/master/comps/data_table.go#L231)</small>
+<small>[comps/data_table.go:241](https://github.com/rohanthewiz/grmob/blob/master/comps/data_table.go#L241)</small>
 
 ### type EditableGrid
 
@@ -2048,7 +2050,7 @@ type Sort struct {
 
 Sort names the active sort column and direction. DataTable.Sort is a pointer so that "no sort" is nil rather than an ambiguous column 0.
 
-<small>[comps/data_table.go:67](https://github.com/rohanthewiz/grmob/blob/master/comps/data_table.go#L67)</small>
+<small>[comps/data_table.go:71](https://github.com/rohanthewiz/grmob/blob/master/comps/data_table.go#L71)</small>
 
 ### type SwitchRow
 

@@ -1,8 +1,12 @@
 package comps
 
 import (
+	"cmp"
+	"container/list"
 	"fmt"
-	"sort"
+	"reflect"
+	"slices"
+	"sync"
 
 	"github.com/rohanthewiz/grmob/core"
 )
@@ -142,6 +146,12 @@ const ConcernPartialSort = "partial-sort"
 // table's: a column with Less is sorted here, a Pagination with PageSize and
 // no PageCount is sliced here. Both are pure functions of the inputs.
 //
+// The sort's order is kept between passes and checked against the rows before
+// it is used again, so a pass that changes neither Rows nor Sort (a page step,
+// a selection) does not sort again: about n comparisons instead of n log n.
+// The check reads the current rows, so editing or reordering Rows in place is
+// seen, and the table needs no hooks.UseMemo around it.
+//
 // # Compact
 //
 // A phone is too narrow for a five-column table. Compact drops every Narrow
@@ -236,14 +246,22 @@ func (d DataTable[T]) Render(ctx *core.Context) *core.Node {
 		d.checkPartialSort()
 	}
 
-	rows := d.sorted()
+	// The sort yields an order (indices into Rows) rather than sorted rows,
+	// so paging can window the order and only the rows on screen are copied
+	// out: a 20-row page of a 10,000-row table copies 20 rows, not 10,000.
+	order := d.order()
 	pager := d.Pagination
+	lo, hi := 0, len(d.Rows)
 	if pager != nil && pager.PageCount == 0 && pager.PageSize > 0 {
 		// Client-side paging: slice here and hand the footer a copy that
 		// knows the page count, so "Page 2 of 7" is derived, not declared.
 		var page Pagination
-		page, rows = d.slice(*pager, rows)
+		page, lo, hi = d.slice(*pager, len(d.Rows))
 		pager = &page
+	}
+	rows := d.Rows[lo:hi]
+	if order != nil {
+		rows = pick(d.Rows, order[lo:hi])
 	}
 
 	items := make([]core.PropsAndChildren, 0, len(d.Style)+6)
@@ -370,35 +388,202 @@ func (d DataTable[T]) checkPartialSort() {
 		d.Columns[col].Title, len(d.Rows), d.Pagination.PageCount))
 }
 
-// sorted returns Rows ordered by the active sort when that column has a
-// comparator, and Rows itself otherwise. The sort is stable and works on a
-// copy: Rows is the caller's slice and a widget must not reorder it under
-// them.
-func (d DataTable[T]) sorted() []T {
+// order returns the indices of Rows in the order the active sort shows them,
+// or nil when the table shows Rows as given: no sort, a column without a
+// comparator, or fewer than two rows. The sort is stable, and Rows itself is
+// never reordered: it is the caller's slice and a widget must not reorder it
+// under them.
+//
+// The order is shared with sortCache and is read-only: Render slices it and
+// reads it, nothing writes it.
+func (d DataTable[T]) order() []int {
 	if d.Sort == nil || d.Sort.Column < 0 || d.Sort.Column >= len(d.Columns) {
-		return d.Rows
+		return nil
 	}
 	less := d.Columns[d.Sort.Column].Less
-	if less == nil {
-		return d.Rows
+	if less == nil || len(d.Rows) < 2 {
+		return nil
 	}
-	out := make([]T, len(d.Rows))
-	copy(out, d.Rows)
-	desc := d.Sort.Desc
-	sort.SliceStable(out, func(i, j int) bool {
-		if desc {
-			return less(out[j], out[i])
-		}
-		return less(out[i], out[j])
-	})
+	if d.Sort.Desc {
+		// Descending reverses the comparator and not the result, so equal
+		// rows keep the caller's order in both directions.
+		asc := less
+		less = func(a, b T) bool { return asc(b, a) }
+	}
+	return sortOrder(d.Rows, d.Sort.Column, d.Sort.Desc, less)
+}
+
+// pick copies rows out in the order idx names.
+func pick[T any](rows []T, idx []int) []T {
+	out := make([]T, len(idx))
+	for k, i := range idx {
+		out[k] = rows[i]
+	}
 	return out
 }
 
+// # Sorting once (plan P8b, N-139)
+//
+// Render runs on every pass of the screen, not only when the rows or the sort
+// change: a page step, a selection tap or a keystroke elsewhere re-renders the
+// table. On BenchmarkDataTable10000Rows (10,000 rows by a string column, pages
+// of 20, Apple M3), the stable sort every pass did took 4.4 ms, 98% of the
+// pass; the rest of the pass took 0.06 ms.
+//
+// The order is kept between passes, but nothing about the inputs proves it is
+// still right. Column.Less is a new closure every pass, and funcs cannot be
+// compared. Rows may be the same slice reordered or edited in place, or a
+// slice of pointers whose targets changed. Keying a cache on any of those and
+// trusting the hit goes stale. A hook slot (hooks.UseMemo) would hold the order
+// per table, but DataTable calls no hook so that a screen can render it
+// conditionally without moving its own hook cursor.
+//
+// So a kept order is checked before it is used, against the current rows and
+// the current Less:
+//
+//	kept: [3 0 4 1 2]          for each adjacent pair (i, j) in the order:
+//	       │ │ │ │ │             Less(rows[i], rows[j])          -> in order
+//	       ▼ ▼ ▼ ▼ ▼             Less(rows[j], rows[i])          -> stale
+//	rows: r3 r0 r4 r1 r2         neither (equal) and i < j        -> in order
+//	                             neither (equal) and i > j        -> stale
+//
+// A stable sort's result is the one order in which rows rise by Less and equal
+// rows rise by index. That is a strict total order (given that Less is a
+// strict weak ordering, which sort already requires), so an order whose every
+// adjacent pair rises is that order, whatever produced it. The check therefore
+// needs nothing from the key to be right. The key only decides which kept
+// order is worth checking.
+//
+// The check costs n-1 to 2(n-1) calls of Less and no allocation. On the same
+// benchmark a pass that reuses the order takes 0.11 ms, of which checking the
+// order is 0.05 ms. Render also copies out only the page it shows rather than
+// every row. A failed check falls through to a fresh sort, so a wrong
+// candidate costs no more than one extra partial pass over the rows, and for
+// unrelated rows that pass usually stops at the first pair.
+
+// sortCacheSize is the number of kept orders. A screen rarely shows more than
+// a few sorted tables, and an order costs 8 bytes a row (80 KB at 10,000).
+const sortCacheSize = 16
+
+// sortKey picks the candidate order for a table. rows is the address of the
+// first element of Rows as an integer, which says "the same backing array"
+// without keeping the array alive the way a pointer held in a package-level
+// cache would. An address reused by a later array gives a candidate that the
+// check accepts only if it really is that array's order.
+//
+// Rows rebuilt every pass (filtered in Render, say) get a new address each
+// time and always miss. Such a table pays only the sort, and the sort itself
+// is now pdqsort over indices: a cold pass on the benchmark takes 1.4 ms,
+// against 4.4 ms with sort.SliceStable over the rows.
+type sortKey struct {
+	rows uintptr
+	n    int
+	col  int
+	desc bool
+}
+
+type sortEntry struct {
+	key   sortKey
+	order []int
+}
+
+var sortCache = struct {
+	mu    sync.Mutex
+	lru   *list.List // front is most recently used; values are *sortEntry
+	index map[sortKey]*list.Element
+}{lru: list.New(), index: map[sortKey]*list.Element{}}
+
+// sortOrder returns the stable order of rows under less, reusing the order
+// kept for key when it still holds. less is the effective comparator, already
+// reversed for a descending sort; col and desc only make up the key.
+//
+// The cache lock is not held while Less runs: Less is the caller's code, and
+// two tables on different managers should not wait on each other's sorts. Two
+// passes racing on one key both sort, and the second store wins, which is
+// harmless because both orders are the same.
+func sortOrder[T any](rows []T, col int, desc bool, less func(a, b T) bool) []int {
+	key := sortKey{rows: reflect.ValueOf(rows).Pointer(), n: len(rows), col: col, desc: desc}
+
+	sortCache.mu.Lock()
+	var kept []int
+	if el, ok := sortCache.index[key]; ok {
+		sortCache.lru.MoveToFront(el)
+		kept = el.Value.(*sortEntry).order
+	}
+	sortCache.mu.Unlock()
+	if kept != nil && orderHolds(rows, kept, less) {
+		return kept
+	}
+
+	order := sortIndices(rows, less)
+
+	sortCache.mu.Lock()
+	defer sortCache.mu.Unlock()
+	if el, ok := sortCache.index[key]; ok {
+		// Replace the stale order in place; the entry is already in the
+		// index, so it only moves to the front.
+		el.Value.(*sortEntry).order = order
+		sortCache.lru.MoveToFront(el)
+		return order
+	}
+	sortCache.index[key] = sortCache.lru.PushFront(&sortEntry{key: key, order: order})
+	for sortCache.lru.Len() > sortCacheSize {
+		last := sortCache.lru.Back()
+		sortCache.lru.Remove(last)
+		delete(sortCache.index, last.Value.(*sortEntry).key)
+	}
+	return order
+}
+
+// orderHolds reports whether order is still the stable sort of rows under
+// less: every adjacent pair rises by less, or is equal and rises by index.
+// See "Sorting once" above for why the adjacent pairs settle it. order must be
+// a permutation of rows' indices, which the key's n guarantees: every kept
+// order came from sortIndices over that many rows.
+func orderHolds[T any](rows []T, order []int, less func(a, b T) bool) bool {
+	for k := 1; k < len(order); k++ {
+		i, j := order[k-1], order[k]
+		if less(rows[i], rows[j]) {
+			continue
+		}
+		if less(rows[j], rows[i]) || i > j {
+			return false
+		}
+	}
+	return true
+}
+
+// sortIndices sorts the indices of rows by less, breaking ties by index.
+//
+// The tiebreak makes the order total, so any correct sort gives the stable
+// sort's answer. That lets this use slices.SortFunc (pdqsort), which is
+// faster than a stable sort, and sorting ints moves 8 bytes per swap however
+// large T is. The comparator calls less at most twice per comparison, as
+// any stable sort built on a bool less must.
+func sortIndices[T any](rows []T, less func(a, b T) bool) []int {
+	order := make([]int, len(rows))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortFunc(order, func(i, j int) int {
+		switch {
+		case less(rows[i], rows[j]):
+			return -1
+		case less(rows[j], rows[i]):
+			return 1
+		}
+		return cmp.Compare(i, j)
+	})
+	return order
+}
+
 // slice returns the pager with PageCount filled in and Page clamped, and the
-// window of rows it names. A stale Page past the end (rows were removed)
-// lands on the last page rather than on an empty one.
-func (d DataTable[T]) slice(p Pagination, rows []T) (Pagination, []T) {
-	n := len(rows)
+// bounds of the window of n rows it names. A stale Page past the end (rows
+// were removed) lands on the last page rather than on an empty one.
+//
+// It returns bounds rather than rows so that Render can window either Rows
+// itself or the sort's order of it.
+func (d DataTable[T]) slice(p Pagination, n int) (Pagination, int, int) {
 	p.PageCount = (n + p.PageSize - 1) / p.PageSize
 	if p.PageCount == 0 {
 		p.PageCount = 1
@@ -414,7 +599,7 @@ func (d DataTable[T]) slice(p Pagination, rows []T) (Pagination, []T) {
 	if end > n {
 		end = n
 	}
-	return p, rows[start:end]
+	return p, start, end
 }
 
 // headerRow is the column titles, each a tappable cell when its column

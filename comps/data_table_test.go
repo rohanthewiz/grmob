@@ -1,6 +1,10 @@
 package comps
 
 import (
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 
@@ -487,4 +491,198 @@ func TestDataTableColumnWidth(t *testing.T) {
 			t.Errorf("fixed inner box = %+v, want Width 48px, JustifyEnd, no padding", in.Style)
 		}
 	}
+}
+
+// sortRow is a row for the sort-cache tests: Key is what Less reads, ID says
+// which row it is once the order is out.
+type sortRow struct {
+	ID  int
+	Key string
+}
+
+// stableSorted is the sort DataTable did before it kept orders, a stable
+// sort of a copy, used here as the oracle.
+func stableSorted[T any](rows []T, less func(a, b T) bool, desc bool) []T {
+	out := slices.Clone(rows)
+	sort.SliceStable(out, func(i, j int) bool {
+		if desc {
+			return less(out[j], out[i])
+		}
+		return less(out[i], out[j])
+	})
+	return out
+}
+
+// tableOrder is the table's rows in the order it shows them, without a render.
+func tableOrder[T any](d DataTable[T]) []T {
+	if order := d.order(); order != nil {
+		return pick(d.Rows, order)
+	}
+	return d.Rows
+}
+
+// The order is kept between passes and checked before it is reused (plan
+// P8b, N-139). A pass over unchanged rows makes at most 2(n-1) calls of Less
+// instead of a sort's n log n, and every way a caller can change what the
+// order should be without changing the key is still seen: an in-place shuffle
+// or edit, a change behind a pointer, a Less that now means something else,
+// and rows that become equal and must fall back to the caller's order.
+func TestTheSortIsKeptAndCheckedBeforeReuse(t *testing.T) {
+	const n = 1000
+	r := rand.New(rand.NewPCG(1, 2))
+	rows := make([]sortRow, n)
+	for i := range rows {
+		// 300 distinct keys over 1,000 rows, so ties are common and
+		// stability is exercised throughout.
+		rows[i] = sortRow{ID: i, Key: fmt.Sprintf("k%03d", r.IntN(300))}
+	}
+	calls := 0
+	byKey := func(a, b sortRow) bool { calls++; return a.Key < b.Key }
+	table := func(desc bool) DataTable[sortRow] {
+		return DataTable[sortRow]{
+			Columns: []Column[sortRow]{{Title: "Key", Less: byKey}},
+			Rows:    rows,
+			Sort:    &Sort{Column: 0, Desc: desc},
+		}
+	}
+	check := func(what string, d DataTable[sortRow], less func(a, b sortRow) bool) {
+		t.Helper()
+		got, want := tableOrder(d), stableSorted(d.Rows, less, d.Sort.Desc)
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s: the table's order differs from a fresh stable sort", what)
+		}
+	}
+	plain := func(a, b sortRow) bool { return a.Key < b.Key }
+
+	calls = 0
+	check("first pass", table(false), plain)
+	first := calls
+	calls = 0
+	check("second pass", table(false), plain)
+	if limit := 2 * (n - 1); calls > limit || first <= limit {
+		t.Fatalf("Less calls: %d sorting, %d on the next pass; want the second at most %d and the first above it",
+			first, calls, limit)
+	}
+
+	r.Shuffle(n, func(i, j int) { rows[i], rows[j] = rows[j], rows[i] })
+	check("after an in-place shuffle", table(false), plain)
+
+	rows[17].Key = "a"   // now sorts first
+	rows[400].Key = "zz" // now sorts last
+	check("after an in-place edit", table(false), plain)
+
+	// Two adjacent rows whose kept order is by key, against their indices,
+	// that become equal: the stable answer is now their index order.
+	rows[0], rows[1] = sortRow{ID: 0, Key: "k500"}, sortRow{ID: 1, Key: "k499"}
+	check("before the tie", table(false), plain)
+	rows[1].Key = "k500"
+	check("after two rows became equal", table(false), plain)
+
+	check("descending", table(true), plain)
+	rows[2], rows[3] = rows[3], rows[2]
+	check("descending, after an in-place swap", table(true), plain)
+
+	// A Less whose meaning changes between passes, as a closure reading a
+	// setting would.
+	reversed := false
+	flippable := func(a, b sortRow) bool {
+		if reversed {
+			return b.Key < a.Key
+		}
+		return a.Key < b.Key
+	}
+	d := table(false)
+	d.Columns = []Column[sortRow]{{Title: "Key", Less: flippable}}
+	check("a settable Less", d, flippable)
+	reversed = true
+	check("after the Less changed meaning", d, flippable)
+
+	// Rows of pointers, whose targets change while the slice does not.
+	ptrs := make([]*sortRow, n)
+	for i := range ptrs {
+		ptrs[i] = &sortRow{ID: i, Key: rows[i].Key}
+	}
+	byPtr := func(a, b *sortRow) bool { return a.Key < b.Key }
+	pd := DataTable[*sortRow]{
+		Columns: []Column[*sortRow]{{Title: "Key", Less: byPtr}},
+		Rows:    ptrs,
+		Sort:    &Sort{Column: 0},
+	}
+	if !slices.Equal(tableOrder(pd), stableSorted(ptrs, byPtr, false)) {
+		t.Fatal("pointer rows: the first order is wrong")
+	}
+	ptrs[5].Key, ptrs[900].Key = "zzz", "0"
+	if !slices.Equal(tableOrder(pd), stableSorted(ptrs, byPtr, false)) {
+		t.Fatal("pointer rows: a change behind a pointer was answered from the kept order")
+	}
+
+	// The cache keeps no more than its size, however many tables pass.
+	for i := range sortCacheSize + 4 {
+		other := slices.Clone(rows[:10+i])
+		tableOrder(DataTable[sortRow]{Columns: []Column[sortRow]{{Less: plain}}, Rows: other, Sort: &Sort{}})
+	}
+	sortCache.mu.Lock()
+	held := sortCache.lru.Len()
+	sortCache.mu.Unlock()
+	if held > sortCacheSize {
+		t.Fatalf("the cache holds %d orders, more than its size %d", held, sortCacheSize)
+	}
+}
+
+// What a pass costs a 10,000-row table sorted by a string column and paged by
+// 20, the shape plan P8b measured. "cold" sorts every pass, as every pass did
+// before the order was kept; "warm" is a pass that changed neither the rows
+// nor the sort, a page step say.
+//
+//	go test -run '^$' -bench DataTable10000 -benchmem ./comps
+func BenchmarkDataTable10000Rows(b *testing.B) {
+	r := rand.New(rand.NewPCG(1, 2))
+	rows := make([]sortRow, 10000)
+	for i := range rows {
+		rows[i] = sortRow{ID: i, Key: fmt.Sprintf("Sermon on passage %05d", r.IntN(100000))}
+	}
+	d := DataTable[sortRow]{
+		Columns: []Column[sortRow]{
+			{Title: "Key", Text: func(s sortRow) string { return s.Key }, Weight: 2,
+				Less: func(a, b sortRow) bool { return a.Key < b.Key }},
+			{Title: "ID", Text: func(s sortRow) string { return itoa(s.ID) }, Width: 56},
+		},
+		Rows:       rows,
+		Key:        func(s sortRow) string { return itoa(s.ID) },
+		Sort:       &Sort{Column: 0},
+		OnSort:     func(Sort) {},
+		Pagination: &Pagination{PageSize: 20, OnChange: func(int) {}},
+	}
+	pass := func() {
+		ctx := core.NewContext()
+		ctx.BeginRenderPass()
+		d.Render(ctx)
+	}
+	b.Run("cold", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			pass()
+			sortCache.mu.Lock()
+			sortCache.lru.Init()
+			clear(sortCache.index)
+			sortCache.mu.Unlock()
+		}
+	})
+	b.Run("warm", func(b *testing.B) {
+		b.ReportAllocs()
+		pass()
+		for b.Loop() {
+			pass()
+		}
+	})
+	b.Run("unsorted", func(b *testing.B) {
+		b.ReportAllocs()
+		u := d
+		u.Sort = nil
+		for b.Loop() {
+			ctx := core.NewContext()
+			ctx.BeginRenderPass()
+			u.Render(ctx)
+		}
+	})
 }
