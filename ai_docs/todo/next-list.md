@@ -43,126 +43,6 @@ with each item's `raised` traced back through all session docs.
 - **N-051** · raised `2026-0918-2310-mi-max-3-android-10-force-dark-theme-sweep` · value low
   **Why the decor-view force-dark flag stopped holding after an AndroidView
   attached is undiagnosed.** Moot for this app. (was #68)
-- **N-139** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value low
-  **Host and library hot spots (plan P6-P9).** The one felt daily is P7:
-  the dev watcher runs `go list -deps` on every 250 ms poll, about half a
-  core idle and 0.6 s on every save. The rest: `applyStyle` writing all 48
-  properties on create, six post-batch ancestor walks, `applySwipe` on every
-  node (P6); `CodeEditor` re-tokenising, `DataTable` re-sorting, O(fields²)
-  form error reads (P8); iOS min-content re-measurement and uncached,
-  full-resolution images (P9).
-  - P7 landed 2026-11-14. `serve -dev` caches the package directories from
-    `go list -deps` and only lists and stats their files each poll. The graph
-    is re-read after a build, and when go.mod or go.sum change. A file added
-    to a watched package is still seen on the next poll. Pinned by
-    `TestTheWatcherReadsTheBuildGraphOnlyWhenItMayHaveChanged`: five polls
-    make one read, a new file makes none, go.mod or a build makes one. P6, P8
-    and P9 remain.
-  - P8a and P8d landed 2026-11-14. The built-in highlighters (Go, JSON, and
-    the table lexers) answer from a 16-entry LRU keyed by lexer, scheme and
-    source (`highlight/cache.go`). A hit returns the same rows, so the diff
-    also compares an unchanged editor's rows by identity. A caller's own
-    Highlighter is not cached. `BenchmarkRows500Lines`: cold 365 µs and
-    1.3 MB, warm 0.37 µs and 0 allocs.
-    - P8b is a decision: DataTable promises "holds no state and calls no
-      hook". Sorting only when the rows or the sort change needs either a hook
-      slot or a cache keyed on the Rows slice's identity, and the second goes
-      stale if a caller reorders Rows in place. Left until a 10,000-row table
-      shows up.
-    - P8c landed 2026-11-14. `Form.Error` and `Errors` share one rule
-      evaluation per dirty generation (every record write, and every
-      `core.State` a rule could read, bumps it). `Error` reads its field
-      directly, without building the whole map. `Valid` and `Submit` still
-      run the rules fresh. `TestErrorReadsRunTheRulesOncePerChange` checks
-      40 fields: 41 reads make 40 rule calls, a SetValue is seen, and a
-      plain variable read by a rule still reaches `Valid`.
-    P6 (web runtime), P8b (the decision above) and P9 (iOS) remain.
-  - P6c landed 2026-12-02. `applySwipe` returns at once for a node with no
-    swipe prop whose element carries none of its marks (`listener_onSwipe`,
-    `listener_onVerticalSwipe`, `swipeTouchAction`), which is nearly every
-    node with props. An element losing a claim still has its marks, so it
-    takes the full path. New test in `swipe_test.mjs`; an early return
-    without the mark checks fails it and the props-through-patches test.
-    wasm/verify passed. P6a and P6b remain:
-    - P6a is not "assign only non-empty values on create" as the plan says.
-      `styleFromGrMob` writes `overflow` before `overflowX` and `overflowY`,
-      so the total path's empty longhand after a non-empty shorthand clears
-      that axis of the clip. A create path that skipped empties would keep
-      it, and an element would style differently on create than after an
-      update. Skipping empties is equivalent only if those two are written
-      whenever `overflow` is non-empty. Prove that in a browser (dom.mjs has
-      no shorthands) before landing it.
-      Landed 2026-12-02 (`/work-next-list`). The premise was half stale:
-      `overflowX` and `overflowY` are only ever written by the TextGrid and
-      Modal branches, always with a non-empty fallback, and dom.mjs does
-      model shorthands (cssstyle.mjs). The proof: every lesson's tree (87)
-      and both example scenarios were mounted through an instrumented
-      runtime. In 9,771 applyStyle calls, no empty longhand followed a
-      non-empty shorthand, and no empty shorthand followed a non-empty
-      longhand. Of the keys styleFromGrMob can write, overflow's pair is the
-      only shorthand family. In Chrome 158, the 585 distinct styles gave the
-      same `cssText` on fresh elements both ways, and skipping cut the
-      assignment from 5.9 to 2.0 µs an element. applyStyle now takes
-      `created`, which createElement passes, and assigns only non-empty
-      values then. The update path stays total. Pinned by
-      `TestTheCreatePathSkipsOnlyEmptiesThatRemoveNothing` (wasm/verify),
-      which fails on an `overflowX` without its fallback and on a new
-      shorthand/longhand pair. Fifteen Node assertions of "no declaration"
-      on a new node now read through `asRead` (load.mjs), because dom.mjs
-      answers `undefined` for a property nothing wrote, where a browser
-      answers "". wasm/verify/run.sh passed, browser checks included.
-    - P6b (one ancestor walk instead of six) is untouched.
-      Landed 2026-12-02 for five of the six. `touchedAncestry` climbs once
-      from the touched elements and stops at the first element already met.
-      Tab views, overlays, end reached, start reached and maps act on its
-      list, in the order their own climbs acted in. Composites keep their own
-      walk, which also descends from each touched element, interleaved. In
-      Chrome 158, on a 4,180-element tree with every element touched (a theme
-      flip's shape), the same 1,651 elements were acted on in the same order,
-      and the walk took 1.5 ms instead of 20.0 ms per batch. Pinned by
-      `TestTheAncestorPassesShareOneClimb` (wasm/verify/batchcost_test.go,
-      which now also holds P6a's pin). run.sh, browser checks included, and
-      `go test ./wasm/verify` passed. P6 is done. P8b (the decision above)
-      and P9 (iOS) remain.
-- P9a and P9b landed 2026-12-02.
-  - P9a: the min-content walk measures through `GrMobTextMeasure`
-    (GrMobMinContent.swift). It keeps a memo of whole strings over a memo of
-    runs, keyed by text, point size and weight trait, and keeps the CTFonts
-    it builds. Each memo empties past 4,096 entries. On an M-series Mac, a
-    screen of 40 six-word Texts under three nested Rows went from 9.0 ms to
-    0.1 ms a pass, with identical widths (the run memo alone gave 0.46 ms;
-    most of the rest was re-splitting strings). Pinned by
-    `checkTextMeasureMemo` (ios/verify/mincontent.swift), which counts
-    typesets: a repeat costs none, a new size or weight one, a phrase only
-    its new words, and a second walk of a tree none.
-  - P9b: GrMobImage loads through `GrMobImageLoader` (new
-    GrMobImageLoader.swift). An NSCache keyed by src keeps the largest
-    decode of each, costed in bytes and limited to a sixteenth of memory, at
-    most 128 MB. Concurrent asks for one src share one load. ImageIO decodes
-    off the main thread at the pixels the box draws: the laid-out size on
-    each stated axis (onGeometryChange, rounded up to 64 pt), times the
-    display scale, by ContentMode. An unstated axis, `center`, or a box at
-    least the image's size decodes whole. A larger box re-decodes after
-    holding still for 150 ms, with the smaller bitmap left up. A failed load
-    logs why (com.grmob/Image, with the HTTP status and type) and draws
-    nothing, as Coil does, instead of spinning forever. No src still shows
-    the spinner. A view built again draws the cached bitmap in its first
-    body. grMobScaled takes its aspect ratio from the natural size, because
-    a downsampled bitmap's short side is rounded. On the iOS 26.5 simulator,
-    through a throwaway app over a localhost server: a 3000×2000 photo
-    decoded at 384×256 for an 80 pt box and 1152×768 for a 100% × 120 pt
-    fill, a 2000×30 banner at 960×14 and drawn 4.5 pt tall, and a 404 logged
-    "335 bytes of text/html (HTTP 404)". A remount fetched only the failed
-    src. The screen matched HEAD's apart from the 404 box (HEAD: a spinner).
-    Lesson 4.41's 900×600 photos decode whole at 3× (the stage needs 2,016
-    px), and TutorialGallerySwipeUITests passed (6). Pinned by ios/verify's
-    images.swift (real PNG and JPEG bytes over data: URLs: the need table,
-    EXIF orientation, DPI, the float rounding, the cache keeping the larger,
-    shared loads, failures) and `TestIOSImagesLoadThroughTheSharedLoader`.
-    Each pin was seen to fail on its mutation. Seen on the way, on HEAD as
-    well: an unsized Image draws at its column's width (N-178).
-  P6, P7, P8a, P8c, P8d and P9 are done. Only P8b (the decision above)
-  remains.
 - **N-142** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value low (user's decision)
   **Release builds, a web `dist`, dev conveniences and the larger bets (plan
   C6-C10, P4).** Signed AAB and iOS archive, with `targetSdk` raised from 34;
@@ -1181,6 +1061,153 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-139** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value low
+  · closed 2026-12-09, `2026-1209-1308-n139-p8b-datatable-kept-sort-order` — every
+  part of P6-P9 landed. The last, P8b, took neither option its decision
+  named. DataTable keeps its sort order and checks it against the current
+  rows and Less before reusing it, so it needs no hook and trusts no key
+  (0ffcd75). A warm pass of a 10,000-row table paged by 20 went from 4.4 ms
+  to 0.11 ms.
+  The item as it stood:
+  **Host and library hot spots (plan P6-P9).** The one felt daily is P7:
+  the dev watcher runs `go list -deps` on every 250 ms poll, about half a
+  core idle and 0.6 s on every save. The rest: `applyStyle` writing all 48
+  properties on create, six post-batch ancestor walks, `applySwipe` on every
+  node (P6); `CodeEditor` re-tokenising, `DataTable` re-sorting, O(fields²)
+  form error reads (P8); iOS min-content re-measurement and uncached,
+  full-resolution images (P9).
+  - P7 landed 2026-11-14. `serve -dev` caches the package directories from
+    `go list -deps` and only lists and stats their files each poll. The graph
+    is re-read after a build, and when go.mod or go.sum change. A file added
+    to a watched package is still seen on the next poll. Pinned by
+    `TestTheWatcherReadsTheBuildGraphOnlyWhenItMayHaveChanged`: five polls
+    make one read, a new file makes none, go.mod or a build makes one. P6, P8
+    and P9 remain.
+  - P8a and P8d landed 2026-11-14. The built-in highlighters (Go, JSON, and
+    the table lexers) answer from a 16-entry LRU keyed by lexer, scheme and
+    source (`highlight/cache.go`). A hit returns the same rows, so the diff
+    also compares an unchanged editor's rows by identity. A caller's own
+    Highlighter is not cached. `BenchmarkRows500Lines`: cold 365 µs and
+    1.3 MB, warm 0.37 µs and 0 allocs.
+    - P8b is a decision: DataTable promises "holds no state and calls no
+      hook". Sorting only when the rows or the sort change needs either a hook
+      slot or a cache keyed on the Rows slice's identity, and the second goes
+      stale if a caller reorders Rows in place. Left until a 10,000-row table
+      shows up.
+      Landed 2026-12-09, with neither option. A kept order is checked before
+      it is reused, so the key only picks which order to check. The check
+      looks at each adjacent pair under the current Less, and equal rows
+      must rise by index. An order that passes is the stable sort, whatever
+      produced it, so an in-place shuffle or edit, a change behind a pointer,
+      or a Less that now means something else all fall through to a fresh
+      sort. The key is the address of Rows' first element (a uintptr, which
+      pins nothing), n, the column and the direction. A 16-entry LRU holds
+      the orders (`sortCache`, comps/data_table.go). The check makes n-1 to
+      2(n-1) Less calls. A miss sorts indices with pdqsort, breaking ties by
+      index. Render windows the order, so only the shown page is copied out.
+      `BenchmarkDataTable10000Rows` (10,000 rows, pages of 20, M3): 4.4 ms a
+      pass before (the stable sort was 4.37 ms of it), 1.4 ms cold, 0.11 ms
+      warm, 0.06 ms unsorted. Pinned by
+      `TestTheSortIsKeptAndCheckedBeforeReuse` against the old SliceStable as
+      oracle. Four mutations were each seen to fail it: always accept, no
+      index tiebreak, never reuse, descending by reversing the result. No
+      API change, and DataTable still calls no hook.
+    - P8c landed 2026-11-14. `Form.Error` and `Errors` share one rule
+      evaluation per dirty generation (every record write, and every
+      `core.State` a rule could read, bumps it). `Error` reads its field
+      directly, without building the whole map. `Valid` and `Submit` still
+      run the rules fresh. `TestErrorReadsRunTheRulesOncePerChange` checks
+      40 fields: 41 reads make 40 rule calls, a SetValue is seen, and a
+      plain variable read by a rule still reaches `Valid`.
+    P6 (web runtime), P8b (the decision above) and P9 (iOS) remain.
+  - P6c landed 2026-12-02. `applySwipe` returns at once for a node with no
+    swipe prop whose element carries none of its marks (`listener_onSwipe`,
+    `listener_onVerticalSwipe`, `swipeTouchAction`), which is nearly every
+    node with props. An element losing a claim still has its marks, so it
+    takes the full path. New test in `swipe_test.mjs`; an early return
+    without the mark checks fails it and the props-through-patches test.
+    wasm/verify passed. P6a and P6b remain:
+    - P6a is not "assign only non-empty values on create" as the plan says.
+      `styleFromGrMob` writes `overflow` before `overflowX` and `overflowY`,
+      so the total path's empty longhand after a non-empty shorthand clears
+      that axis of the clip. A create path that skipped empties would keep
+      it, and an element would style differently on create than after an
+      update. Skipping empties is equivalent only if those two are written
+      whenever `overflow` is non-empty. Prove that in a browser (dom.mjs has
+      no shorthands) before landing it.
+      Landed 2026-12-02 (`/work-next-list`). The premise was half stale:
+      `overflowX` and `overflowY` are only ever written by the TextGrid and
+      Modal branches, always with a non-empty fallback, and dom.mjs does
+      model shorthands (cssstyle.mjs). The proof: every lesson's tree (87)
+      and both example scenarios were mounted through an instrumented
+      runtime. In 9,771 applyStyle calls, no empty longhand followed a
+      non-empty shorthand, and no empty shorthand followed a non-empty
+      longhand. Of the keys styleFromGrMob can write, overflow's pair is the
+      only shorthand family. In Chrome 158, the 585 distinct styles gave the
+      same `cssText` on fresh elements both ways, and skipping cut the
+      assignment from 5.9 to 2.0 µs an element. applyStyle now takes
+      `created`, which createElement passes, and assigns only non-empty
+      values then. The update path stays total. Pinned by
+      `TestTheCreatePathSkipsOnlyEmptiesThatRemoveNothing` (wasm/verify),
+      which fails on an `overflowX` without its fallback and on a new
+      shorthand/longhand pair. Fifteen Node assertions of "no declaration"
+      on a new node now read through `asRead` (load.mjs), because dom.mjs
+      answers `undefined` for a property nothing wrote, where a browser
+      answers "". wasm/verify/run.sh passed, browser checks included.
+    - P6b (one ancestor walk instead of six) is untouched.
+      Landed 2026-12-02 for five of the six. `touchedAncestry` climbs once
+      from the touched elements and stops at the first element already met.
+      Tab views, overlays, end reached, start reached and maps act on its
+      list, in the order their own climbs acted in. Composites keep their own
+      walk, which also descends from each touched element, interleaved. In
+      Chrome 158, on a 4,180-element tree with every element touched (a theme
+      flip's shape), the same 1,651 elements were acted on in the same order,
+      and the walk took 1.5 ms instead of 20.0 ms per batch. Pinned by
+      `TestTheAncestorPassesShareOneClimb` (wasm/verify/batchcost_test.go,
+      which now also holds P6a's pin). run.sh, browser checks included, and
+      `go test ./wasm/verify` passed. P6 is done. P8b (the decision above)
+      and P9 (iOS) remain.
+- P9a and P9b landed 2026-12-02.
+  - P9a: the min-content walk measures through `GrMobTextMeasure`
+    (GrMobMinContent.swift). It keeps a memo of whole strings over a memo of
+    runs, keyed by text, point size and weight trait, and keeps the CTFonts
+    it builds. Each memo empties past 4,096 entries. On an M-series Mac, a
+    screen of 40 six-word Texts under three nested Rows went from 9.0 ms to
+    0.1 ms a pass, with identical widths (the run memo alone gave 0.46 ms;
+    most of the rest was re-splitting strings). Pinned by
+    `checkTextMeasureMemo` (ios/verify/mincontent.swift), which counts
+    typesets: a repeat costs none, a new size or weight one, a phrase only
+    its new words, and a second walk of a tree none.
+  - P9b: GrMobImage loads through `GrMobImageLoader` (new
+    GrMobImageLoader.swift). An NSCache keyed by src keeps the largest
+    decode of each, costed in bytes and limited to a sixteenth of memory, at
+    most 128 MB. Concurrent asks for one src share one load. ImageIO decodes
+    off the main thread at the pixels the box draws: the laid-out size on
+    each stated axis (onGeometryChange, rounded up to 64 pt), times the
+    display scale, by ContentMode. An unstated axis, `center`, or a box at
+    least the image's size decodes whole. A larger box re-decodes after
+    holding still for 150 ms, with the smaller bitmap left up. A failed load
+    logs why (com.grmob/Image, with the HTTP status and type) and draws
+    nothing, as Coil does, instead of spinning forever. No src still shows
+    the spinner. A view built again draws the cached bitmap in its first
+    body. grMobScaled takes its aspect ratio from the natural size, because
+    a downsampled bitmap's short side is rounded. On the iOS 26.5 simulator,
+    through a throwaway app over a localhost server: a 3000×2000 photo
+    decoded at 384×256 for an 80 pt box and 1152×768 for a 100% × 120 pt
+    fill, a 2000×30 banner at 960×14 and drawn 4.5 pt tall, and a 404 logged
+    "335 bytes of text/html (HTTP 404)". A remount fetched only the failed
+    src. The screen matched HEAD's apart from the 404 box (HEAD: a spinner).
+    Lesson 4.41's 900×600 photos decode whole at 3× (the stage needs 2,016
+    px), and TutorialGallerySwipeUITests passed (6). Pinned by ios/verify's
+    images.swift (real PNG and JPEG bytes over data: URLs: the need table,
+    EXIF orientation, DPI, the float rounding, the cache keeping the larger,
+    shared loads, failures) and `TestIOSImagesLoadThroughTheSharedLoader`.
+    Each pin was seen to fail on its mutation. Seen on the way, on HEAD as
+    well: an unsized Image draws at its column's width (N-178).
+  P6, P7, P8a, P8c, P8d and P9 are done. Only P8b (the decision above)
+  remains.
+- P8b landed 2026-12-09 (above). Every part of P6-P9 is done.
 
 - **N-153** · raised `2026-1114-1736-n146-talkback-walks-charts-poll-grid-cart-biblestudy-share` · value low
   · closed 2026-12-08, `2026-1208-0131-n182-n153-n170-camerajs-shim-grid-picker-box-ios-row-percent-width` — the item's fix,
