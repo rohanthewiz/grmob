@@ -48,7 +48,7 @@ an app is one line:
 func main() { webhost.Run(nil, app.App) } // nil: a fresh context with core.DefaultTheme
 ```
 
-`grmob new` (see [Getting Started](../getting-started.md#start-your-own-app))
+`grmob new` (see [Getting Started](../getting-started.md#create-a-new-app))
 generates that file, a host page, and a `build.sh` that copies
 `grmob-runtime.js` from the grmob module in `go.mod` on every build — only
 when its content changed, because the dev server reads a changed `.js` in the

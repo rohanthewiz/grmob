@@ -2,16 +2,18 @@
 
 ## Install
 
-GrMob is a Go module; requires Go 1.26+.
+GrMob is a Go module and needs **Go 1.26 or newer**. To add it to a module you
+already have:
 
 ```bash
 go get github.com/rohanthewiz/grmob
 ```
 
-## Start your own app
+## Create a new app
 
-`cmd/grmob` scaffolds an app in its own module. It targets the browser from
-the first command — no SDKs — and the natives once their SDKs are installed:
+The `grmob` command sets up a new app in its own module. You can run it in the
+browser right away — no mobile SDKs required — and build it for Android and iOS
+whenever you've installed their SDKs:
 
 ```bash
 go run github.com/rohanthewiz/grmob/cmd/grmob@latest new myapp
@@ -25,30 +27,45 @@ go tool grmob web       # browser build, checking wasm/index.html first
 go tool grmob dev       # what ./dev.sh runs, from anywhere in the app
 ```
 
-An app whose `go.mod` has no `tool github.com/rohanthewiz/grmob/cmd/grmob` line
-(one made by an older `grmob new`) adds it once with
-`go get -tool github.com/rohanthewiz/grmob/cmd/grmob`; `go run
-github.com/rohanthewiz/grmob/cmd/grmob <command>` also works in any app.
+If `go tool grmob` says it doesn't know the tool, your app was probably created
+by an older `grmob new` and its `go.mod` is missing the
+`tool github.com/rohanthewiz/grmob/cmd/grmob` line. Add it once with
+`go get -tool github.com/rohanthewiz/grmob/cmd/grmob`. Alternatively,
+`go run github.com/rohanthewiz/grmob/cmd/grmob <command>` works in any app.
 
-The rule the scaffold keeps is that anything grmob owns comes from the grmob
-version in the app's `go.mod`, at build time: the browser host is the
-`webhost` package, `build.sh` copies `grmob-runtime.js` from the module on
-every build, and the dev server is `go run` of grmob's own. So a runtime can
-never be older than the Go side it renders, and upgrading grmob upgrades all
-of it. The native shells and the host page are the exceptions — they are
-copied into the app once, because an app edits them. Even so, a shell's
-renderer sources are synced from go.mod's grmob on every native build; for
-the rest of the shell, a build notes what grmob has changed and
-`go tool grmob upgrade` brings it in without overwriting your edits (`-diff`
-shows it first). `grmob web` warns when `wasm/index.html` differs from the page
-that version scaffolds, and `-refresh` re-renders it (overwriting edits).
-`app/` holds a counter like the one below.
+Your new app's `app/` folder starts out with a counter like the one in
+[A first app](#a-first-app) below.
+
+### Staying up to date
+
+Everything GrMob provides comes from the GrMob version in your app's `go.mod`,
+at build time:
+
+- the browser host is the `webhost` package,
+- `build.sh` copies `grmob-runtime.js` from the module on every build, and
+- the dev server is GrMob's own, run with `go run`.
+
+That means the runtime can never be older than the Go code it renders, and
+upgrading GrMob upgrades all of it.
+
+The exceptions are the native shells and the browser host page. They're copied
+into your app once, because they're yours to customize. Even so:
+
+- A shell's renderer sources are synced from your `go.mod`'s GrMob on every
+  native build. For the rest of the shell, the build lets you know what GrMob
+  has changed, and `go tool grmob upgrade` merges those changes in without
+  overwriting your edits (`-diff` shows them first).
+- `grmob web` warns you when `wasm/index.html` differs from the page your GrMob
+  version would create, and `-refresh` regenerates it (overwriting your
+  edits).
 
 ## A first app
 
-A GrMob app is a package with a root view function and an `init` that
-registers it with the mobile bridge. This one is in the repository —
-`examples/counter` — and the fence below is its source:
+A GrMob app is a Go package with two parts: a root view function, which
+returns what should appear on screen, and an `init` function that registers it
+with GrMob. Here's a complete example. It's a real package in this repository,
+[`examples/counter`](../examples/counter),
+and the code below is its actual source:
 
 ```go
 // examples/counter/app.go
@@ -88,24 +105,30 @@ func App(ctx *core.Context) core.View {
 }
 ```
 
-Three things to notice:
+Three things are worth noticing:
 
-1. **`App` runs on every render pass.** It reads state, builds a view tree,
-   and returns. It must not block or spawn work directly — that is what
-   [hooks](concepts/state-and-hooks.md) are for.
-2. **`NewState` is a positional hook.** Call it unconditionally, in the same
-   order, every pass. The [rules of hooks](concepts/state-and-hooks.md#the-rules-of-hooks)
-   explain why, and [debug mode](concepts/debug-mode.md) catches violations.
-3. **`count.Set` is all the plumbing there is.** Setting state marks the tree
-   dirty and requests a render; the diff reaches the screen through whichever
-   renderer is attached.
+1. **`App` is called again whenever the screen needs updating.** Each time, it
+   reads the current state, builds a fresh view tree and returns it. It
+   shouldn't block or start background work directly — for timers, side
+   effects and background work, use [hooks](concepts/state-and-hooks.md).
+2. **`NewState` is a hook, and hooks are tracked by position.** Always call it,
+   never inside an `if` or a loop, and in the same order every time. The
+   [rules of hooks](concepts/state-and-hooks.md#the-rules-of-hooks) explain
+   why, and [debug mode](concepts/debug-mode.md) catches mistakes.
+3. **Calling `count.Set` is all it takes to update the screen.** Setting state
+   tells GrMob that something changed. GrMob then calls `App` again, works out
+   what's different, and sends just those changes to the renderer — Android,
+   iOS or the browser.
 
 ## Run it — fastest feedback first
 
+There are three ways to run your app. They're listed from quickest to most
+involved.
+
 ### 1. Drive it from a test (no simulator, no browser)
 
-`grmobtest` drives `render.Manager`, the same engine the native shells use,
-from a plain Go test:
+You can test your app with a plain Go test. `grmobtest` drives
+`render.Manager`, the same engine the native shells use:
 
 ```go
 func TestCounter(t *testing.T) {
@@ -118,20 +141,22 @@ func TestCounter(t *testing.T) {
 }
 ```
 
-Every read renders the tree a host would receive and every tap dispatches the
-callback ID found in it, so the test takes the path a finger does. For the
-raw wire, `app.Manager()` is the `render.Manager`: `RenderInitial` returns
-the whole tree as JSON and `DispatchCallback` the patches a tap produced.
+Every check renders the same tree a real host would receive, and every tap
+triggers the callback found in that tree, so your test follows the same path a
+finger does. If you want to see the raw data, `app.Manager()` gives you the
+`render.Manager`: `RenderInitial` returns the whole tree as JSON, and
+`DispatchCallback` returns the patches (changes) a tap produced.
 
-`examples/counter/app_test.go` is that test written out, against the package
-above. `examples/todoapp/app_test.go` shows the same pattern at three levels of
-depth, including asserting on exported HTML via
+You'll find this test written out in `examples/counter/app_test.go`.
+`examples/todoapp/app_test.go` shows the same approach at three levels of
+depth, including checking exported HTML with
 [`htmlout`](platforms/exporters.md).
 
 ### 2. Preview in the browser
 
-The WASM runtime mounts any registered app in a page. See
-[WebAssembly](platforms/wasm.md) for the build and host-page contract:
+The WebAssembly runtime can show any registered app in a web page. Build it
+with the command below; [WebAssembly](platforms/wasm.md) covers the details and
+what the host page needs:
 
 ```bash
 GOOS=js GOARCH=wasm go build -o main.wasm ./wasm
@@ -139,15 +164,18 @@ GOOS=js GOARCH=wasm go build -o main.wasm ./wasm
 
 ### 3. Ship it to a phone
 
-Both native shells bind the `mobile` bridge package plus your app package with
-gomobile — the build scripts take the app package as an argument:
+Inside this repository, the Android and iOS build scripts use gomobile to
+package GrMob's `mobile` bridge together with your app. Just pass your app
+package as an argument (an app made with `grmob new` uses
+`go tool grmob android` and `go tool grmob ios` instead, as shown
+[above](#create-a-new-app)):
 
 ```bash
 android/build.sh ./counter   # produces android/app/libs/grmob.aar
 ios/build.sh ./counter       # produces the xcframework for the Xcode project
 ```
 
-Details, prerequisites, and the bridge contract are in
+Details, prerequisites and the bridge contract are in
 [Native Android & iOS](platforms/native.md).
 
 ## The render loop at a glance
@@ -170,7 +198,8 @@ sequenceDiagram
     N->>N: apply to native views
 ```
 
-Every arrow in that diagram has a dedicated page:
+Here's what happens between a tap (or a timer firing) and the screen
+updating. Each step is explained in more detail on its own page:
 [Architecture](concepts/architecture.md) for the whole pipeline,
 [Events & Callbacks](concepts/events.md) for the dispatch path,
 [Reconciliation](concepts/reconciliation.md) for the diff.
@@ -180,6 +209,7 @@ Every arrow in that diagram has a dedicated page:
 - Work through the [Todo App tutorial](tutorial-todo.md) — it covers
   controlled inputs, keyed lists, theming, accessibility, persistence with
   bytdb, and testing.
-- Browse the [widget library](components.md) before hand-rolling a card,
-  chip, or form field.
-- Turn on [debug mode](concepts/debug-mode.md) in development builds.
+- Browse the [widget library](components.md) before building your own card,
+  chip or form field — it may already be there.
+- Turn on [debug mode](concepts/debug-mode.md) in development builds to catch
+  mistakes early.
