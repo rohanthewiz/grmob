@@ -84,6 +84,80 @@ func init() {
 // AppName gives gomobile a bindable symbol so this package links in.
 func AppName() string { return "Counter" }
 ```
+---
+
+## Running Apps
+
+### Start your own app
+
+#### Create New
+The `grmob` command creates an app in its own module. It runs in the browser
+from the first command — no simulator, no device, no SDKs, no npm — and builds
+for Android and iOS once their SDKs are installed:
+
+```bash
+go run github.com/rohanthewiz/grmob/cmd/grmob@latest new myapp
+cd myapp
+./dev.sh          # Start a dev server  http://localhost:8080 — rebuilds and hot-swaps on every save
+go test ./app     # drive the app from a plain Go test
+```
+
+`myapp/app/app.go` starts as a counter like the one above, already registered
+for every target. When you want it on a phone:
+
+```bash
+go tool grmob doctor    # what this machine can build, and what to install
+go tool grmob android   # APK: Android SDK + NDK, JDK 17+ (-install puts it on a device, -fast binds one ABI)
+go tool grmob ios       # simulator build: Xcode + xcodegen (-run launches it, -open opens Xcode)
+go tool grmob web       # browser build; warns when wasm/index.html is not go.mod's grmob page (-refresh re-renders it)
+go tool grmob upgrade   # bring android/ and ios/ up to go.mod's grmob, keeping your edits (-diff previews)
+```
+
+GrMob is a Go module and needs Go 1.26+. The recommended version is
+**Go 1.26.8**, the version `go.mod` declares and CI tests against. An older
+1.26 release still works: with the default `GOTOOLCHAIN=auto`, the `go`
+command downloads 1.26.8 the first time it builds GrMob.
+
+An app whose `go.mod` has no `tool github.com/rohanthewiz/grmob/cmd/grmob` line
+(one made by an older `grmob new`) adds it once with
+`go get -tool github.com/rohanthewiz/grmob/cmd/grmob`; `go run
+github.com/rohanthewiz/grmob/cmd/grmob <command>` also works in any app.
+
+Everything GrMob owns — the browser host (`webhost`), the runtime JavaScript,
+the dev server — comes from the GrMob version in the app's `go.mod`, at build
+time. Upgrading GrMob upgrades all of it, and there is no copied runtime to go
+stale or hand-patch. The one exception is the native shells: the first native
+build copies them into `android/` and `ios/`, because an app edits them (its
+icon, its permissions). Their renderer sources still follow `go.mod` on every
+build; for the rest, a build notes when GrMob has changed it and
+`go tool grmob upgrade` merges the changes into your edited copy.
+[Getting Started](docs/getting-started.md#start-your-own-app) has the rest.
+
+#### Existing App
+To add GrMob to a module you already have do:
+
+```bash
+go get github.com/rohanthewiz/grmob
+```
+
+### Run this repository's apps
+
+Inside a checkout, the fastest way to see a GrMob app is the browser build of
+the interactive tutorial — no simulator, no device, no npm:
+
+```bash
+./build.sh        # compiles the app to wasm/main.wasm
+go run ./serve    # serves it on http://localhost:8080
+```
+
+While you are writing code, use the dev server instead. It rebuilds on every
+save and hot-swaps the new module into the open page without a reload, keeping
+your place on screen; a compile error shows as an overlay until the next good
+build:
+
+```bash
+go run ./serve -dev
+```
 
 ---
 
@@ -173,79 +247,6 @@ patch redraws only the views that read the nodes it changed. The browser host,
 as one HTML document. [Architecture](docs/concepts/architecture.md) walks the
 whole pipeline, and [Native Android & iOS](docs/platforms/native.md) has the
 full bridge contract.
-
----
-
-## Run it
-
-GrMob is a Go module and needs Go 1.26+. The recommended version is
-**Go 1.26.8**, the version `go.mod` declares and CI tests against. An older
-1.26 release still works: with the default `GOTOOLCHAIN=auto`, the `go`
-command downloads 1.26.8 the first time it builds GrMob.
-
-### Start your own app
-
-The `grmob` command creates an app in its own module. It runs in the browser
-from the first command — no simulator, no device, no SDKs, no npm — and builds
-for Android and iOS once their SDKs are installed:
-
-```bash
-go run github.com/rohanthewiz/grmob/cmd/grmob@latest new myapp
-cd myapp
-./dev.sh          # http://localhost:8080 — rebuilds and hot-swaps on every save
-go test ./app     # drive the app from a plain Go test
-```
-
-`myapp/app/app.go` starts as a counter like the one above, already registered
-for every target. When you want it on a phone:
-
-```bash
-go tool grmob doctor    # what this machine can build, and what to install
-go tool grmob android   # APK: Android SDK + NDK, JDK 17+ (-install puts it on a device, -fast binds one ABI)
-go tool grmob ios       # simulator build: Xcode + xcodegen (-run launches it, -open opens Xcode)
-go tool grmob web       # browser build; warns when wasm/index.html is not go.mod's grmob page (-refresh re-renders it)
-go tool grmob upgrade   # bring android/ and ios/ up to go.mod's grmob, keeping your edits (-diff previews)
-```
-
-An app whose `go.mod` has no `tool github.com/rohanthewiz/grmob/cmd/grmob` line
-(one made by an older `grmob new`) adds it once with
-`go get -tool github.com/rohanthewiz/grmob/cmd/grmob`; `go run
-github.com/rohanthewiz/grmob/cmd/grmob <command>` also works in any app.
-
-Everything GrMob owns — the browser host (`webhost`), the runtime JavaScript,
-the dev server — comes from the GrMob version in the app's `go.mod`, at build
-time. Upgrading GrMob upgrades all of it, and there is no copied runtime to go
-stale or hand-patch. The one exception is the native shells: the first native
-build copies them into `android/` and `ios/`, because an app edits them (its
-icon, its permissions). Their renderer sources still follow `go.mod` on every
-build; for the rest, a build notes when GrMob has changed it and
-`go tool grmob upgrade` merges the changes into your edited copy.
-[Getting Started](docs/getting-started.md#start-your-own-app) has the rest.
-
-To add GrMob to a module you already have instead:
-
-```bash
-go get github.com/rohanthewiz/grmob
-```
-
-### Run this repository's apps
-
-Inside a checkout, the fastest way to see a GrMob app is the browser build of
-the interactive tutorial — no simulator, no device, no npm:
-
-```bash
-./build.sh        # compiles the app to wasm/main.wasm
-go run ./serve    # serves it on http://localhost:8080
-```
-
-While you are writing code, use the dev server instead. It rebuilds on every
-save and hot-swaps the new module into the open page without a reload, keeping
-your place on screen; a compile error shows as an overlay until the next good
-build:
-
-```bash
-go run ./serve -dev
-```
 
 ---
 
