@@ -2458,6 +2458,31 @@ func TestKeyboardExportsAsInputMode(t *testing.T) {
 	}
 }
 
+// core.Autocapitalize and core.Autocorrect export as the attributes the web
+// runtime writes for them, and a field that asks for neither exports none.
+func TestTextTraitsExportAsAttributes(t *testing.T) {
+	ctx := core.NewContext()
+	ctx.BeginRenderPass()
+	html := ExportHTML(core.Input("", "", func(string) {},
+		core.Autocapitalize(core.CapitalizeNone), core.Autocorrect(false)).Render(ctx))
+	for _, want := range []string{`autocapitalize="none"`, `autocorrect="off"`, `spellcheck="false"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("a literal field should export %s:\n%s", want, html)
+		}
+	}
+	words := ExportHTML(core.TextArea("", func(string) {}, 3,
+		core.Autocapitalize(core.CapitalizeWords)).Render(ctx))
+	if !strings.Contains(words, `autocapitalize="words"`) || strings.Contains(words, "spellcheck") {
+		t.Errorf("a words field should export autocapitalize=words and no spellcheck:\n%s", words)
+	}
+	plain := ExportHTML(core.Input("", "", func(string) {}).Render(ctx))
+	for _, attr := range []string{"autocapitalize", "autocorrect", "spellcheck"} {
+		if strings.Contains(plain, attr) {
+			t.Errorf("a plain field should export no %s:\n%s", attr, plain)
+		}
+	}
+}
+
 // --- Opacity ----------------------------------------------------------------
 
 // The three states the field has, against the one declaration each should

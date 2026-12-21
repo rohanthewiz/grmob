@@ -159,6 +159,59 @@ test("a field promoted from done to next relabels its key", () => {
 });
 
 // --------------------------------------------------------------------------
+// autocapitalize, autocorrect and spellcheck (core.Autocapitalize,
+// core.Autocorrect)
+// --------------------------------------------------------------------------
+
+test("the text traits are written on the field that asks, and only there", () => {
+    const { at } = mount([
+        input({ value: "", autocapitalize: "none", autocorrect: "off" }),
+        { Type: "TextArea", Props: { value: "", autocapitalize: "words" } },
+        input({ value: "" }),
+    ]);
+
+    assert.equal(at(0).getAttribute("autocapitalize"), "none");
+    assert.equal(at(0).getAttribute("autocorrect"), "off");
+    assert.equal(at(0).getAttribute("spellcheck"), "false");
+    // Capitalization alone says nothing about correction.
+    assert.equal(at(1).getAttribute("autocapitalize"), "words");
+    assert.equal(at(1).getAttribute("autocorrect"), null);
+    assert.equal(at(1).getAttribute("spellcheck"), null);
+    // A field that never asks keeps the browser's defaults: no attribute.
+    for (const attr of ["autocapitalize", "autocorrect", "spellcheck"]) {
+        assert.equal(at(2).getAttribute(attr), null, attr);
+    }
+});
+
+test("a field that drops its text traits gets the browser's defaults back", () => {
+    // The patch carries the whole new props map, so an absent key has to
+    // remove the attribute rather than leave the last value standing.
+    const { rt, at } = mount([input({ value: "", autocapitalize: "none", autocorrect: "off" })]);
+    assert.equal(at(0).getAttribute("autocapitalize"), "none");
+
+    rt.GrMob.patch(
+        JSON.stringify([
+            { Type: "update-props", TargetID: "root/0", Changes: { value: "x" } },
+        ])
+    );
+
+    for (const attr of ["autocapitalize", "autocorrect", "spellcheck"]) {
+        assert.equal(at(0).getAttribute(attr), null, attr);
+    }
+
+    rt.GrMob.patch(
+        JSON.stringify([
+            {
+                Type: "update-props",
+                TargetID: "root/0",
+                Changes: { value: "x", autocapitalize: "characters" },
+            },
+        ])
+    );
+    assert.equal(at(0).getAttribute("autocapitalize"), "characters");
+});
+
+// --------------------------------------------------------------------------
 // Focus commands
 // --------------------------------------------------------------------------
 

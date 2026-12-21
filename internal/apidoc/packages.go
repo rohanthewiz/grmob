@@ -186,7 +186,7 @@ var Packages = []Pkg{
 			Slug:  "controls",
 			Title: "Controls",
 			Blurb: "Buttons, text inputs, switches, sliders, selects, images, tab views, text grids and vector canvases.",
-			Files: []string{"button.go", "input.go", "keyboard_kind.go", "switch.go", "slider.go", "select_menu.go", "image.go",
+			Files: []string{"button.go", "input.go", "keyboard_kind.go", "text_traits.go", "switch.go", "slider.go", "select_menu.go", "image.go",
 				"tabview.go", "textgrid.go", "canvas.go"},
 		}, {
 			Slug:  "editors",

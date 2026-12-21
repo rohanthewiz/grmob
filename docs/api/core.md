@@ -50,7 +50,7 @@ Package core's reference is split into 11 topic pages by source file. The index 
 | [Styling: the Style struct](core-style.md) | Style and the value types its fields take: alignment, flex, position, weights and edge insets. | 11 types, 15 functions and methods |
 | [Styling: style props](core-style-props.md) | The StyleProp constructors: spacing and per-side insets, flex, typography, colour, borders, per-corner radii, right-to-left mirroring, scaling and turning over, and animation. | 2 types, 78 functions and methods |
 | [Theming](core-theme.md) | Themes, palettes, typography and spacing scales, and per-component defaults. | 5 types, 22 functions and methods |
-| [Controls](core-controls.md) | Buttons, text inputs, switches, sliders, selects, images, tab views, text grids and vector canvases. | 24 types, 49 functions and methods |
+| [Controls](core-controls.md) | Buttons, text inputs, switches, sliders, selects, images, tab views, text grids and vector canvases. | 25 types, 51 functions and methods |
 | [Editors](core-editors.md) | The code editor and the rich text editor, and the refs and commands that drive them. | 2 types, 15 functions and methods |
 | [Events & focus](core-events.md) | Event props and swipes, host and system events, focus refs and focus order, and scrolling a node into view. | 3 types, 25 functions and methods |
 | [Navigation & overlays](core-navigation.md) | The navigator stack, modals, toasts, deep links and opening URLs. | 4 types, 19 functions and methods |
@@ -257,6 +257,8 @@ Package core's reference is split into 11 topic pages by source file. The index 
     - [`type Typography`](core-theme.md#type-typography)
 - [Controls](core-controls.md)
     - [Constants](core-controls.md#constants) — `GridBold`, `GridDim`, `GridItalic`, `GridStrike`, `GridUnderline`, `PathClose`, `PathCubic`, `PathLine`, `PathMove`
+    - [`func Autocapitalize`](core-controls.md#func-autocapitalize)
+    - [`func Autocorrect`](core-controls.md#func-autocorrect)
     - [`func Button`](core-controls.md#func-button)
     - [`func ButtonWithEvent`](core-controls.md#func-buttonwithevent)
     - [`func Canvas`](core-controls.md#func-canvas)
@@ -286,6 +288,7 @@ Package core's reference is split into 11 topic pages by source file. The index 
     - [`type CanvasText`](core-controls.md#type-canvastext)
     - [`type CanvasTextFallback`](core-controls.md#type-canvastextfallback)
     - [`type CanvasVAlign`](core-controls.md#type-canvasvalign)
+    - [`type Capitalization`](core-controls.md#type-capitalization)
     - [`type ContentMode`](core-controls.md#type-contentmode)
         - [`func ContentModes`](core-controls.md#func-contentmodes)
     - [`type FillRule`](core-controls.md#type-fillrule)

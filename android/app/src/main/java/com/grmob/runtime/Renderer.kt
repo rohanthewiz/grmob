@@ -125,6 +125,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -2279,6 +2280,23 @@ private fun GrMobTextField(
                 else -> KeyboardType.Text
             }
         },
+        // core.Autocapitalize and core.Autocorrect. Both are read on every
+        // pass, because an update carries the whole props map: a prop that
+        // stops being written must bring the default back, not leave the last
+        // trait standing. The defaults are Compose's own (Unspecified, which
+        // an IME reads as no automatic shift, and null, which is autocorrect
+        // on), so a field that never asks gets the options it always had.
+        // NumericInput ignores both, like the keyboard prop: a number pad has
+        // no letters to shift and no words to correct.
+        capitalization = if (numeric) KeyboardCapitalization.Unspecified
+            else when (node.stringProp("autocapitalize")) {
+                "none" -> KeyboardCapitalization.None
+                "sentences" -> KeyboardCapitalization.Sentences
+                "words" -> KeyboardCapitalization.Words
+                "characters" -> KeyboardCapitalization.Characters
+                else -> KeyboardCapitalization.Unspecified
+            },
+        autoCorrectEnabled = if (!numeric && node.stringProp("autocorrect") == "off") false else null,
         // A submit-carrying field advertises Done so the IME's action key
         // reads as "act on this", mirroring the iOS submitLabel; a field
         // with somewhere to go advertises Next instead, so the key reads

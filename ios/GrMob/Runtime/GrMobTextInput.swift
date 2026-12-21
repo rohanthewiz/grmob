@@ -159,6 +159,10 @@ private struct GrMobLineFieldRepresentable: UIViewRepresentable {
         // that says it holds one. A digits keyboard on a text field is what
         // comps.PINInput asks for, and it is the one-time code's field.
         field.textContentType = node.stringProp("keyboard") == "digits" && !password ? .oneTimeCode : nil
+        // core.Autocapitalize and core.Autocorrect. NumericInput ignores
+        // both, as it ignores core.Keyboard: its pad has its own traits.
+        field.applyGrMobTextTraits(autocapitalize: numeric ? "" : node.stringProp("autocapitalize"),
+                                   autocorrect: numeric ? "" : node.stringProp("autocorrect"))
         field.returnKeyType = coordinator.returnKey
         // `.disabled(true)` in grMobBox reaches a representable as the
         // environment's isEnabled, and a UITextField has to be told.
@@ -212,6 +216,9 @@ private struct GrMobTextAreaRepresentable: UIViewRepresentable {
         view.apply(look: look)
         view.placeholder.text = node.stringProp("placeholder")
         view.keyboardType = grMobKeyboardType(node.stringProp("keyboard"))
+        // core.Autocapitalize and core.Autocorrect, as on the line field.
+        view.applyGrMobTextTraits(autocapitalize: node.stringProp("autocapitalize"),
+                                  autocorrect: node.stringProp("autocorrect"))
         // A disabled text view neither edits nor selects; a read-only one
         // would still select, which is not what core.Style.Disabled means.
         view.isEditable = context.environment.isEnabled
@@ -299,6 +306,60 @@ func grMobKeyboardType(_ kind: String) -> UIKeyboardType {
     case "email": return .emailAddress
     case "url": return .URL
     default: return .default
+    }
+}
+
+/// core.Autocapitalize's kinds as UIKit's. An absent prop is .sentences,
+/// UIKit's own default for both controls, so a field that stops asking gets
+/// back what it had before it asked.
+func grMobAutocapitalization(_ kind: String) -> UITextAutocapitalizationType {
+    switch kind {
+    case "none": return .none
+    case "words": return .words
+    case "characters": return .allCharacters
+    default: return .sentences
+    }
+}
+
+/// The text input traits core.Autocapitalize and core.Autocorrect set, as one
+/// protocol both UIKit text controls already satisfy, so the line field and
+/// the text area apply them through one function instead of two copies.
+///
+/// UITextInputTraits itself is not the parameter type: its members are
+/// optional requirements of an @objc protocol, awkward to assign through.
+/// UIKit imports them onto UITextField and UITextView as plain properties,
+/// which is what these requirements match.
+protocol GrMobTextTraitsTarget: AnyObject {
+    var autocapitalizationType: UITextAutocapitalizationType { get set }
+    var autocorrectionType: UITextAutocorrectionType { get set }
+    var spellCheckingType: UITextSpellCheckingType { get set }
+    var smartQuotesType: UITextSmartQuotesType { get set }
+    var smartDashesType: UITextSmartDashesType { get set }
+}
+
+extension UITextField: GrMobTextTraitsTarget {}
+extension UITextView: GrMobTextTraitsTarget {}
+
+extension GrMobTextTraitsTarget {
+    /// Every trait is assigned on every pass, defaults included: an update
+    /// carries the whole props map, so a prop that stops being written must
+    /// put the default back rather than leave the last value standing.
+    ///
+    /// "autocorrect": "off" turns off all four of UIKit's rewrites and flags
+    /// at once (see core.Autocorrect for why they go together). .default is
+    /// UIKit's own value for each, which defers to the person's Settings.
+    ///
+    /// UIKit reads traits when a control becomes first responder, so a change
+    /// to a field that already has the keyboard shows on its next focus. That
+    /// is the same as keyboardType beside it, and a field's traits are set
+    /// when it is built, not while someone types.
+    func applyGrMobTextTraits(autocapitalize: String, autocorrect: String) {
+        autocapitalizationType = grMobAutocapitalization(autocapitalize)
+        let literal = autocorrect == "off"
+        autocorrectionType = literal ? .no : .default
+        spellCheckingType = literal ? .no : .default
+        smartQuotesType = literal ? .no : .default
+        smartDashesType = literal ? .no : .default
     }
 }
 

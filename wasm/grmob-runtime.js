@@ -369,6 +369,10 @@ const GrMob = (() => {
             // between them, so deciding it per key would depend on which one
             // the map happened to yield first.
             applyEnterKeyHint(el, node.Props);
+            // core.Autocapitalize and core.Autocorrect, through the same
+            // function the patch path calls, so the two paths cannot disagree
+            // about which attribute a prop writes.
+            applyTextTraits(el, node.Props);
             // After the loop for the same reason: the bar reads tabs,
             // selectedIndex and onTabChange together, and Object.entries fixes
             // no order between them.
@@ -7941,6 +7945,28 @@ const GrMob = (() => {
         el.inputMode = mode;
     }
 
+    // core.Autocapitalize and core.Autocorrect as the attributes a browser
+    // reads for the same questions. Called with the whole props map on both
+    // paths, like applyInputMode: the patch carries the whole new map, so an
+    // absent key removes the attribute and the browser's own default returns,
+    // where a per-key branch would leave a field that dropped the prop with
+    // the trait it once had. On <input> and <textarea> only, for
+    // applyInputMode's reason. The rich text editor's div is never one, so the
+    // traits buildRichTextEditor sets on it are not touched here.
+    //
+    // The prop values are HTML's own spellings, so autocapitalize is copied
+    // straight through. "autocorrect": "off" writes two attributes:
+    // autocorrect="off", which Safari reads, and spellcheck="false", the
+    // standard switch for the underline and the suggestions it offers.
+    function applyTextTraits(el, props) {
+        const tag = String(el.tagName || "").toLowerCase();
+        if (tag !== "input" && tag !== "textarea") return;
+        setOrRemove(el, "autocapitalize", props.autocapitalize || "");
+        const literal = props.autocorrect === "off";
+        setOrRemove(el, "autocorrect", literal ? "off" : "");
+        setOrRemove(el, "spellcheck", literal ? "false" : "");
+    }
+
     function applyScrollCommand(el, epoch) {
         const n = Number(epoch);
         if (!(n > scrollEpochApplied)) return;
@@ -10282,6 +10308,9 @@ const GrMob = (() => {
                         // so an unrelated node never gains an inputmode it would
                         // not have been created with.
                         applyInputMode(el, p.Changes);
+                        // core.Autocapitalize and core.Autocorrect, total for
+                        // the same reason; see applyTextTraits.
+                        applyTextTraits(el, p.Changes);
                         // core.PressKeepsFocus, total as on the create path.
                         applyPressKeepsFocus(el, p.Changes);
                         // The swipe props, total as on the create path.

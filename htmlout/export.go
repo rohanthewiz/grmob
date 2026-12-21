@@ -689,6 +689,17 @@ func renderNode(b *element.Builder, node *core.Node, from imposed, path string) 
 		if mode := InputModeFor(getStr(node.Props["keyboard"])); mode != "" {
 			attrs = append(attrs, "inputmode", mode)
 		}
+		// core.Autocapitalize and core.Autocorrect, as the same attributes
+		// the web runtime's applyTextTraits writes: the capitalization copied
+		// through, since the prop already uses HTML's spellings, and "off" as
+		// autocorrect="off" (Safari's) plus spellcheck="false" (the standard
+		// switch). Absent props write nothing, the browser's defaults.
+		if c := getStr(node.Props["autocapitalize"]); c != "" {
+			attrs = append(attrs, "autocapitalize", c)
+		}
+		if getStr(node.Props["autocorrect"]) == "off" {
+			attrs = append(attrs, "autocorrect", "off", "spellcheck", "false")
+		}
 	}
 
 	switch node.Type {

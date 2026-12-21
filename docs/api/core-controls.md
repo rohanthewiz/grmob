@@ -6,11 +6,13 @@ import "github.com/rohanthewiz/grmob/core"
 
 Buttons, text inputs, switches, sliders, selects, images, tab views, text grids and vector canvases.
 
-One of 11 topic pages of [package core](core.md), which has the package overview and an index of every topic. This page documents the declarations in `core/button.go`, `core/input.go`, `core/keyboard_kind.go`, `core/switch.go`, `core/slider.go`, `core/select_menu.go`, `core/image.go`, `core/tabview.go`, `core/textgrid.go`, `core/canvas.go`.
+One of 11 topic pages of [package core](core.md), which has the package overview and an index of every topic. This page documents the declarations in `core/button.go`, `core/input.go`, `core/keyboard_kind.go`, `core/text_traits.go`, `core/switch.go`, `core/slider.go`, `core/select_menu.go`, `core/image.go`, `core/tabview.go`, `core/textgrid.go`, `core/canvas.go`.
 
 ## Index
 
 - [Constants](#constants) — `GridBold`, `GridDim`, `GridItalic`, `GridStrike`, `GridUnderline`, `PathClose`, `PathCubic`, `PathLine`, `PathMove`
+- [`func Autocapitalize`](#func-autocapitalize)
+- [`func Autocorrect`](#func-autocorrect)
 - [`func Button`](#func-button)
 - [`func ButtonWithEvent`](#func-buttonwithevent)
 - [`func Canvas`](#func-canvas)
@@ -42,6 +44,7 @@ One of 11 topic pages of [package core](core.md), which has the package overview
 - [`type CanvasText`](#type-canvastext)
 - [`type CanvasTextFallback`](#type-canvastextfallback)
 - [`type CanvasVAlign`](#type-canvasvalign)
+- [`type Capitalization`](#type-capitalization)
 - [`type ContentMode`](#type-contentmode)
     - [`func ContentModes`](#func-contentmodes)
 - [`type FillRule`](#type-fillrule)
@@ -122,6 +125,51 @@ const (
 <small>[core/textgrid.go:67](https://github.com/rohanthewiz/grmob/blob/master/core/textgrid.go#L67)</small>
 
 ## Functions
+
+### func Autocapitalize
+
+```go
+func Autocapitalize(kind Capitalization) BehaviorProp
+```
+
+Autocapitalize asks a text field (Input, InputPassword, TextArea) to have the keyboard capitalize as the kind says. It travels as the "autocapitalize" prop, whose values are HTML's own spellings, and NumericInput ignores it.
+
+	core.Input(host, "desk.example.ts.net", setHost,
+	    core.Keyboard(core.KeyboardURL),
+	    core.Autocapitalize(core.CapitalizeNone),
+	    core.Autocorrect(false))
+
+Each host maps it to its own control:
+
+	iOS       UITextInputTraits.autocapitalizationType   .none .sentences .words .allCharacters
+	Android   KeyboardOptions.capitalization             None Sentences Words Characters
+	web       the autocapitalize attribute               none sentences words characters
+
+<small>[core/text_traits.go:57](https://github.com/rohanthewiz/grmob/blob/master/core/text_traits.go#L57)</small>
+
+### func Autocorrect
+
+```go
+func Autocorrect(on bool) BehaviorProp
+```
+
+Autocorrect(false) asks a text field (Input, InputPassword, TextArea) to leave what is typed alone: no autocorrect, no spell-check suggestions, and on iOS no smart quotes or smart dashes. Autocorrect(true) is the platform's default and writes nothing, so a caller can pass a flag through:
+
+	core.Autocorrect(!literal)
+
+#### Why one switch for four platform settings
+
+Autocorrect, the spell checker, smart quotes and smart dashes are separate settings on iOS, but all four change or flag a literal string the same way. Autocorrect can swap a host name it does not know for a dictionary word, the spell checker underlines one as a misspelling, smart quotes turn ' into a curly quote that no shell or URL accepts, and smart dashes turn "--" into an em dash. A field where one of them is wrong is a field where all of them are. That is the set core.CodeEditor turns off for the same reason.
+
+On the wire it is "autocorrect": "off", HTML's spelling, and nothing at all when on. A bool on the wire would make a missing prop read as false, so a host that checked it carelessly would turn autocorrect off on every field.
+
+	iOS       autocorrectionType, spellCheckingType, smartQuotesType, smartDashesType = .no
+	Android   KeyboardOptions.autoCorrectEnabled = false
+	web       autocorrect="off" spellcheck="false"
+
+A Compose field has only the autocorrect flag: no spell-check or smart punctuation setting. Without the flag the keyboard may still offer suggestions in its strip, but it does not apply one by itself.
+
+<small>[core/text_traits.go:98](https://github.com/rohanthewiz/grmob/blob/master/core/text_traits.go#L98)</small>
 
 ### func Button
 
@@ -785,6 +833,42 @@ const (
 	CanvasVAlignMiddle CanvasVAlign = "middle" // the default
 	CanvasVAlignTop    CanvasVAlign = "top"
 	CanvasVAlignBottom CanvasVAlign = "bottom"
+)
+```
+
+### type Capitalization
+
+```go
+type Capitalization string
+```
+
+Capitalization is which letters the software keyboard capitalizes for the person typing: the shift it turns on by itself, not a rewrite of the value.
+
+#### Why a prop
+
+Every platform capitalizes some typed text unless told otherwise, and the platforms disagree about which. iOS's UIKit fields and a mobile browser's text \<input> start each sentence with a capital. Compose's text fields capitalize nothing. That is the right guess for a message and the wrong one for a URL, a host name, a user name or a code, where "Cats://pair" is a different string from "cats://pair" or no longer parses. Before this prop the only fields that turned it off were core.CodeEditor's, which hard-codes it; an Input had no way to ask.
+
+#### Not a transform
+
+Like core.Keyboard, it is a hint to the keyboard. The person can still press shift, a hardware keyboard ignores it, and a paste arrives as it was copied. A field that needs a case (a code that must be upper case) changes the value in its OnChange. Lesson 2.3's capitalize-words field does exactly that, and it works with any keyboard.
+
+<small>[core/text_traits.go:24](https://github.com/rohanthewiz/grmob/blob/master/core/text_traits.go#L24)</small>
+
+```go
+const (
+	// CapitalizeDefault leaves the platform's own behaviour: sentences on
+	// iOS and in a mobile browser, none on Android. It writes no prop, so a
+	// tree that never asks is unchanged.
+	CapitalizeDefault Capitalization = ""
+	// CapitalizeNone turns the automatic shift off: for URLs, host names,
+	// user names, codes, anything typed literally.
+	CapitalizeNone Capitalization = "none"
+	// CapitalizeSentences shifts the first letter of each sentence.
+	CapitalizeSentences Capitalization = "sentences"
+	// CapitalizeWords shifts the first letter of each word: names, titles.
+	CapitalizeWords Capitalization = "words"
+	// CapitalizeCharacters shifts every letter: a licence plate, a postcode.
+	CapitalizeCharacters Capitalization = "characters"
 )
 ```
 

@@ -481,7 +481,7 @@ func InputModeFor(kind string) string
 
 InputModeFor maps a core.KeyboardKind to HTML's inputmode: the attribute a mobile browser reads to choose its software keyboard. "" is no attribute, the browser's text keyboard. Exported for the WASM runtime's table to be checked against, as InputTypeFor is.
 
-<small>[htmlout/export.go:1076](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L1076)</small>
+<small>[htmlout/export.go:1087](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L1087)</small>
 
 ### func InputTypeFor
 
@@ -549,7 +549,7 @@ display and background are deliberately not in it. Both are prop-driven, and the
 
 A copy, not the slice itself, for the reason StackAxes returns one: a package-level slice is reachable and writable by any importer.
 
-<small>[htmlout/export.go:1422](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L1422)</small>
+<small>[htmlout/export.go:1433](https://github.com/rohanthewiz/grmob/blob/master/htmlout/export.go#L1433)</small>
 
 ### func ObjectFitFor
 

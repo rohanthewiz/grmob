@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-188
+**Next ID:** N-189
 
 ## Open
 
@@ -923,6 +923,39 @@ defect, which then becomes its own Open item.
   - No tutorial lesson shows the value yet. Lesson 4.21 (foldables and
     window size) already prints the record, so adding it there is the
     cheapest way to see it on iOS.
+- **N-188** · raised `2026-1221-0003-n012-autocapitalize-and-autocorrect` (a cats-mobile session doc) · value medium
+  **core.Autocapitalize and core.Autocorrect on the hosts not yet seen.**
+  A text field (Input, InputPassword, TextArea) can now ask the keyboard
+  not to capitalize (`core.Autocapitalize(core.CapitalizeNone)`, or
+  sentences, words, characters) and not to correct
+  (`core.Autocorrect(false)`). These are for URLs, host names, user names
+  and codes. Before this only the two editors turned them off, and they
+  hard-code it. cats-mobile N-012 asked for it: iOS capitalizes the first
+  letter of a typed pairing link. Absent props write nothing, so the
+  platforms keep their own defaults (iOS and a mobile browser: sentences;
+  Compose: no shift). Autocorrect(false) also turns off iOS's spell check,
+  smart quotes and smart dashes, and adds the web's `spellcheck="false"`;
+  the reasons are on `core.Autocorrect`. Each host maps them in one place:
+  Compose `KeyboardOptions.capitalization` and `autoCorrectEnabled`
+  (`Renderer.kt`); UIKit's text input traits on the line field and the text
+  area (`applyGrMobTextTraits`, `GrMobTextInput.swift`); the
+  `autocapitalize`, `autocorrect` and `spellcheck` attributes on the web
+  (`applyTextTraits`) and in htmlout. Held by `core/text_traits_test.go`,
+  `mobile/verify/text_traits_test.go` (both natives' spellings against
+  core's), two runtime tests in `wasm/verify/runtime_test.mjs` and an
+  htmlout test. The Kotlin compiles (`android/verify/sources.sh`) and the
+  Swift type-checks (`ios/verify/run.sh`, no new warnings). Nothing has run
+  on a screen. Still to run:
+  - iOS simulator or device: a CapitalizeNone field starts lower case on
+    an empty field; Autocorrect(false) leaves an unknown word and `--`
+    alone; a field that drops the props gets sentences back on its next
+    focus (UIKit reads traits when the field takes focus).
+  - Android: Gboard shifts as CapitalizeSentences and CapitalizeWords ask,
+    and Autocorrect(false) stops it applying a correction on space.
+  - iOS Safari on the web build: `autocapitalize="none"` on an
+    `inputmode="url"` field.
+  - No tutorial lesson shows them. Lesson 2.3's text fields are the
+    cheapest place to add one.
 
 ## Roadmap
 
