@@ -35,7 +35,7 @@ import "github.com/rohanthewiz/grmob/core"
 //	│ ┌ Row 100% × 100%, clipped; inert + hidden while shut ─────┐ │ layer 2:
 //	│ │ ┌ Column  Width 280px ──┐ ┌ Box FlexGrow(1) ───────────┐ │ │ drawn over
 //	│ │ │ navigation, "Notebook"│ │ scrim: Backdrop fill,      │ │ │ layer 1
-//	│ │ │ Notebook          [✕] │ │ tap = OnDismiss,           │ │ │
+//	│ │ │ Notebook [Actions][✕] │ │ tap = OnDismiss,           │ │ │
 //	│ │ │ 📥 Inbox   (selected) │ │ hidden from assistive tech │ │ │
 //	│ │ │ ⭐ Starred            │ │                            │ │ │
 //	│ │ └───────────────────────┘ └────────────────────────────┘ │ │
@@ -207,6 +207,19 @@ type Drawer struct {
 	// unless its own handlers call OnDismiss.
 	Body core.View
 
+	// Actions are controls for the panel itself, drawn in the heading row
+	// between the Title and the ✕, in leading-to-trailing order: a pin that
+	// docks the panel beside the screen, an edit toggle for the list. Nil
+	// entries are skipped, as in AppBar.Actions, so a conditional action can
+	// be a nil variable.
+	//
+	// They sit in the heading rather than in Body because the heading is the
+	// panel's chrome: it is drawn whenever the panel is, above Items and Body
+	// alike, and an action placed at the top of Body would be a second row of
+	// chrome under the ✕ row. An action does not close the drawer; call
+	// OnDismiss from it if it should.
+	Actions []core.View
+
 	// Content is the screen the drawer is drawn over.
 	Content core.View
 
@@ -366,9 +379,11 @@ func (d Drawer) panel(t *core.Theme) core.View {
 	return core.Column(items...)
 }
 
-// header builds the Title and the ✕, or nil when there is neither.
+// header builds the Title, the Actions and the ✕, or nil when there is none
+// of them. A slice of nil Actions counts as none, so a caller whose only
+// action is conditional gets no empty row when it is absent.
 func (d Drawer) header(t *core.Theme) core.View {
-	if d.Title == "" && d.OnDismiss == nil {
+	if d.Title == "" && d.OnDismiss == nil && !d.hasActions() {
 		return nil
 	}
 	items := []core.PropsAndChildren{
@@ -376,8 +391,8 @@ func (d Drawer) header(t *core.Theme) core.View {
 		core.Gap(float64(t.Spacing.SM)),
 		core.AlignItemsProp(core.AlignItemsCenter),
 	}
-	// The title box grows even when empty, so the ✕ stays on the trailing
-	// edge of the panel in both cases.
+	// The title box grows even when empty, so the Actions and the ✕ stay on
+	// the trailing edge of the panel in both cases.
 	title := []core.PropsAndChildren{core.FlexGrow(1), core.Padding(0)}
 	if d.Title != "" {
 		title = append(title, core.Text(d.Title,
@@ -390,6 +405,14 @@ func (d Drawer) header(t *core.Theme) core.View {
 		))
 	}
 	items = append(items, core.Box(title...))
+	// Before the ✕, so the ✕ keeps the trailing corner whatever else the
+	// row holds: it is the way out, and every drawer puts it in one place.
+	// Nil entries are dropped here, as AppBar drops them.
+	for _, a := range d.Actions {
+		if a != nil {
+			items = append(items, a)
+		}
+	}
 	if d.OnDismiss != nil {
 		name := d.CloseLabel
 		if name == "" {
@@ -407,6 +430,16 @@ func (d Drawer) header(t *core.Theme) core.View {
 		})
 	}
 	return core.Row(items...)
+}
+
+// hasActions reports whether any entry of Actions is non-nil.
+func (d Drawer) hasActions() bool {
+	for _, a := range d.Actions {
+		if a != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // row builds one destination as a ListRow whose tap picks and then dismisses.

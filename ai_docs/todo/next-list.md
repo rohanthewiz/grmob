@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-189
+**Next ID:** N-190
 
 ## Open
 
@@ -1117,6 +1117,21 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-189** · raised `2026-1221-0952-n029-peek-the-hidden-sidebar` (a cats-mobile session doc) · value low
+  · closed 2026-12-21, the same session — **`comps.Drawer.Actions`**:
+  controls in the panel's heading row, between the Title and the ✕. Nil
+  entries are skipped, as in `AppBar.Actions`. The ✕ keeps the trailing
+  corner. An action does not dismiss. A heading with only Actions (no
+  Title, no OnDismiss) is still drawn, and a slice of only nil entries
+  draws no row. cats-mobile N-029 asked for it. Its peek slides the
+  roster over the pane as a Drawer, and the 📌 that docks the sidebar
+  again belongs in the panel's own chrome. Placed at the top of Body
+  instead, it was a second row of chrome under the ✕ row. Go only: the
+  actions are ordinary Buttons in the heading Row that every host already
+  draws, so there is no host mapping to see on a device. Held by
+  `TestDrawerActionsSitBeforeTheClose` and
+  `TestDrawerActionsAloneDrawTheHeading`.
 
 - **N-139** · raised `2026-1111-0120-reliability-performance-convenience-plan` · value low
   · closed 2026-12-09, `2026-1209-1308-n139-p8b-datatable-kept-sort-order` — every

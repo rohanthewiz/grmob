@@ -527,6 +527,19 @@ type Drawer struct {
 	// unless its own handlers call OnDismiss.
 	Body core.View
 
+	// Actions are controls for the panel itself, drawn in the heading row
+	// between the Title and the ✕, in leading-to-trailing order: a pin that
+	// docks the panel beside the screen, an edit toggle for the list. Nil
+	// entries are skipped, as in AppBar.Actions, so a conditional action can
+	// be a nil variable.
+	//
+	// They sit in the heading rather than in Body because the heading is the
+	// panel's chrome: it is drawn whenever the panel is, above Items and Body
+	// alike, and an action placed at the top of Body would be a second row of
+	// chrome under the ✕ row. An action does not close the drawer; call
+	// OnDismiss from it if it should.
+	Actions []core.View
+
 	// Content is the screen the drawer is drawn over.
 	Content core.View
 
@@ -588,7 +601,7 @@ Drawer is side navigation: a panel of destinations pinned to the leading edge ov
 	│ ┌ Row 100% × 100%, clipped; inert + hidden while shut ─────┐ │ layer 2:
 	│ │ ┌ Column  Width 280px ──┐ ┌ Box FlexGrow(1) ───────────┐ │ │ drawn over
 	│ │ │ navigation, "Notebook"│ │ scrim: Backdrop fill,      │ │ │ layer 1
-	│ │ │ Notebook          [✕] │ │ tap = OnDismiss,           │ │ │
+	│ │ │ Notebook [Actions][✕] │ │ tap = OnDismiss,           │ │ │
 	│ │ │ 📥 Inbox   (selected) │ │ hidden from assistive tech │ │ │
 	│ │ │ ⭐ Starred            │ │                            │ │ │
 	│ │ └───────────────────────┘ └────────────────────────────┘ │ │
@@ -669,7 +682,7 @@ func (d Drawer) Render(ctx *core.Context) *core.Node
 
 Render builds ZStack(content layer, panel layer) as drawn in the type doc.
 
-<small>[comps/drawer.go:271](https://github.com/rohanthewiz/grmob/blob/master/comps/drawer.go#L271)</small>
+<small>[comps/drawer.go:284](https://github.com/rohanthewiz/grmob/blob/master/comps/drawer.go#L284)</small>
 
 ### type DrawerItem
 
@@ -692,7 +705,7 @@ type DrawerItem struct {
 
 DrawerItem is one destination in a Drawer.
 
-<small>[comps/drawer.go:240](https://github.com/rohanthewiz/grmob/blob/master/comps/drawer.go#L240)</small>
+<small>[comps/drawer.go:253](https://github.com/rohanthewiz/grmob/blob/master/comps/drawer.go#L253)</small>
 
 ### type FAB
 

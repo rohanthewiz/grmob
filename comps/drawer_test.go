@@ -311,3 +311,57 @@ func TestDrawerClaimsSystemBackOnlyWhileOpen(t *testing.T) {
 		t.Error("with no OnDismiss there is nothing to call, so back must fall through")
 	}
 }
+
+// Actions sit in the heading row between the Title and the ✕, in order, with
+// the ✕ kept in the trailing corner. An action does not dismiss.
+func TestDrawerActionsSitBeforeTheClose(t *testing.T) {
+	dismissed, pinned := 0, 0
+	d := sampleDrawer(true, nil, func() { dismissed++ })
+	d.Actions = []core.View{
+		nil,
+		Button{Label: "📌", AccessibilityLabel: "Pin", OnTap: func() { pinned++ }},
+		Button{Label: "✎", AccessibilityLabel: "Edit"},
+	}
+	ctx, n := renderDebug(t, d)
+	_, _, panel, _ := drawerParts(t, n)
+
+	buttons := buttonsOf(panel)
+	var names []string
+	for _, b := range buttons {
+		names = append(names, b.Style.AccessibilityLabel)
+	}
+	if got, want := strings.Join(names, ","), "Pin,Edit,Close Notebook"; got != want {
+		t.Fatalf("heading buttons = %s, want %s (Actions in order, then the ✕)", got, want)
+	}
+	// All three share the heading row, the first child of the panel.
+	heading := panel.Children[0]
+	if len(buttonsOf(heading)) != 3 {
+		t.Errorf("the heading row holds %d buttons, want the two Actions and the ✕", len(buttonsOf(heading)))
+	}
+	ctx.TriggerCallback(buttons[0].Props["onClick"].(string))
+	if pinned != 1 || dismissed != 0 {
+		t.Errorf("an action ran pinned=%d dismissed=%d, want its own handler only", pinned, dismissed)
+	}
+}
+
+// A heading with only Actions is still drawn: no Title and no OnDismiss used
+// to mean no heading at all.
+func TestDrawerActionsAloneDrawTheHeading(t *testing.T) {
+	d := sampleDrawer(true, nil, nil)
+	d.Title = ""
+	d.Actions = []core.View{Button{Label: "📌", AccessibilityLabel: "Pin"}}
+	_, n := renderDebug(t, d)
+	_, _, panel, _ := drawerParts(t, n)
+	if b := buttonsOf(panel); len(b) != 1 || b[0].Style.AccessibilityLabel != "Pin" {
+		t.Errorf("want the one action drawn and no ✕, got %d buttons", len(b))
+	}
+
+	// Only nil entries count as none, so no empty heading row is drawn: the
+	// panel's first child is then the first item row, not a Row of nothing.
+	d.Actions = []core.View{nil}
+	_, n = renderDebug(t, d)
+	_, _, panel, _ = drawerParts(t, n)
+	if findText(panel.Children[0], "Inbox") == nil {
+		t.Error("a slice of nil Actions must draw no heading row")
+	}
+}
