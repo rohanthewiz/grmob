@@ -279,3 +279,39 @@ func TestWindowHostEventDecodesTheColorScheme(t *testing.T) {
 		t.Errorf("an unknown scheme was kept as %q", w.ColorScheme)
 	}
 }
+
+// The software keyboard rides the window report too. Showing or hiding it
+// resizes nothing, so the bool alone has to be a change subscribers hear;
+// a repeat is absorbed like any other; and anything but a JSON bool (a shell
+// that predates the key, or one that spelled it as a number) reads as down,
+// the reading that changes no layout.
+func TestWindowHostEventDecodesTheKeyboard(t *testing.T) {
+	freshWindow(t)
+	var heard int
+	cancel := OnWindow(func(Window) { heard++ })
+	defer cancel()
+
+	ReceiveHostEvent("window", map[string]any{"width": 823, "height": 707})
+	if CurrentWindow().KeyboardUp {
+		t.Fatal("no keyboard key, but KeyboardUp is true")
+	}
+	ReceiveHostEvent("window", map[string]any{"width": 823, "height": 707, "keyboard": true})
+	ReceiveHostEvent("window", map[string]any{"width": 823, "height": 707, "keyboard": true})
+	if !CurrentWindow().KeyboardUp {
+		t.Fatal("keyboard: true, but KeyboardUp is false")
+	}
+	ReceiveHostEvent("window", map[string]any{"width": 823, "height": 707, "keyboard": false})
+	if CurrentWindow().KeyboardUp {
+		t.Error("keyboard: false, but KeyboardUp is still true")
+	}
+	// The size, the show and the hide: three reports. The repeated show is
+	// absorbed.
+	if heard != 3 {
+		t.Errorf("heard %d reports, want 3 (size, keyboard up, keyboard down)", heard)
+	}
+
+	ReceiveHostEvent("window", map[string]any{"width": 823, "height": 707, "keyboard": 1.0})
+	if CurrentWindow().KeyboardUp {
+		t.Error("a numeric keyboard value was read as up")
+	}
+}

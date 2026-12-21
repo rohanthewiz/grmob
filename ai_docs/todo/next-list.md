@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-187
+**Next ID:** N-188
 
 ## Open
 
@@ -900,6 +900,29 @@ defect, which then becomes its own Open item.
     than a second and shown again counts ×2 while one held in view stays ×1.
     So far it has only run in go tests and in headless Chrome with no camera
     ("unavailable", the paste fallback).
+
+- **N-187** · raised `2026-1220-2335-n033-keyboard-up-on-the-window-record` (a cats-mobile session doc) · value low
+  **core.Window.KeyboardUp on the hosts not yet seen.** The window record
+  now says whether the software keyboard is up, so a Go layout can tell
+  "the field has focus" from "the keyboard is on screen". Android's Back and
+  the keyboard's own hide key put the keyboard away and leave focus in the
+  field. Android reads `WindowInsetsCompat.isVisible(ime)` with the insets on
+  each layout pass (`AppWindow.kt`). iOS uses keyboardWillShow and
+  keyboardWillHide (`AppWindow.swift`). The browser always reports false.
+  It's a bool, not a height; the reasons are on `core.Window`. Seen on the
+  GrMob_Foldable emulator through cats-mobile N-033 (Gboard): focus brought
+  it up, Back and Gboard's hide key each brought it down with the caret
+  kept, and a tap on the focused field brought it up again. The iOS side
+  only type-checks (`ios/verify/run.sh`). Still to run:
+  - iOS simulator and device: a show and a hide reach Go (toggle the
+    software keyboard with Cmd-K on the simulator); a hide while the field
+    keeps focus, if iOS has one; an iPad hardware keyboard's shortcut bar
+    reads as up.
+  - Android: a floating Gboard reads as up; a hardware keyboard with the
+    soft one suppressed reads as down; the Fold 6 with Samsung's keyboard.
+  - No tutorial lesson shows the value yet. Lesson 4.21 (foldables and
+    window size) already prints the record, so adding it there is the
+    cheapest way to see it on iOS.
 
 ## Roadmap
 

@@ -193,6 +193,15 @@ a chat composer that wants the inset emphatically does not want a stray tap
 closing the keyboard between messages. The iOS drag-to-dismiss above is the
 platform's own gesture, not a handler of ours.
 
+Whether the keyboard is up at all is a fact on the window record:
+`hooks.UseWindow(ctx).KeyboardUp`. Focus is not the same fact. Android's
+Back and the keyboard's own hide key put the keyboard away and leave focus,
+caret and all, in the field, so a layout that switches arrangement "while
+the user is typing" needs both. It is a bool, not a height: the yielding stays
+this prop's, done natively a frame at a time, and the record says only which
+arrangement to draw. A browser always reports `false`. See
+[`core.Window`](../api/core-device.md#type-window).
+
 ### Scrolling sideways
 
 `core.Horizontal()` turns a `Scroll` on its side: children lay out in a row

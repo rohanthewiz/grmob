@@ -24,6 +24,7 @@ import org.json.JSONObject
  *   FoldingFeature          ──▶ fold { state, orientation, separating,
  *                                      occluding, x, y, width, height }
  *   root WindowInsetsCompat ──▶ insets { top, bottom, left, right }
+ *                           ──▶ keyboard true | false  (the IME's visibility)
  *   Configuration.uiMode    ──▶ scheme "light" | "dark"
  *
  * # Why Jetpack WindowManager
@@ -67,6 +68,30 @@ import org.json.JSONObject
  * the numbers Go reads describe the edge its own SafeArea keeps content
  * off. The keyboard is deliberately not in them: it is a transient overlay
  * with its own story (core/keyboard.go), not an edge of the window.
+ *
+ * # The keyboard
+ *
+ * What the report does carry about the IME is whether it is up
+ * (core.Window.KeyboardUp), and not its height: see "The keyboard" on
+ * core.Window for why a bool. It is read from the same root insets at the
+ * same moments as the bars. An IME showing or hiding changes the root's
+ * insets, which requests a layout of the decor view, so the global layout
+ * listener below hears it with no listener of its own. That matters for
+ * the one case the bool exists for: Back, or the keyboard's own hide key,
+ * putting the IME away while the field keeps focus, which no focus callback
+ * reports.
+ *
+ * isVisible rather than "ime bottom > 0": a floating keyboard has no bottom
+ * inset and is still up, and on a Compat level below API 30 isVisible is
+ * the library's best reading of the same thing. It is also why the slide
+ * costs nothing: the bottom inset changes on every frame of it, the
+ * visibility does not, so those layout passes compare equal and send
+ * nothing.
+ *
+ * Seen on the GrMob_Foldable emulator (2026-12-20, cats-mobile N-033,
+ * Gboard): focus brought a report with the keyboard up; Back, and later
+ * Gboard's own hide key, each brought one with it down while the field
+ * kept its caret; a tap on the still-focused field brought it up again.
  *
  * # The colour scheme
  *
@@ -123,7 +148,11 @@ object AppWindow {
         }
     }
 
-    /** The window's safe-drawing edges in dp. See "Which insets" above. */
+    /**
+     * The window's safe-drawing edges in dp, and whether the IME is up. See
+     * "Which insets" and "The keyboard" above. No root insets yet (before
+     * the decor view is attached) reads as no bars and no keyboard.
+     */
     private fun currentInsets(activity: ComponentActivity): Insets {
         val density = activity.resources.displayMetrics.density
         val root = ViewCompat.getRootWindowInsets(activity.window.decorView)
@@ -136,6 +165,7 @@ object AppWindow {
             bottom = i.bottom / density.toDouble(),
             left = i.left / density.toDouble(),
             right = i.right / density.toDouble(),
+            keyboard = root.isVisible(WindowInsetsCompat.Type.ime()),
         )
     }
 
@@ -146,15 +176,18 @@ object AppWindow {
     }
 
     /**
-     * One report's insets, in dp. A data class so the "did they change?"
-     * test above is a value comparison, which is the same thing core's
-     * record does with the whole Window.
+     * One report's insets, in dp, and whether the IME is up. A data class so
+     * the "did they change?" test above is a value comparison, which is the
+     * same thing core's record does with the whole Window. The keyboard
+     * rides here rather than in its own listener because it is read from the
+     * same root insets on the same layout passes (see "The keyboard").
      */
     private data class Insets(
         val top: Double,
         val bottom: Double,
         val left: Double,
         val right: Double,
+        val keyboard: Boolean = false,
     )
 
     private fun report(
@@ -182,6 +215,8 @@ object AppWindow {
                     .put("right", insets.right),
             )
             .put("scheme", scheme(activity))
+            // core.Window.KeyboardUp. See "The keyboard" above.
+            .put("keyboard", insets.keyboard)
 
         // At most one fold is reported. Every shipping foldable has one
         // hinge, and core's record has room for one; a device that someday

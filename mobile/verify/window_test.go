@@ -37,13 +37,19 @@ func TestWindowEventSpellingsAgree(t *testing.T) {
 	// have no JS reading — and core decodes the absence as zero, which is
 	// the same answer.
 	insetWords := []string{`"insets"`, `"top"`, `"bottom"`, `"left"`, `"right"`}
+	// The software keyboard (core.Window.KeyboardUp), on the two shells with
+	// one to see. The browser sends no keyboard key, which core reads as
+	// down; see "The keyboard" on core.Window. A native that misspelled it
+	// would be silent the same way, and an app waiting to see it true once
+	// would never stop waiting.
+	keyboardWords := []string{`"keyboard"`}
 	for _, shell := range []struct {
-		file         string
-		fold, insets bool
+		file                   string
+		fold, insets, keyboard bool
 	}{
-		{nativeFile("android", "app", "src", "main", "java", "com", "grmob", "app", "AppWindow.kt"), true, true},
-		{nativeFile("ios", "GrMob", "App", "AppWindow.swift"), false, true},
-		{nativeFile("wasm", "grmob-runtime.js"), true, false},
+		{nativeFile("android", "app", "src", "main", "java", "com", "grmob", "app", "AppWindow.kt"), true, true, true},
+		{nativeFile("ios", "GrMob", "App", "AppWindow.swift"), false, true, true},
+		{nativeFile("wasm", "grmob-runtime.js"), true, false, false},
 	} {
 		raw, err := os.ReadFile(shell.file)
 		if err != nil {
@@ -56,6 +62,9 @@ func TestWindowEventSpellingsAgree(t *testing.T) {
 		}
 		if shell.insets {
 			words = append(append([]string{}, words...), insetWords...)
+		}
+		if shell.keyboard {
+			words = append(append([]string{}, words...), keyboardWords...)
 		}
 		for _, w := range words {
 			// The browser runtime writes object keys unquoted (x: aRight),

@@ -624,7 +624,7 @@ OnWindow subscribes fn to window changes. The returned function cancels the subs
 
 Process-wide like OnLifecycle, and for the same reason: one app, one window. fn runs on whichever goroutine delivered the event and must not block; writing State and calling RequestRender are fine from there.
 
-<small>[core/window.go:378](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L378)</small>
+<small>[core/window.go:420](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L420)</small>
 
 ### func ParseLatLng
 
@@ -727,7 +727,7 @@ Validation is split by what a bad value would do downstream:
 
 Received is set here, whatever the caller passed, since arriving through this function is what receiving means. A repeat of the current window is absorbed silently. Subscribers are notified outside the lock.
 
-<small>[core/window.go:409](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L409)</small>
+<small>[core/window.go:451](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L451)</small>
 
 ### func Share
 
@@ -1967,6 +1967,11 @@ type Window struct {
 	// that does not report one. See ColorScheme.
 	ColorScheme ColorScheme
 
+	// KeyboardUp reports whether the software keyboard is on screen. False
+	// before a report, and always false from a browser or a shell older
+	// than the field. See "The keyboard" above.
+	KeyboardUp bool
+
 	// Received is true once any host has reported. Before that the size is
 	// unknown rather than zero, and WidthClass answers compact — a phone is
 	// the safest layout to draw into a window of unknown size.
@@ -1976,7 +1981,27 @@ type Window struct {
 
 Window is the last report of the app window's size and fold.
 
-<small>[core/window.go:265](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L265)</small>
+#### The keyboard
+
+KeyboardUp is there because focus and the keyboard are two facts, and an app that has only the first gets one case wrong. A field that takes focus brings the keyboard up, but Android's Back and the keyboard's own hide key put it away \*without\* taking focus from the field: the caret stays. A layout that gives the keyboard room while a field is focused (OnFocus / OnBlur) then keeps that room with no keyboard in it, until focus leaves some other way.
+
+It is a bool and not a height on purpose. Laying out around the keyboard is KeyboardAware's job, and the natives do it a frame at a time as the keyboard slides; a Go layout sized from a reported height would trail that animation by a bridge round trip. A height would also change on every frame of the slide on Android, each one a window report and a render pass, where a bool changes twice per show and hide and dedupes like the rest of the record. What a Go layout decides from the keyboard is an arrangement ("step the tabletop split aside while it is up"), and that needs only up or down.
+
+	Android   WindowInsetsCompat.isVisible(ime) on the root view, read with
+	          the insets on every layout pass (an IME showing or hiding
+	          is one). A floating keyboard counts as up; a hardware keyboard
+	          with the soft one suppressed does not
+	iOS       UIKit's keyboardWillShow and keyboardWillHide
+	          notifications. An iPad's shortcut bar over a hardware
+	          keyboard is announced as a show, and counts as up
+	Browser   always false. A page cannot tell its software keyboard from a
+	          viewport resize without the VirtualKeyboard API's opt-in,
+	          which changes how the page itself lays out, and KeyboardAware
+	          does nothing there either
+
+A shell built before the field sends no "keyboard" key, which decodes as false, the browser's answer. So false alone does not mean the host can see a keyboard: an app that needs "down" rather than "not reported" waits until it has seen KeyboardUp true once, which proves the host reports it.
+
+<small>[core/window.go:302](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L302)</small>
 
 #### func CurrentWindow
 
@@ -1986,7 +2011,7 @@ func CurrentWindow() Window
 
 CurrentWindow reports the last window the host announced; the zero Window (Received false) until it has announced one.
 
-<small>[core/window.go:366](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L366)</small>
+<small>[core/window.go:408](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L408)</small>
 
 #### func (Window) Dark
 
@@ -1996,7 +2021,7 @@ func (w Window) Dark() bool
 
 Dark reports whether the host says the system is in dark mode. False before a report and from a host that sends no scheme.
 
-<small>[core/window.go:338](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L338)</small>
+<small>[core/window.go:380](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L380)</small>
 
 #### func (Window) HeightClass
 
@@ -2006,7 +2031,7 @@ func (w Window) HeightClass() SizeClass
 
 HeightClass is the window's height bucketed into a SizeClass. Most layouts only need WidthClass; height is what tells a landscape phone (compact height) from a tablet in landscape, which a bottom sheet or a video player cares about.
 
-<small>[core/window.go:315](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L315)</small>
+<small>[core/window.go:357](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L357)</small>
 
 #### func (Window) Posture
 
@@ -2016,7 +2041,7 @@ func (w Window) Posture() Posture
 
 Posture derives the named posture from the fold. See Posture's constants.
 
-<small>[core/window.go:326](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L326)</small>
+<small>[core/window.go:368](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L368)</small>
 
 #### func (Window) SeparatingFold
 
@@ -2026,7 +2051,7 @@ func (w Window) SeparatingFold() (Fold, bool)
 
 SeparatingFold returns the fold when content should be laid out around it, which is the one question a two-pane layout asks. A non-separating fold (a flat, continuous panel) is reported as none, since there is nothing to avoid.
 
-<small>[core/window.go:346](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L346)</small>
+<small>[core/window.go:388](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L388)</small>
 
 #### func (Window) WidthClass
 
@@ -2036,7 +2061,7 @@ func (w Window) WidthClass() SizeClass
 
 WidthClass is the window's width bucketed into a SizeClass. See the breakpoint constants above.
 
-<small>[core/window.go:301](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L301)</small>
+<small>[core/window.go:343](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L343)</small>
 
 ### type WindowRect
 

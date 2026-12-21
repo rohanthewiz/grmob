@@ -262,6 +262,43 @@ type Fold struct {
 }
 
 // Window is the last report of the app window's size and fold.
+//
+// # The keyboard
+//
+// KeyboardUp is there because focus and the keyboard are two facts, and an
+// app that has only the first gets one case wrong. A field that takes focus
+// brings the keyboard up, but Android's Back and the keyboard's own hide key
+// put it away *without* taking focus from the field: the caret stays. A
+// layout that gives the keyboard room while a field is focused (OnFocus /
+// OnBlur) then keeps that room with no keyboard in it, until focus leaves
+// some other way.
+//
+// It is a bool and not a height on purpose. Laying out around the keyboard
+// is KeyboardAware's job, and the natives do it a frame at a time as the
+// keyboard slides; a Go layout sized from a reported height would trail
+// that animation by a bridge round trip. A height would also change on
+// every frame of the slide on Android, each one a window report and a render
+// pass, where a bool changes twice per show and hide and dedupes like the
+// rest of the record. What a Go layout decides from the keyboard is an
+// arrangement ("step the tabletop split aside while it is up"), and that
+// needs only up or down.
+//
+//	Android   WindowInsetsCompat.isVisible(ime) on the root view, read with
+//	          the insets on every layout pass (an IME showing or hiding
+//	          is one). A floating keyboard counts as up; a hardware keyboard
+//	          with the soft one suppressed does not
+//	iOS       UIKit's keyboardWillShow and keyboardWillHide
+//	          notifications. An iPad's shortcut bar over a hardware
+//	          keyboard is announced as a show, and counts as up
+//	Browser   always false. A page cannot tell its software keyboard from a
+//	          viewport resize without the VirtualKeyboard API's opt-in,
+//	          which changes how the page itself lays out, and KeyboardAware
+//	          does nothing there either
+//
+// A shell built before the field sends no "keyboard" key, which decodes as
+// false, the browser's answer. So false alone does not mean the host can see
+// a keyboard: an app that needs "down" rather than "not reported" waits until
+// it has seen KeyboardUp true once, which proves the host reports it.
 type Window struct {
 	// Width and Height are the window's size in layout units (see the file
 	// comment). Zero before the host reports.
@@ -289,6 +326,11 @@ type Window struct {
 	// ColorScheme is the system's light or dark mode, or empty from a host
 	// that does not report one. See ColorScheme.
 	ColorScheme ColorScheme
+
+	// KeyboardUp reports whether the software keyboard is on screen. False
+	// before a report, and always false from a browser or a shell older
+	// than the field. See "The keyboard" above.
+	KeyboardUp bool
 
 	// Received is true once any host has reported. Before that the size is
 	// unknown rather than zero, and WidthClass answers compact — a phone is
@@ -488,6 +530,8 @@ func validFold(f Fold) bool {
 //	  top, bottom, left, right   number   layout units
 //	scheme  string   "light" | "dark"; absent, or any other value, leaves
 //	                 ColorScheme empty
+//	keyboard bool    whether the software keyboard is on screen; absent (a
+//	                 browser, an older shell) or not a bool reads as false
 //
 // A report with no width or height is dropped: a host that measured nothing
 // has nothing to say, and a zero default would read as a zero-sized window.
@@ -532,6 +576,10 @@ func receiveWindow(data map[string]any) {
 	if scheme, _ := data["scheme"].(string); scheme == string(ColorSchemeLight) || scheme == string(ColorSchemeDark) {
 		w.ColorScheme = ColorScheme(scheme)
 	}
+	// A JSON bool or nothing. A number or a string here is a shell this core
+	// does not understand, and "no keyboard" is the reading that changes no
+	// layout, the same stance as an unknown scheme.
+	w.KeyboardUp, _ = data["keyboard"].(bool)
 	ReceiveWindow(w)
 }
 

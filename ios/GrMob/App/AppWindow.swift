@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 
@@ -7,6 +8,7 @@ import UIKit
 ///     GeometryReader size          ──▶ { width, height }   (points)
 ///     GeometryReader safeAreaInsets ──▶ { insets: {…} }
 ///     Window scene's interface style ──▶ { scheme: "light" | "dark" }
+///     Keyboard will-show / will-hide ──▶ { keyboard: true | false }
 ///
 /// No fold is ever reported. No iPhone or iPad has a hinge, so the payload
 /// omits the "fold" key, which is exactly what core reads as "no fold". What
@@ -58,6 +60,17 @@ import UIKit
 /// It is watched like the insets, because a switch in Control Centre changes
 /// it with no resize.
 ///
+/// # The keyboard
+///
+/// core.Window.KeyboardUp: whether the software keyboard is on screen, not
+/// its height (see "The keyboard" on core.Window for why a bool). It is
+/// UIKit's keyboardWillShow and keyboardWillHide notifications, which the
+/// reader turns into state and reports on change like the scheme. "Will"
+/// rather than "did" so Go hears it as the slide starts, which is when a
+/// layout deciding on it wants to begin. An iPad's shortcut bar over a
+/// hardware keyboard is announced as a show, and so counts as up: it is
+/// the keyboard's strip, at the bottom of the window.
+///
 /// Go dedupes a size it already has, so SwiftUI re-offering the same size (it
 /// does around scene connection) costs a bridge call and nothing more. The
 /// insets ride in the same report and are deduped with it.
@@ -65,7 +78,7 @@ enum AppWindow {
     /// Main-actor because `GrMobRuntime.hostEvent` is, and because the
     /// callers — onAppear and onChange on the reader — already run there.
     @MainActor
-    static func report(_ size: CGSize, insets: EdgeInsets, scheme: ColorScheme, to runtime: GrMobRuntime) {
+    static func report(_ size: CGSize, insets: EdgeInsets, scheme: ColorScheme, keyboard: Bool, to runtime: GrMobRuntime) {
         // A zero size is the reader before layout, not a window; Go would
         // drop a zero-height report as meaningless anyway, but sending it
         // would briefly publish a zero-sized window to subscribers.
@@ -92,6 +105,8 @@ enum AppWindow {
             // scheme SwiftUI adds later reads as light rather than as a word
             // core would drop.
             "scheme": scheme == .dark ? "dark" : "light",
+            // core.Window.KeyboardUp. See "The keyboard".
+            "keyboard": keyboard,
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: fields),
               let payload = String(data: data, encoding: .utf8)
@@ -111,6 +126,9 @@ struct AppWindowReader: View {
     private let system = GrMobSystemScheme.shared
     /// The window's bars, as the probe last read them. See "The insets".
     @State private var insets = EdgeInsets()
+    /// Whether the software keyboard is up, as UIKit last announced it. See
+    /// "The keyboard".
+    @State private var keyboard = false
 
     private var scheme: ColorScheme { system.scheme ?? windowScheme }
 
@@ -120,9 +138,9 @@ struct AppWindowReader: View {
                 // onAppear for the first measurement, onChange for every
                 // resize after it; onChange does not fire for the initial
                 // value.
-                .onAppear { AppWindow.report(geo.size, insets: insets, scheme: scheme, to: runtime) }
+                .onAppear { AppWindow.report(geo.size, insets: insets, scheme: scheme, keyboard: keyboard, to: runtime) }
                 .onChange(of: geo.size) { _, size in
-                    AppWindow.report(size, insets: insets, scheme: scheme, to: runtime)
+                    AppWindow.report(size, insets: insets, scheme: scheme, keyboard: keyboard, to: runtime)
                 }
                 // The bars can move without the window resizing (a rotation
                 // that puts the sensor housing on the other edge arrives in
@@ -130,11 +148,23 @@ struct AppWindowReader: View {
                 // the probe's reading is watched too, and either change sends
                 // the latest of both.
                 .onChange(of: insets) { _, now in
-                    AppWindow.report(geo.size, insets: now, scheme: scheme, to: runtime)
+                    AppWindow.report(geo.size, insets: now, scheme: scheme, keyboard: keyboard, to: runtime)
                 }
                 // Dark mode switched with no resize. See "The colour scheme".
                 .onChange(of: scheme) { _, now in
-                    AppWindow.report(geo.size, insets: insets, scheme: now, to: runtime)
+                    AppWindow.report(geo.size, insets: insets, scheme: now, keyboard: keyboard, to: runtime)
+                }
+                // The keyboard came or went; nothing else may have moved
+                // (the reader ignores the safe area, so its size does not
+                // follow the keyboard). See "The keyboard".
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                    keyboard = true
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                    keyboard = false
+                }
+                .onChange(of: keyboard) { _, now in
+                    AppWindow.report(geo.size, insets: insets, scheme: scheme, keyboard: now, to: runtime)
                 }
                 .background(GrMobWindowInsetsProbe { insets = $0 })
         }
