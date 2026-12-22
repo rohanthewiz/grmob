@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-191
+**Next ID:** N-193
 
 ## Open
 
@@ -176,6 +176,21 @@ with each item's `raised` traced back through all session docs.
   (a stateDescription, with the Text cleared from the merge) so it does not
   depend on the child being on screen. Check that the value is not then read
   twice.
+
+- **N-192** · raised `2026-1222-0039-timer-component-and-do-not-disturb` · value medium
+  **A scheduled notification can ring very late without exact alarms.**
+  `Notifications.kt` falls back to `setAndAllowWhileIdle` when
+  `permission.ExactAlarms` is not granted, which is the default on Android
+  14+. Its comment says Doze may push that back "by minutes", and lesson 4.19
+  says "a minute late". Measured on the API 36 emulator with the app closed,
+  the delivery window is three quarters of the time left: 3m12s for a
+  5-minute timer (it fired at the very end of that) and 18m44s for a
+  25-minute one. So a 25-minute timer or alarm handed to the OS may ring 19
+  minutes late with the phone awake. `DoNotDisturb.kt`'s `arm` has the
+  remedy: also set `setWindow` with 10 minutes, the narrowest Android 12+
+  allows without the grant, and let whichever fires first win. Here the
+  second firing must not post twice. Correct the comment and the lesson's
+  line with it.
 
 ## Validate
 
@@ -956,6 +971,23 @@ defect, which then becomes its own Open item.
     `inputmode="url"` field.
   - No tutorial lesson shows them. Lesson 2.3's text fields are the
     cheapest place to add one.
+
+- **N-191** · raised `2026-1222-0039-timer-component-and-do-not-disturb` · value low
+  **core.SetDoNotDisturb: the phones it has not run on.** Everything about it
+  was run on one Android 16 emulator: the grant, both groups (with simulated
+  calls), pause, resume, extend, cancel, the app killed, a reboot, the user
+  switching the mode off by hand, their own Do Not Disturb on, access
+  revoked, and a ringer found loud, on vibrate and on silent. Still to run:
+  - API 24–28, where there is no per-app rule and `legacyOn`/`legacyOff`
+    set and restore the phone's one global policy. Compiled only; no such
+    system image is installed.
+  - A Samsung phone (the Fold6), whose Do Not Disturb screens and ringer
+    handling are its own.
+  - A conversation marked as priority, under Priority: Vibrate.
+  - TalkBack on `comps.Timer` and `comps.DoNotDisturbSettings`: each choice
+    should say its group ("Priority, Vibrate", selected).
+  - iOS: the shell type-checks and answers "unavailable"; `comps.Timer` has
+    not been looked at on a simulator.
 
 ## Roadmap
 
