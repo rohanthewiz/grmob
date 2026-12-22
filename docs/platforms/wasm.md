@@ -1905,6 +1905,7 @@ came of it:
 | microphone | `getUserMedia({audio:true})`, tracks stopped | `microphone` |
 | location | `geolocation.getCurrentPosition`, result discarded | `geolocation` |
 | storage | nothing — reported `unavailable` | none |
+| do_not_disturb | nothing — reported `unavailable`; no page can turn it on | none |
 
 **The tracks are stopped the instant the promise resolves.** The prompt is the
 point and the stream is not; a resolved `getUserMedia` is a live capture

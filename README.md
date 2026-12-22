@@ -279,7 +279,7 @@ the full bridge contract.
 
 The quickest way to learn GrMob is the
 **[interactive tutorial](docs/tutorial-interactive.md)** — a GrMob app that
-teaches GrMob in 89 live lessons across 8 chapters, each with the explanation,
+teaches GrMob in 90 live lessons across 8 chapters, each with the explanation,
 the code, and a "TRY IT" panel wired to real state.
 **[Open it in your browser](https://rohanthewiz.github.io/grmob/)**, or see
 [Next: the full tutorial](#next-the-full-tutorial) for the chapter list and how
@@ -788,14 +788,14 @@ will have been rewritten too. Don't worry — the compiler will point it out.
 ## Next: the full tutorial
 
 <p align="center">
-  <img src="docs/images/tutorial-contents.png" alt="The tutorial's contents screen, showing 0 of 89 lessons opened and the Chapter 1 lesson list" width="360">
+  <img src="docs/images/tutorial-contents.png" alt="The tutorial's contents screen, showing 0 of 90 lessons opened and the Chapter 1 lesson list" width="360">
   &nbsp;&nbsp;
   <img src="docs/images/tutorial-lesson.png" alt="Tutorial lesson 1.1, with syntax-highlighted Go and a live TRY IT panel below it" width="360">
 </p>
 
 This README is just the short version. The best introduction is the
 **[interactive tutorial](docs/tutorial-interactive.md)** — a GrMob app that
-teaches GrMob, in 89 lessons across 8 chapters. Every lesson is a live screen:
+teaches GrMob, in 90 lessons across 8 chapters. Every lesson is a live screen:
 the explanation, the code under discussion, and a "TRY IT" panel wired to real
 state and callbacks, from your first `Column` through theming, navigation and
 error boundaries.
@@ -813,7 +813,7 @@ go run ./serve -dev
 | 1 — Views & Layout | 5 | Views as plain Go values, and the flex layout system |
 | 2 — State, Events & Lists | 6 | `NewState`, callbacks, keyed and virtualized lists |
 | 3 — Hooks & Effects | 5 | Timers, effects, memos and reducers |
-| 4 — The Widget Library | 46 | Everything in `comps`, screen by screen |
+| 4 — The Widget Library | 47 | Everything in `comps`, screen by screen |
 | 5 — Forms & Validation | 9 | Rules, cross-field checks and reveal policies |
 | 6 — Navigation & Overlays | 8 | The `Navigator`, modals and toasts |
 | 7 — Theming & Styling | 5 | Tokens, themes and style inheritance |

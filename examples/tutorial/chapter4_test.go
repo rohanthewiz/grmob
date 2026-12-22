@@ -10,6 +10,7 @@ import (
 	"github.com/rohanthewiz/grmob/comps"
 	"github.com/rohanthewiz/grmob/core"
 	"github.com/rohanthewiz/grmob/grmobtest"
+	"github.com/rohanthewiz/grmob/permission"
 )
 
 // Chapter 4 demo-liveness tests. The widget lessons are all synchronous —
@@ -4002,4 +4003,61 @@ func TestAddCountNeverWritesToTheSliceItWasGiven(t *testing.T) {
 	if len(upca) != 2 {
 		t.Errorf("the same digits in another format are another row; got %d rows", len(upca))
 	}
+}
+
+// 4.47's timer, run to its end from the lesson's own buttons: it rings, the
+// ring is answered, and Repeat starts the same length again.
+func TestTimerLessonRunsRingsAndRepeats(t *testing.T) {
+	grmobtest.WithFakeClock(t, func(t *testing.T) {
+		app := newApp(t)
+		openLesson(t, app, "Timer and Do Not Disturb")
+
+		app.Tap("10 sec")
+		app.Tap("Start")
+		app.AwaitText("0:10")
+		// Past the end by less than a tick, so what is seen is the ring and
+		// not a later redraw.
+		time.Sleep(10*time.Second + 100*time.Millisecond)
+		app.AwaitText("Time's up")
+		if !app.Shows("Finished: 1") {
+			t.Error("the lesson's own count did not move when the timer finished")
+		}
+
+		app.Tap("Repeat")
+		app.AwaitText("0:10")
+		if app.HasText("Time's up") {
+			t.Error("Repeat left the ring panel up")
+		}
+		app.Tap("Cancel")
+		if !app.Shows("Start") {
+			t.Error("Cancel should bring the pickers back")
+		}
+		grmobtest.NoConcerns(t)
+	})
+}
+
+// The option is offered or explained, never drawn dead: where the platform has
+// no Do Not Disturb the switch is gone and a line says why. A Go test has no
+// host, which is such a platform; then a phone's answers arrive.
+func TestTimerLessonOffersDoNotDisturbOnlyWhereItWorks(t *testing.T) {
+	const theSwitch = "Hold calls and notifications"
+	app := newApp(t)
+	openLesson(t, app, "Timer and Do Not Disturb")
+	if app.Shows(theSwitch) || !app.Shows("Android has it") {
+		t.Error("with no Do Not Disturb to turn on, the lesson should say so and draw no switch")
+	}
+
+	permission.Receive(permission.DoNotDisturb, permission.Denied)
+	if !app.Shows(theSwitch) || app.Shows("Android has it") {
+		t.Error("a platform that has it should be offered the switch")
+	}
+	app.Toggle("Do Not Disturb", true)
+	if !app.Shows("Allow in Settings") {
+		t.Error("turned on without access, the lesson should offer the way to it")
+	}
+	permission.Receive(permission.DoNotDisturb, permission.Granted)
+	if app.Shows("Allow in Settings") {
+		t.Error("the button should go once access is granted")
+	}
+	grmobtest.NoConcerns(t)
 }

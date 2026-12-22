@@ -59,7 +59,7 @@ for pushes. Patch semantics — positional paths, ordering rules — are in
 | `RenderInitial()` | Full tree JSON for the first mount |
 | `TriggerCallback(id)` / `TriggerTextCallback` / `TriggerBoolCallback` / `TriggerIntCallback` | Event dispatch; returns the resulting patches |
 | `RenderAgain()` | Escape hatch for shells that drive rendering themselves |
-| `SetSystemEventListener(l)` | Sink for app→host system events (`toast`, `open_url`, `audio`, `clipboard`, `keystore`, `haptic`, `notification`); `OnSystemEvent(name, payloadJSON)` |
+| `SetSystemEventListener(l)` | Sink for app→host system events (`toast`, `open_url`, `audio`, `clipboard`, `keystore`, `haptic`, `notification`, `do_not_disturb`); `OnSystemEvent(name, payloadJSON)` |
 | `ReportHostEvent(name, payloadJSON)` | Host→app events that answer no callback (`audio_status`, `lifecycle`, `clipboard`, `keystore`, `notification_tap`); returns the resulting patches like `Trigger*` |
 | `Resync()` | The whole tree Go believes the shell holds, as one replace of `root`, for a shell whose tree has drifted (a patch path that resolved to nothing, a payload that was not an array, a patch that threw). Delivered like a `Trigger*` call's patches. Both runtimes ask for it themselves, once per drift: a "resync pending" flag holds further requests until a root replace lands |
 
@@ -590,6 +590,58 @@ that must alert from the background needs APNs/FCM or, on Android, a
 foreground service. `mobile/verify` holds the
 event names, commands and keys across the three shells, the dispatch arms,
 Android's tap report and iOS's delegate.
+
+## Do Not Disturb
+
+`core.SetDoNotDisturb(id, until, d)` keeps the phone quiet until a given moment,
+and `core.StopDoNotDisturb(id)` ends it early. Both are the `"do_not_disturb"`
+system event (`command: "start"` / `"stop"`). `hooks.UseTimer` sends them for a
+timer whose `DoNotDisturb` is on, which is how most apps reach this.
+
+Android only. iOS has no API that turns a Focus on, so its shell has no arm for
+the event, and `permission.DoNotDisturb` answers `Unavailable` there and in a
+browser.
+
+| Priority | Others | Calls and messages let through |
+|---|---|---|
+| silent | silent | nobody |
+| vibrate | silent | starred contacts, priority conversations |
+| vibrate | vibrate | everybody |
+
+Whatever gets through vibrates, because a loud ringer is on vibrate for the
+length of the session and loud again after it. A phone already on silent stays
+silent, even for a group set to vibrate. Alarms and media are let through in
+every row. A second call from the same number within 15 minutes gets through too,
+unless the user switched repeat callers off in their own Do Not Disturb settings.
+
+`DoNotDisturb.kt` adds an `AutomaticZenRule` that belongs to the app (API 29+),
+so the user's own Do Not Disturb settings are never written to, and the rule
+appears in Settings and quick settings under the app's name. Below 29 a rule
+cannot say who gets through, so the shell sets the phone's one global policy and
+puts the old one back.
+
+**It ends without the app.** The end time is an alarm the OS holds, the session
+is on disk, and a reboot re-arms it, so a phone is not left quiet by an app that
+was killed. A force stop cancels an app's alarms, and is the one exception: the
+rule then lasts until the app is next opened or the user switches it off.
+
+**Exact alarms keep it on time.** While the app is open, the session ends to the
+second. With the app closed, Android decides: with `permission.ExactAlarms` it is
+still to the second, and without it the end can be up to 10 minutes late, or
+later if the phone is lying idle in Doze. The timer's own notification depends on
+the same grant, so ask for it wherever `Notify` is on.
+
+**The user's choices win.** With their own Do Not Disturb already on, the
+stricter of the two applies and the ringer is left alone. If they switch the
+app's rule off by hand, extending the timer does not switch it back on.
+
+**Access is a Settings page**, "Do Not Disturb access" ("Modes access" on recent
+Androids), and not a dialog: `permission.Request(permission.DoNotDisturb)` opens
+it, and `hooks.UsePermissionLive` picks the answer up on the way back. The
+manifest declares `ACCESS_NOTIFICATION_POLICY` for every app. Declaring it grants
+nothing and Play asks no question about it, so there is no `grmob.json` key as
+there is for ringing alarms; delete the line, and the app is not listed on that
+page and the permission reads `Unavailable`.
 
 ## Permissions
 

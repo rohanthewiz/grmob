@@ -4,9 +4,9 @@
 import "github.com/rohanthewiz/grmob/core"
 ```
 
-Audio, the camera and taking a photo, clipboard, the share sheet, haptics, local notifications, compass heading, location, maps, the app lifecycle, and the window's size and fold.
+Audio, the camera and taking a photo, clipboard, the share sheet, haptics, local notifications, Do Not Disturb, compass heading, location, maps, the app lifecycle, and the window's size and fold.
 
-One of 11 topic pages of [package core](core.md), which has the package overview and an index of every topic. This page documents the declarations in `core/audio.go`, `core/camera.go`, `core/barcode.go`, `core/photo.go`, `core/clipboard.go`, `core/share.go`, `core/haptics.go`, `core/notifications.go`, `core/heading.go`, `core/location.go`, `core/mapview.go`, `core/lifecycle.go`, `core/window.go`.
+One of 11 topic pages of [package core](core.md), which has the package overview and an index of every topic. This page documents the declarations in `core/audio.go`, `core/camera.go`, `core/barcode.go`, `core/photo.go`, `core/clipboard.go`, `core/share.go`, `core/haptics.go`, `core/notifications.go`, `core/donotdisturb.go`, `core/heading.go`, `core/location.go`, `core/mapview.go`, `core/lifecycle.go`, `core/window.go`.
 
 ## Index
 
@@ -53,10 +53,12 @@ One of 11 topic pages of [package core](core.md), which has the package overview
 - [`func ReceiveLifecycle`](#func-receivelifecycle)
 - [`func ReceiveLocation`](#func-receivelocation)
 - [`func ReceiveWindow`](#func-receivewindow)
+- [`func SetDoNotDisturb`](#func-setdonotdisturb)
 - [`func Share`](#func-share)
 - [`func ShowUserLocation`](#func-showuserlocation)
 - [`func StartHeading`](#func-startheading)
 - [`func StartLocation`](#func-startlocation)
+- [`func StopDoNotDisturb`](#func-stopdonotdisturb)
 - [`func StopHeading`](#func-stopheading)
 - [`func StopLocation`](#func-stoplocation)
 - [`func SweepNotifications`](#func-sweepnotifications)
@@ -94,6 +96,12 @@ One of 11 topic pages of [package core](core.md), which has the package overview
     - [`func (*CameraRef) Apply`](#func-cameraref-apply)
     - [`func (*CameraRef) Capture`](#func-cameraref-capture)
 - [`type ColorScheme`](#type-colorscheme)
+- [`type DoNotDisturb`](#type-donotdisturb)
+    - [`func (DoNotDisturb) Normalize`](#func-donotdisturb-normalize)
+    - [`func (DoNotDisturb) WithOthers`](#func-donotdisturb-withothers)
+    - [`func (DoNotDisturb) WithPriority`](#func-donotdisturb-withpriority)
+- [`type DoNotDisturbAlert`](#type-donotdisturbalert)
+    - [`func DoNotDisturbAlerts`](#func-donotdisturbalerts)
 - [`type Fold`](#type-fold)
 - [`type FoldOrientation`](#type-foldorientation)
 - [`type FoldState`](#type-foldstate)
@@ -729,6 +737,20 @@ Received is set here, whatever the caller passed, since arriving through this fu
 
 <small>[core/window.go:451](https://github.com/rohanthewiz/grmob/blob/master/core/window.go#L451)</small>
 
+### func SetDoNotDisturb
+
+```go
+func SetDoNotDisturb(id string, until time.Time, d DoNotDisturb)
+```
+
+SetDoNotDisturb makes the phone's Do Not Disturb match d until the given time. With d.On it starts, or updates the session already running under id (a new end time, a changed group); without it, or with an until that is not in the future, it is StopDoNotDisturb(id).
+
+id names whose session it is, so that whoever ends one ends their own. The phone holds one session at a time: starting under a second id replaces the first, and a later stop for the first is ignored. An empty id is dropped, for the reason PostNotification drops one.
+
+Nothing is reported back. Whether it can work is permission.DoNotDisturb's answer, and an app reads that before offering the switch.
+
+<small>[core/donotdisturb.go:191](https://github.com/rohanthewiz/grmob/blob/master/core/donotdisturb.go#L191)</small>
+
 ### func Share
 
 ```go
@@ -782,6 +804,16 @@ StartLocation asks the host to begin reporting position fixes, and is balanced b
 A host that needs an OS permission asks for one here if it has to, and a refusal arrives as an \`available: false\` event with a reason. An app that wants to control when that dialog appears asks first — see the type comment.
 
 <small>[core/location.go:213](https://github.com/rohanthewiz/grmob/blob/master/core/location.go#L213)</small>
+
+### func StopDoNotDisturb
+
+```go
+func StopDoNotDisturb(id string)
+```
+
+StopDoNotDisturb ends the session started under id and puts back what it changed. It does nothing when that session is not the one running — already over, replaced by another id's, or never started — so calling it to be sure is harmless.
+
+<small>[core/donotdisturb.go:214](https://github.com/rohanthewiz/grmob/blob/master/core/donotdisturb.go#L214)</small>
 
 ### func StopHeading
 
@@ -1359,6 +1391,89 @@ const (
 	ColorSchemeDark  ColorScheme = "dark"
 )
 ```
+
+### type DoNotDisturb
+
+```go
+type DoNotDisturb struct {
+	// On is whether Do Not Disturb is wanted. The two groups are kept while it
+	// is off, so switching it off and on again does not forget them.
+	On bool
+
+	// Priority is the answer for starred contacts and priority conversations.
+	Priority DoNotDisturbAlert
+
+	// Others is the answer for everybody else.
+	Others DoNotDisturbAlert
+}
+```
+
+DoNotDisturb is a Do Not Disturb setting: whether it is wanted, and what each contact group does while it is on. The zero value is off, and silent for both groups once turned on.
+
+It is a comparable value with no behaviour of its own, so an app can keep it in a State, save it with the rest of its settings, and hand it to comps.DoNotDisturbSettings to edit.
+
+<small>[core/donotdisturb.go:115](https://github.com/rohanthewiz/grmob/blob/master/core/donotdisturb.go#L115)</small>
+
+#### func (DoNotDisturb) Normalize
+
+```go
+func (d DoNotDisturb) Normalize() DoNotDisturb
+```
+
+Normalize returns d with both groups spelled out and the combination the platform cannot express resolved: an unset or unknown alert becomes Silent, and Others vibrating makes Priority vibrate too (see "Priority is never the quieter group").
+
+<small>[core/donotdisturb.go:131](https://github.com/rohanthewiz/grmob/blob/master/core/donotdisturb.go#L131)</small>
+
+#### func (DoNotDisturb) WithOthers
+
+```go
+func (d DoNotDisturb) WithOthers(a DoNotDisturbAlert) DoNotDisturb
+```
+
+WithOthers returns d with the Others group set to a. Vibrating for Others makes Priority vibrate as well.
+
+<small>[core/donotdisturb.go:157](https://github.com/rohanthewiz/grmob/blob/master/core/donotdisturb.go#L157)</small>
+
+#### func (DoNotDisturb) WithPriority
+
+```go
+func (d DoNotDisturb) WithPriority(a DoNotDisturbAlert) DoNotDisturb
+```
+
+WithPriority returns d with the Priority group set to a. Silencing Priority silences Others as well, since Others may not be the louder group.
+
+<small>[core/donotdisturb.go:145](https://github.com/rohanthewiz/grmob/blob/master/core/donotdisturb.go#L145)</small>
+
+### type DoNotDisturbAlert
+
+```go
+type DoNotDisturbAlert string
+```
+
+DoNotDisturbAlert is what a call or message does while Do Not Disturb is on.
+
+<small>[core/donotdisturb.go:91](https://github.com/rohanthewiz/grmob/blob/master/core/donotdisturb.go#L91)</small>
+
+```go
+const (
+	// DoNotDisturbSilent makes no sound and no vibration. The zero value of
+	// the type means the same thing; see DoNotDisturb.Normalize.
+	DoNotDisturbSilent DoNotDisturbAlert = "silent"
+
+	// DoNotDisturbVibrate vibrates without a sound.
+	DoNotDisturbVibrate DoNotDisturbAlert = "vibrate"
+)
+```
+
+#### func DoNotDisturbAlerts
+
+```go
+func DoNotDisturbAlerts() []DoNotDisturbAlert
+```
+
+DoNotDisturbAlerts lists every alert, in declaration order. For pickers, and for the shell coverage test in mobile/verify.
+
+<small>[core/donotdisturb.go:104](https://github.com/rohanthewiz/grmob/blob/master/core/donotdisturb.go#L104)</small>
 
 ### type Fold
 

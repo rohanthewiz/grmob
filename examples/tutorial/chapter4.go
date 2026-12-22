@@ -18,6 +18,7 @@ import (
 	"github.com/rohanthewiz/grmob/hooks"
 	"github.com/rohanthewiz/grmob/permission"
 	"github.com/rohanthewiz/grmob/richtext"
+	"github.com/rohanthewiz/grmob/timer"
 )
 
 // chapter4 — The Widget Library: a tour of the components package and the
@@ -81,6 +82,7 @@ func chapter4() Chapter {
 			lessonBibleStudy(),
 			lessonTakePhoto(),
 			lessonScanCode(),
+			lessonTimer(),
 		},
 	}
 }
@@ -8145,4 +8147,127 @@ func scanCountPanel(mode core.State[string], counted core.State[[]countedCode], 
 		)
 	}
 	return demoPanel("Count the barcodes on whatever is nearby. Show one twice to count it twice.", children...)
+}
+
+// --- 4.47 Timer and Do Not Disturb -------------------------------------------
+
+func lessonTimer() Lesson {
+	return Lesson{
+		Title:   "Timer and Do Not Disturb",
+		Summary: "hooks.UseTimer with comps.Timer and TimerRinging, and a phone kept quiet for as long as the timer runs.",
+		Body: func(ctx *core.Context) core.View {
+			// Hooks first and unconditionally, in a fixed order.
+			t := core.NewState(ctx, timer.Timer{
+				ID: "lesson", Label: "Focus", Length: 25 * time.Minute,
+				DoNotDisturb: core.DoNotDisturb{Priority: core.DoNotDisturbVibrate},
+			})
+			finished := core.NewState(ctx, 0)
+			ringer := hooks.UseTimer(ctx, t.Get(), hooks.TimerOptions{
+				Haptics: true,
+				Notify:  true,
+				OnDone: func(timer.Timer) {
+					finished.Set(finished.Get() + 1)
+					t.Set(t.Get().Reset())
+				},
+			})
+			notifyStatus := hooks.UsePermissionLive(ctx, permission.Notifications)
+			// Android's other switch, as in 4.19. Denied is the only answer
+			// that wants a button: iOS and the browser answer Granted.
+			exactStatus := hooks.UsePermissionLive(ctx, permission.ExactAlarms)
+
+			var ringPanel core.View = core.Fragment()
+			if done, ringing := ringer.Ringing(); ringing {
+				ringPanel = comps.Card{Body: comps.TimerRinging{
+					Timer:  done,
+					OnStop: ringer.Dismiss,
+					OnRepeat: func() {
+						ringer.Dismiss()
+						t.Set(t.Get().Reset().Start(time.Now()))
+					},
+				}}
+			}
+
+			// The one platform that can do it says so; the others get a line
+			// instead of a switch that never works.
+			quiet := "Turn on Do Not Disturb, then start the timer: the phone is quiet until it ends, is paused or is cancelled."
+			if ringer.DoNotDisturbAccess() == permission.Unavailable {
+				quiet = "This platform doesn't let an app turn on Do Not Disturb, so the option is left out here. Android has it."
+			}
+
+			return core.Column(
+				core.Gap(14),
+				prose("A timer is an alarm set by length instead of time of day, and it is built from the same "+
+					"three pieces. Package timer is the arithmetic: a value that knows when it ends, or how "+
+					"much was left when it was paused. hooks.UseTimer watches the value and rings. The "+
+					"widgets draw it and report the value that should replace it."),
+				codeBlock(`t := core.NewState(ctx, timer.Timer{ID: "focus", Label: "Focus", Length: 25 * time.Minute})
+ringer := hooks.UseTimer(ctx, t.Get(), hooks.TimerOptions{
+    Haptics: true, Notify: true,
+    OnDone: func(timer.Timer) { t.Set(t.Get().Reset()) },
+})
+comps.Timer{
+    Timer: t.Get(), OnChange: t.Set,
+    DoNotDisturbAccess: ringer.DoNotDisturbAccess(),
+}`),
+				demoPanel("Pick 10 sec and press Start.",
+					ringPanel,
+					comps.Timer{
+						Timer:    t.Get(),
+						OnChange: t.Set,
+						// Ten seconds, so a reader can hear it ring without
+						// waiting for a kitchen's worth of minutes.
+						Presets: []time.Duration{
+							10 * time.Second, time.Minute, 5 * time.Minute, 25 * time.Minute, time.Hour,
+						},
+						DoNotDisturbAccess: ringer.DoNotDisturbAccess(),
+					},
+					caption(quiet),
+					caption(fmt.Sprintf("Finished: %d", finished.Get())),
+					core.If(notifyStatus == permission.Prompt || notifyStatus == permission.Denied,
+						core.Column(
+							core.Padding(0), core.Gap(6),
+							comps.Button{
+								Label:    "Allow notifications",
+								Emphasis: comps.EmphasisOutlined,
+								OnTap:    func() { permission.Request(permission.Notifications) },
+							},
+							caption("Needed to ring with the app closed."),
+						)),
+					core.If(exactStatus == permission.Denied,
+						core.Column(
+							core.Padding(0), core.Gap(6),
+							comps.Button{
+								Label:    "Allow exact alarms",
+								Emphasis: comps.EmphasisOutlined,
+								OnTap:    func() { permission.Request(permission.ExactAlarms) },
+							},
+							caption("Without it, a timer that ends while the app is closed can ring, and leave Do Not Disturb, minutes late."),
+						)),
+				),
+				prose("Nothing counts down. The value holds the moment the timer ends and the screen subtracts, "+
+					"so a slow frame, a locked phone or a restarted app costs it no time. It is comparable "+
+					"and plain, so saving it is saving a struct."),
+				prose("Do Not Disturb holds calls and messages from two groups. Priority contacts are the "+
+					"people starred in the phone's contacts; Others is everyone else. Each group can vibrate "+
+					"or be silent. Android has no way to let Others through and hold Priority back, so "+
+					"choosing Silent for Priority silences Others too. Alarms and media are never held."),
+				codeBlock(`timer.Timer{
+    ID: "focus", Length: 25 * time.Minute,
+    DoNotDisturb: core.DoNotDisturb{
+        On:       true,
+        Priority: core.DoNotDisturbVibrate, // starred contacts
+        Others:   core.DoNotDisturbSilent,  // everyone else
+    },
+}`),
+				keyPoints(
+					"Every control on comps.Timer is one assignment: OnChange receives the timer to store.",
+					"Call hooks.UseTimer where the app is always mounted, so the timer outlives the screen that shows it.",
+					"With Notify the OS rings the timer while the app is away, and OnDone hears about it on the way back.",
+					"Do Not Disturb follows the timer: off while it is paused, and off on time even if the app is closed.",
+					"The user grants Do Not Disturb access in Settings, once; permission.DoNotDisturb is the status.",
+					"iOS and browsers answer Unavailable, and comps.Timer leaves the option out there.",
+				),
+			)
+		},
+	}
 }

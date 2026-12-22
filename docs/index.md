@@ -57,7 +57,7 @@ flowchart LR
   effects (`UseEffect`, `UseMemo`, `UseReducer`, `UseAsync`), time
   (`UseInterval`, `UseTimeout`, `UseDebounce`, `UseNow`), the device
   (`UseWindow`, `UseLifecycle`, `UseLocation`, `UseHeading`, `UsePermission`,
-  `UseAudio`, `UseAlarms`) and `UseCart`, each listed in the
+  `UseAudio`, `UseAlarms`, `UseTimer`) and `UseCart`, each listed in the
   [hooks reference](api/hooks.md). State changes mark the tree dirty and
   re-render automatically, including from timers and background goroutines.
 - **Minimal updates** — a reconciler diffs retained `Node` trees and emits

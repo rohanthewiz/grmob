@@ -22,6 +22,9 @@ import UIKit
 /// calling ShowToast worked in the browser preview and silently did nothing
 /// on a device.
 ///
+/// `core.SetDoNotDisturb`'s "do_not_disturb" has no arm on purpose: iOS lets no
+/// app turn a Focus on, and `permission.DoNotDisturb` says so (Permissions).
+///
 /// Unknown event names are dropped, matching the contract every other host
 /// applies: a newer app on an older shell degrades to silence rather than to
 /// a crash.

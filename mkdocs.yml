@@ -89,6 +89,7 @@ nav:
           - Data display & maps: api/comps-display.md
           - Charts: api/comps-charts.md
       - alarm: api/alarm.md
+      - timer: api/timer.md
       - forms: api/forms.md
       - cart: api/cart.md
       - cart/cartdb: api/cart-cartdb.md

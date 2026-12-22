@@ -26,6 +26,7 @@ import org.json.JSONObject
  *   core.TakePhoto  ──▶ "photo"     ──▶ PhotoCapture (ACTION_IMAGE_CAPTURE)
  *   core.Haptic     ──▶ "haptic"    ──▶ Haptics (Vibrator)
  *   core.*Notification ▶ "notification" ▶ Notifications (NotificationCompat)
+ *   core.*DoNotDisturb ▶ "do_not_disturb" ▶ DoNotDisturb (AutomaticZenRule)
  *   keystore.*      ──▶ "keystore"  ──▶ Keystore (AndroidKeyStore + SharedPreferences)
  *
  * Before this existed the events were emitted into a nil Go handler and
@@ -68,6 +69,10 @@ object SystemEvents {
         // Creates the notification channel. The tap comes back through
         // MainActivity, which is the component the notification launches.
         Notifications.attach(appContext, runtime::hostEvent)
+        // Picks up a session a previous process left, and ends it if its time
+        // has passed. After Notifications only by convention; each keeps its
+        // own store.
+        DoNotDisturb.attach(appContext)
         // The callback runs on the Go goroutine that emitted the event. Both
         // actions below touch the UI (a Toast must be shown from a Looper
         // thread; startActivity from an arbitrary thread is unreliable), so
@@ -130,6 +135,9 @@ object SystemEvents {
             // Post or cancel; a tap comes back through MainActivity, the
             // component a notification's PendingIntent launches.
             "notification" -> Notifications.handle(data)
+            // Start or stop; nothing is answered, since whether it can work is
+            // permission.DoNotDisturb's question (core/donotdisturb.go).
+            "do_not_disturb" -> DoNotDisturb.handle(data)
         }
     }
 

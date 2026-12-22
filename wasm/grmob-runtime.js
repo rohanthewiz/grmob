@@ -11236,6 +11236,10 @@ const GrMob = (() => {
             // back to the ordinary banner (see "Alarms" in
             // core/notifications.go).
             alarms: null,
+            // No browser API touches the device's Do Not Disturb, so a
+            // "do_not_disturb" event has no arm here either, and this is how
+            // Go hears why.
+            do_not_disturb: null,
         };
 
         function report(kind, status) {
@@ -11376,11 +11380,11 @@ const GrMob = (() => {
             // than sent through the query, which has no descriptor for it.
             // Answered rather than dropped, so a screen waiting on it stops
             // waiting.
-            // Alarms likewise: a page has no ringing screen to grant (see
-            // DESCRIPTORS), and without this arm the query's "unavailable"
-            // would fall through to prompt(), which has no case for it and
-            // would answer nothing.
-            if (kind === "storage" || kind === "alarms") {
+            // Alarms and Do Not Disturb likewise: a page has neither to grant
+            // (see DESCRIPTORS), and without this arm the query's
+            // "unavailable" would fall through to prompt(), which has no case
+            // for them and would answer nothing.
+            if (kind === "storage" || kind === "alarms" || kind === "do_not_disturb") {
                 report(kind, "unavailable");
                 return;
             }

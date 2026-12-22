@@ -246,12 +246,9 @@ func (o AlarmOptions) snooze() time.Duration {
 	return 9 * time.Minute
 }
 
-func (o AlarmOptions) ringFor() time.Duration {
-	if o.RingFor > 0 {
-		return o.RingFor
-	}
-	return 10 * time.Minute
-}
+func (o AlarmOptions) ringFor() time.Duration { return ringForOrDefault(o.RingFor) }
+
+func (o AlarmOptions) ring() ring { return ring{sound: o.Sound, haptics: o.Haptics} }
 
 // UseAlarms checks alarms every second while the app runs, and rings the ones
 // that come due:
@@ -514,25 +511,14 @@ func (r *alarmsRecord) check(now time.Time) (rang *alarm.Alarm, changed bool) {
 	r.queue = r.queue[1:]
 	r.ringing = &next
 	r.ringSince = now
-	if r.opts.Sound.URL != "" {
-		core.AudioLoad(r.opts.Sound, core.AudioAutoplay(true))
-	}
-	if r.opts.Haptics {
-		core.Haptic(core.HapticHeavy)
-	}
+	r.opts.ring().start()
 	return &next, true
 }
 
-// keepRinging is the once-a-second upkeep of a ringing alarm: restart the sound
-// when it ends (core's player does not loop), and pulse every other second.
+// keepRinging is the once-a-second upkeep of a ringing alarm; see ring.keep.
 // Called with mu held.
 func (r *alarmsRecord) keepRinging(now time.Time) {
-	if r.opts.Sound.URL != "" && core.CurrentAudioStatus().State == core.AudioEnded {
-		core.AudioPlay()
-	}
-	if r.opts.Haptics && int(now.Sub(r.ringSince).Seconds())%2 == 0 {
-		core.Haptic(core.HapticHeavy)
-	}
+	r.opts.ring().keep(r.ringSince, now)
 }
 
 // silence stops the ringing alarm, if any. Called with mu held. The queue is
@@ -552,9 +538,7 @@ func (r *alarmsRecord) silence() {
 		core.AlarmAnswered(id)
 	}
 	r.ringing = nil
-	if r.opts.Sound.URL != "" {
-		core.AudioStop()
-	}
+	r.opts.ring().stop()
 }
 
 // answerTakeovers reports every takeover still recorded as answered, for the
@@ -785,12 +769,7 @@ func (r *alarmsRecord) takeOver(id string, now time.Time) bool {
 	case r.ringing == nil:
 		r.ringing = &a
 		r.ringSince = now
-		if r.opts.Sound.URL != "" {
-			core.AudioLoad(r.opts.Sound, core.AudioAutoplay(true))
-		}
-		if r.opts.Haptics {
-			core.Haptic(core.HapticHeavy)
-		}
+		r.opts.ring().start()
 		changed = true
 	case r.ringing.ID != a.ID && !slices.ContainsFunc(r.queue, func(q alarm.Alarm) bool { return q.ID == a.ID }):
 		// Two alarms close together: the second waits, as it would have in

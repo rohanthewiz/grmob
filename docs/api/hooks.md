@@ -64,6 +64,12 @@ Comparison is by value equality on the dependency list. A dependency that is a f
     - [`func (*Debouncer) Call`](#func-debouncer-call)
     - [`func (*Debouncer) Cancel`](#func-debouncer-cancel)
     - [`func (*Debouncer) Pending`](#func-debouncer-pending)
+- [`type TimerOptions`](#type-timeroptions)
+- [`type TimerRinger`](#type-timerringer)
+    - [`func UseTimer`](#func-usetimer)
+    - [`func (TimerRinger) Dismiss`](#func-timerringer-dismiss)
+    - [`func (TimerRinger) DoNotDisturbAccess`](#func-timerringer-donotdisturbaccess)
+    - [`func (TimerRinger) Ringing`](#func-timerringer-ringing)
 
 ## Variables
 
@@ -695,7 +701,7 @@ A render is requested only when the ringing state changes, so an app with alarms
 
 The alarm list is re-read from each render, so editing, adding or disabling an alarm takes effect at the next check. Like the other timer hooks, the goroutine stops when the context tree closes, not when the component leaves the view.
 
-<small>[hooks/alarms.go:358](https://github.com/rohanthewiz/grmob/blob/master/hooks/alarms.go#L358)</small>
+<small>[hooks/alarms.go:355](https://github.com/rohanthewiz/grmob/blob/master/hooks/alarms.go#L355)</small>
 
 #### func (AlarmRinger) Dismiss
 
@@ -891,4 +897,148 @@ It goes false as the call starts to run, so the render the call's own state chan
 It is a snapshot, not a lock: the timer can fire in the instant after it returns true.
 
 <small>[hooks/debounce.go:187](https://github.com/rohanthewiz/grmob/blob/master/hooks/debounce.go#L187)</small>
+
+### type TimerOptions
+
+```go
+type TimerOptions struct {
+	// OnDone is called once each time the timer reaches its end, however that
+	// was noticed: it rang here, the OS rang it while the app was away, or it
+	// had already ended when a timer read back from disk was mounted. The
+	// usual body puts the timer back to idle:
+	//
+	//	OnDone: func(timer.Timer) { t.Set(t.Get().Reset()) }
+	//
+	// The hook never changes the app's timer itself, as UseAlarms never edits
+	// the app's list. It runs on the hook's goroutine or the host-event
+	// goroutine, never in a render, so write state with State.Set.
+	OnDone func(timer.Timer)
+
+	// Sound is played through core's audio player while the timer rings, and
+	// restarted each time it reaches its end. An empty URL rings silently. It
+	// replaces whatever the app was playing (core has one player).
+	Sound core.AudioTrack
+
+	// Haptics pulses the device every other second while the timer rings.
+	Haptics bool
+
+	// RingFor is how long the timer rings unanswered before it stops by
+	// itself; 0 means 10 minutes.
+	RingFor time.Duration
+
+	// Notify hands the timer to the OS while the app is off screen, so it
+	// rings as a notification with the app suspended or closed. See "Off
+	// screen" on UseTimer. The app asks for permission.Notifications itself.
+	//
+	// On Android, ask for permission.ExactAlarms as well: without it the OS
+	// may ring a timer minutes after its end while the app is closed.
+	Notify bool
+
+	// NotifyText writes the notification's title and body. Nil uses the
+	// timer's Label (or "Timer") and "Time's up".
+	NotifyText func(t timer.Timer) (title, body string)
+}
+```
+
+TimerOptions configures UseTimer. Every field has a usable zero value.
+
+<small>[hooks/timer.go:15](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L15)</small>
+
+### type TimerRinger
+
+```go
+type TimerRinger struct {
+	// contains filtered or unexported fields
+}
+```
+
+TimerRinger is what UseTimer returns: whether the timer is ringing, the way to answer it, and what the platform says about Do Not Disturb.
+
+<small>[hooks/timer.go:68](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L68)</small>
+
+#### func UseTimer
+
+```go
+func UseTimer(ctx *core.Context, t timer.Timer, opts TimerOptions) TimerRinger
+```
+
+UseTimer watches a timer while the app runs, rings when it is done, and keeps the phone's Do Not Disturb on for as long as it runs when the timer asks for that:
+
+	t := core.NewState(ctx, timer.Timer{ID: "tea", Length: 4 * time.Minute})
+	ringer := hooks.UseTimer(ctx, t.Get(), hooks.TimerOptions{
+	    Haptics: true, Notify: true,
+	    OnDone:  func(timer.Timer) { t.Set(t.Get().Reset()) },
+	})
+	done, ringing := ringer.Ringing()
+	return core.Column(
+	    core.If(ringing, comps.TimerRinging{Timer: done, OnStop: ringer.Dismiss}),
+	    comps.Timer{Timer: t.Get(), OnChange: t.Set,
+	        DoNotDisturbAccess: ringer.DoNotDisturbAccess()},
+	)
+
+The timer belongs to the app: it is a value (package timer) that says when it ends, so starting, pausing and extending are the app setting a new one, and saving it is saving a struct. The hook only watches.
+
+Call it where it outlives the screen that shows the timer, usually the app's root. When its context closes it stops watching, silences a ring and ends Do Not Disturb.
+
+##### Do Not Disturb for the length of the timer
+
+Whenever the timer is running with DoNotDisturb.On, and the platform allows it, the phone is in Do Not Disturb until the timer's end:
+
+	timer            Do Not Disturb
+	───────────────  ──────────────────────────────────────────────
+	started          on, until EndsAt
+	extended         on, until the new EndsAt
+	paused           off: there is no end to give the OS, and a timer
+	                 forgotten while paused must not keep a phone silent
+	resumed          on again
+	done, or reset   off
+	setting edited   follows at once, the timer still running
+
+The OS holds the end time (core/donotdisturb.go, "It ends by itself"), so it also ends on time if the app is closed. On mount the hook tells the host what it wants even when that is "off", which ends a session left by a process that died with its timer.
+
+Access is permission.DoNotDisturb, which the hook watches and never asks for. A timer started without it simply runs; if the user grants it while the timer is running, Do Not Disturb comes on when they return to the app. On iOS and in a browser it is Unavailable and nothing is sent.
+
+The ring itself is not held back: the session ends with the timer, and lets alarms and media through besides.
+
+##### Off screen
+
+With Notify, moving to the background hands a running timer to the OS as a core.LocalNotification at EndsAt, posted as an alarm so that it rings rather than chimes where the app may ring (UseAlarms, "A ringing screen", describes both and applies here). The app stands down while the OS has it. On the way back a notification still to come is cancelled, one that rang is left for the user, and OnDone is told. Opening the app from a notification that is still ringing moves the ring into the app: Ringing() reports it and the notification is cancelled.
+
+Without Notify the app rings by itself or not at all: on iOS, which suspends a backgrounded app, a timer that ends off screen rings when the app returns.
+
+##### A timer that ended while the app was closed
+
+An app that saves its timer can mount one whose end has passed. OnDone is told and nothing rings: the user has either heard it from the OS or is looking at the app now.
+
+<small>[hooks/timer.go:248](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L248)</small>
+
+#### func (TimerRinger) Dismiss
+
+```go
+func (r TimerRinger) Dismiss()
+```
+
+Dismiss silences the ringing timer. Nothing happens if it is not ringing.
+
+<small>[hooks/timer.go:86](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L86)</small>
+
+#### func (TimerRinger) DoNotDisturbAccess
+
+```go
+func (r TimerRinger) DoNotDisturbAccess() permission.Status
+```
+
+DoNotDisturbAccess is permission.DoNotDisturb's status, kept current across a trip to Settings, for comps.Timer's field of the same name.
+
+<small>[hooks/timer.go:95](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L95)</small>
+
+#### func (TimerRinger) Ringing
+
+```go
+func (r TimerRinger) Ringing() (timer.Timer, bool)
+```
+
+Ringing returns the timer that is ringing now, as it was when it finished, and whether one is.
+
+<small>[hooks/timer.go:76](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L76)</small>
 

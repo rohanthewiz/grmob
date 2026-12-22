@@ -40,7 +40,7 @@ Package comps's reference is split into 8 topic pages by source file. The index 
 | [Buttons & choices](comps-actions.md) | Buttons and their variants, copy buttons, links, chips, segmented controls, steppers, ratings and badges. | 12 types, 14 functions and methods |
 | [Cart & checkout](comps-commerce.md) | Cart lines and lists, the cart summary, the cart button with its count, the promo code field, and the Stripe checkout summary. | 8 types, 9 functions and methods |
 | [Overlays & feedback](comps-overlays.md) | Dialogs, lightboxes, action sheets, menus, snackbars, banners, progress, spinners, skeletons and empty states. | 13 types, 10 functions and methods |
-| [Data display & maps](comps-display.md) | Avatars and avatar stacks, stat tiles, stock tickers, the compass, clocks, countdowns and alarms, an audio player, an immersive picture gallery, message bubbles and threads, typing indicators, reaction bars, polls, threaded discussions, expandable text, Bible verses and verse-by-verse Bible study, QR codes, map panels and static maps. | 46 types, 33 functions and methods |
+| [Data display & maps](comps-display.md) | Avatars and avatar stacks, stat tiles, stock tickers, the compass, clocks, countdowns, alarms, timers and Do Not Disturb settings, an audio player, an immersive picture gallery, message bubbles and threads, typing indicators, reaction bars, polls, threaded discussions, expandable text, Bible verses and verse-by-verse Bible study, QR codes, map panels and static maps. | 49 types, 36 functions and methods |
 | [Charts](comps-charts.md) | Sparklines, line, area, bar and scatter charts, histograms, heatmaps and calendar heatmaps, donuts and pies, gauges, candlesticks, funnels, radars and audio waveforms, drawn on core.Canvas. | 22 types, 17 functions and methods |
 
 ## Index
@@ -162,7 +162,7 @@ Package comps's reference is split into 8 topic pages by source file. The index 
     - [`type Spinner`](comps-overlays.md#type-spinner)
     - [`type SpinnerSize`](comps-overlays.md#type-spinnersize)
 - [Data display & maps](comps-display.md)
-    - [Constants](comps-display.md#constants) — `ConcernAudioPlayerNoTrack`, `ConcernBibleStudyInert`, `ConcernBibleStudyNoVerses`, `ConcernBibleVerseEmpty`, `ConcernCountdownUntilUnset`, `ConcernDiscussionReplyTargetMissing`, `ConcernGalleryFrozen`, `ConcernNoMapProvider`, `ConcernPollInert`, `ConcernQRDataTooLong`, `ConcernReactionBarInert`, `ConcernStopwatchSinceUnset`, and 13 more
+    - [Constants](comps-display.md#constants) — `ConcernAudioPlayerNoTrack`, `ConcernBibleStudyInert`, `ConcernBibleStudyNoVerses`, `ConcernBibleVerseEmpty`, `ConcernCountdownUntilUnset`, `ConcernDiscussionReplyTargetMissing`, `ConcernDoNotDisturbInert`, `ConcernGalleryFrozen`, `ConcernNoMapProvider`, `ConcernPollInert`, `ConcernQRDataTooLong`, `ConcernReactionBarInert`, and 15 more
     - [`func FitRegion`](comps-display.md#func-fitregion)
     - [`func GoogleMapsHandoff`](comps-display.md#func-googlemapshandoff)
     - [`func OSMStaticMap`](comps-display.md#func-osmstaticmap)
@@ -184,6 +184,7 @@ Package comps's reference is split into 8 topic pages by source file. The index 
     - [`type DigitalClock`](comps-display.md#type-digitalclock)
     - [`type Discussion`](comps-display.md#type-discussion)
     - [`type DiscussionComment`](comps-display.md#type-discussioncomment)
+    - [`type DoNotDisturbSettings`](comps-display.md#type-donotdisturbsettings)
     - [`type ECLevel`](comps-display.md#type-eclevel)
     - [`type ExpandableText`](comps-display.md#type-expandabletext)
     - [`type Gallery`](comps-display.md#type-gallery)
@@ -215,6 +216,8 @@ Package comps's reference is split into 8 topic pages by source file. The index 
     - [`type StockTicker`](comps-display.md#type-stockticker)
     - [`type Stopwatch`](comps-display.md#type-stopwatch)
     - [`type ThreadMessage`](comps-display.md#type-threadmessage)
+    - [`type Timer`](comps-display.md#type-timer)
+    - [`type TimerRinging`](comps-display.md#type-timerringing)
     - [`type TypingIndicator`](comps-display.md#type-typingindicator)
 - [Charts](comps-charts.md)
     - [Constants](comps-charts.md#constants) — `ConcernFunnelChartStageGrows`, `ConcernRadarChartTooFewAxes`

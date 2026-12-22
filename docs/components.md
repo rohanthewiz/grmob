@@ -4314,7 +4314,8 @@ quietly. And moving `Until` forward re-arms it, so a restart is
 `OnDone` is a display-grade signal, not a scheduler: it only fires while the
 widget is rendered and the app is running, and it is late by up to one tick.
 Something that must happen whether or not anyone is looking belongs in the
-[`alarm`](api/alarm.md) package and `hooks.UseAlarms`.
+[`alarm`](api/alarm.md) package and `hooks.UseAlarms`, or, for a length of
+time instead of a time of day, in [`Timer`](#timer).
 
 **The stopwatch's two numbers belong to the caller.** A stopwatch that knew
 only when it started could not be paused — the instant the finger lifts is
@@ -4353,6 +4354,95 @@ up", "1 minute 15 seconds elapsed" — for `DigitalClock`'s reason: read as
 text, "4:12" is punctuation. The label is not a live region, so nothing is
 announced every second; a caller who wants that puts the timer beside its own
 `core.RoleStatus` text.
+
+## Timer
+
+A countdown timer the user sets, starts, pauses and is rung by, with an option
+to keep the phone in Do Not Disturb for as long as it runs. It is the alarm's
+counterpart for a length of time, in the same three pieces:
+
+| Piece | Does |
+|---|---|
+| [`timer.Timer`](api/timer.md) | the value and its arithmetic: start, pause, extend, what is left |
+| `hooks.UseTimer` | rings when it is done, hands it to the OS while the app is away, turns Do Not Disturb on and off |
+| `comps.Timer`, `comps.TimerRinging` | draw it, and the panel for when it is up |
+
+```go
+t := core.NewState(ctx, timer.Timer{ID: "tea", Label: "Tea", Length: 4 * time.Minute})
+ringer := hooks.UseTimer(ctx, t.Get(), hooks.TimerOptions{
+    Haptics: true,
+    Notify:  true,
+    OnDone:  func(timer.Timer) { t.Set(t.Get().Reset()) },
+})
+if done, ringing := ringer.Ringing(); ringing {
+    return comps.TimerRinging{Timer: done, OnStop: ringer.Dismiss}
+}
+return comps.Timer{
+    Timer:              t.Get(),
+    OnChange:           t.Set,
+    DoNotDisturbAccess: ringer.DoNotDisturbAccess(),
+}
+```
+
+**Every control is one assignment.** `OnChange` receives the timer that should
+replace this one, whichever control was used, so it is a plain setter. Nothing
+counts down: a running timer holds the moment it ends, and a paused one holds
+what was left. A slow frame, a locked phone or a restarted app costs it no
+time, and saving a timer is saving a struct.
+
+**Put `UseTimer` where the app is always mounted.** The ring and the Do Not
+Disturb session belong to the hook and not to the widget, so a timer whose hook
+lives at the app's root survives leaving the screen that shows it. Closing the
+hook ends the session.
+
+**`Timer` holds a hook**, the one-second tick, so render it on every pass and
+not inside `core.If`. `TimerRinging` and `DoNotDisturbSettings` hold none.
+
+Other notes:
+
+- `Presets` are the one-tap lengths; nil offers 1, 5, 10, 15 and 30 minutes and
+  an hour, and an empty slice offers none. The three pickers reach 23:59:59.
+- `AddTime` is the middle button of a timer under way: one minute unless set,
+  and negative leaves it out. It adds to what is left and not to `Length`, so
+  Cancel goes back to the length that was chosen.
+- With `Notify`, a timer that ends while the app is away rings as a scheduled
+  notification, and as an alarm where `permission.Alarms` allows.
+- A saved timer whose end passed while the app was closed is reported to
+  `OnDone` and does not ring late.
+
+## DoNotDisturbSettings
+
+The switch and the two choices behind a
+[`core.DoNotDisturb`](api/core-device.md): what calls and messages do, for each
+of two groups of people, while Do Not Disturb is on. `comps.Timer` draws one for
+the timer's own setting, and it stands alone for an app that calls
+`core.SetDoNotDisturb` itself.
+
+```go
+comps.DoNotDisturbSettings{
+    Value:    quiet.Get(),
+    OnChange: quiet.Set,
+    Access:   hooks.UsePermissionLive(ctx, permission.DoNotDisturb),
+}
+```
+
+| Group | Who | Each can |
+|---|---|---|
+| Priority | contacts the user starred, and conversations they marked as priority | Vibrate or be Silent |
+| Others | everyone else, unknown numbers included | Vibrate or be Silent |
+
+**One choice can move the other.** Android cannot let Others through while it
+holds Priority back, because it describes who may interrupt as nested sets:
+nobody, starred contacts, anyone. So of the four combinations three exist.
+Choosing Silent for Priority silences Others too, and choosing Vibrate for
+Others makes Priority vibrate. The rows always show what the phone will do.
+
+**Only Android can do it.** iOS and browsers have no such API, so
+`permission.DoNotDisturb` is `Unavailable` there: this widget draws its switch
+disabled and says why, and `comps.Timer` leaves the section out. On Android the
+user grants access once, on a Settings page; until then the widget shows a
+button that opens it. See
+[Do Not Disturb](platforms/native.md#do-not-disturb) for what the phone does.
 
 ## AudioPlayer
 

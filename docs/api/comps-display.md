@@ -4,13 +4,13 @@
 import "github.com/rohanthewiz/grmob/comps"
 ```
 
-Avatars and avatar stacks, stat tiles, stock tickers, the compass, clocks, countdowns and alarms, an audio player, an immersive picture gallery, message bubbles and threads, typing indicators, reaction bars, polls, threaded discussions, expandable text, Bible verses and verse-by-verse Bible study, QR codes, map panels and static maps.
+Avatars and avatar stacks, stat tiles, stock tickers, the compass, clocks, countdowns, alarms, timers and Do Not Disturb settings, an audio player, an immersive picture gallery, message bubbles and threads, typing indicators, reaction bars, polls, threaded discussions, expandable text, Bible verses and verse-by-verse Bible study, QR codes, map panels and static maps.
 
-One of 8 topic pages of [package comps](comps.md), which has the package overview and an index of every topic. This page documents the declarations in `comps/avatar.go`, `comps/avatar_stack.go`, `comps/stat_tile.go`, `comps/stock_ticker.go`, `comps/compass.go`, `comps/clock.go`, `comps/timers.go`, `comps/alarm.go`, `comps/audio_player.go`, `comps/gallery.go`, `comps/message_bubble.go`, `comps/message_thread.go`, `comps/typing_indicator.go`, `comps/reaction_bar.go`, `comps/poll.go`, `comps/expandable_text.go`, `comps/qr_code.go`, `comps/map_panel.go`, `comps/static_map.go`, `comps/bible_verse.go`, `comps/bible_study.go`, `comps/discussion.go`.
+One of 8 topic pages of [package comps](comps.md), which has the package overview and an index of every topic. This page documents the declarations in `comps/avatar.go`, `comps/avatar_stack.go`, `comps/stat_tile.go`, `comps/stock_ticker.go`, `comps/compass.go`, `comps/clock.go`, `comps/timers.go`, `comps/alarm.go`, `comps/timer.go`, `comps/do_not_disturb.go`, `comps/audio_player.go`, `comps/gallery.go`, `comps/message_bubble.go`, `comps/message_thread.go`, `comps/typing_indicator.go`, `comps/reaction_bar.go`, `comps/poll.go`, `comps/expandable_text.go`, `comps/qr_code.go`, `comps/map_panel.go`, `comps/static_map.go`, `comps/bible_verse.go`, `comps/bible_study.go`, `comps/discussion.go`.
 
 ## Index
 
-- [Constants](#constants) — `ConcernAudioPlayerNoTrack`, `ConcernBibleStudyInert`, `ConcernBibleStudyNoVerses`, `ConcernBibleVerseEmpty`, `ConcernCountdownUntilUnset`, `ConcernDiscussionReplyTargetMissing`, `ConcernGalleryFrozen`, `ConcernNoMapProvider`, `ConcernPollInert`, `ConcernQRDataTooLong`, `ConcernReactionBarInert`, `ConcernStopwatchSinceUnset`, and 13 more
+- [Constants](#constants) — `ConcernAudioPlayerNoTrack`, `ConcernBibleStudyInert`, `ConcernBibleStudyNoVerses`, `ConcernBibleVerseEmpty`, `ConcernCountdownUntilUnset`, `ConcernDiscussionReplyTargetMissing`, `ConcernDoNotDisturbInert`, `ConcernGalleryFrozen`, `ConcernNoMapProvider`, `ConcernPollInert`, `ConcernQRDataTooLong`, `ConcernReactionBarInert`, and 15 more
 - [`func FitRegion`](#func-fitregion)
 - [`func GoogleMapsHandoff`](#func-googlemapshandoff)
 - [`func OSMStaticMap`](#func-osmstaticmap)
@@ -44,6 +44,8 @@ One of 8 topic pages of [package comps](comps.md), which has the package overvie
 - [`type Discussion`](#type-discussion)
     - [`func (Discussion) Render`](#func-discussion-render)
 - [`type DiscussionComment`](#type-discussioncomment)
+- [`type DoNotDisturbSettings`](#type-donotdisturbsettings)
+    - [`func (DoNotDisturbSettings) Render`](#func-donotdisturbsettings-render)
 - [`type ECLevel`](#type-eclevel)
 - [`type ExpandableText`](#type-expandabletext)
     - [`func (ExpandableText) Render`](#func-expandabletext-render)
@@ -88,6 +90,10 @@ One of 8 topic pages of [package comps](comps.md), which has the package overvie
 - [`type Stopwatch`](#type-stopwatch)
     - [`func (Stopwatch) Render`](#func-stopwatch-render)
 - [`type ThreadMessage`](#type-threadmessage)
+- [`type Timer`](#type-timer)
+    - [`func (Timer) Render`](#func-timer-render)
+- [`type TimerRinging`](#type-timerringing)
+    - [`func (TimerRinging) Render`](#func-timerringing-render)
 - [`type TypingIndicator`](#type-typingindicator)
     - [`func (TypingIndicator) Render`](#func-typingindicator-render)
 
@@ -235,6 +241,14 @@ const ConcernDiscussionReplyTargetMissing = "discussion-reply-target-missing"
 
 <small>[comps/discussion.go:13](https://github.com/rohanthewiz/grmob/blob/master/comps/discussion.go#L13)</small>
 
+ConcernDoNotDisturbInert is raised, in debug builds only, when a DoNotDisturbSettings has no OnChange: the switch and the choices take a tap and nothing moves.
+
+```go
+const ConcernDoNotDisturbInert = "do-not-disturb-inert"
+```
+
+<small>[comps/do_not_disturb.go:11](https://github.com/rohanthewiz/grmob/blob/master/comps/do_not_disturb.go#L11)</small>
+
 ConcernGalleryFrozen is raised, in debug builds only, when a Gallery is Controlled but has no OnChange. Every control then asks for a change that nobody makes, so the arrows, the dots, the flip and the zoom all look live and do nothing.
 
 ```go
@@ -282,6 +296,14 @@ const ConcernStopwatchSinceUnset = "stopwatch-since-unset"
 ```
 
 <small>[comps/timers.go:27](https://github.com/rohanthewiz/grmob/blob/master/comps/timers.go#L27)</small>
+
+ConcernTimerInert is raised, in debug builds only, when a Timer has no OnChange. Start is then a button that does nothing, and every other control with it.
+
+```go
+const ConcernTimerInert = "timer-inert"
+```
+
+<small>[comps/timer.go:17](https://github.com/rohanthewiz/grmob/blob/master/comps/timer.go#L17)</small>
 
 ## Functions
 
@@ -1479,6 +1501,82 @@ type DiscussionComment struct {
 DiscussionComment is one comment and the replies under it.
 
 <small>[comps/discussion.go:16](https://github.com/rohanthewiz/grmob/blob/master/comps/discussion.go#L16)</small>
+
+### type DoNotDisturbSettings
+
+```go
+type DoNotDisturbSettings struct {
+	// Value is the setting shown.
+	Value core.DoNotDisturb
+
+	// OnChange receives the whole new setting on every change.
+	OnChange func(core.DoNotDisturb)
+
+	// Access is permission.DoNotDisturb's status; see "Access".
+	Access permission.Status
+
+	// OnRequestAccess is called by the button shown when access is refused.
+	// Nil asks with permission.Request, which opens the Settings page.
+	OnRequestAccess func()
+
+	// Style is applied to the outer column after its defaults.
+	Style []core.StyleProp
+}
+```
+
+DoNotDisturbSettings edits a core.DoNotDisturb: a switch, and while it is on, Vibrate or Silent for each of the two contact groups.
+
+	comps.DoNotDisturbSettings{
+	    Value:    quiet.Get(),
+	    OnChange: quiet.Set,
+	    Access:   hooks.UsePermissionLive(ctx, permission.DoNotDisturb),
+	}
+
+	┌ Column ──────────────────────────────────────────┐
+	│  Do Not Disturb                          ( ●──)  │  SwitchRow
+	│  Starred contacts vibrate, others are silent     │
+	│                                                  │  ─┐
+	│  Priority                 [ Vibrate ][ Silent ]  │   │
+	│  Starred contacts                                │   │ while On
+	│  Others                   [ Vibrate ][ Silent ]  │   │
+	│  Everyone else                                   │  ─┘
+	│  This app needs access to …   [Allow in Settings]│  while On and refused
+	└──────────────────────────────────────────────────┘
+
+comps.Timer draws one for the timer's own setting. It stands alone for an app that holds calls for some other reason and calls core.SetDoNotDisturb itself.
+
+#### It edits a value and turns nothing on
+
+The widget is controlled and has no hooks, so it may be rendered conditionally. What it draws is what the app asked for; hooks.UseTimer or core.SetDoNotDisturb is what tells the phone.
+
+#### One choice can move the other
+
+Priority contacts are never quieter than everyone else, because the platform has no such setting (core/donotdisturb.go). So choosing Vibrate for Others moves Priority to Vibrate, and choosing Silent for Priority moves Others to Silent. OnChange receives both at once, and the rows always show what the phone will do.
+
+#### Access
+
+Android lets an app do this only after the user allows it on a Settings page. Pass permission.DoNotDisturb's status and the widget says what is missing: a refusal adds a line and a button that opens the page, and a platform with no such capability (iOS, browsers) draws the switch disabled with the reason under it. Left at its zero value, no claim is made.
+
+#### Accessibility
+
+The switch is SwitchRow's, named by the title with the summary as its hint. Each choice is a toggle button named with its group ("Priority, Vibrate"), since "Vibrate" alone is said twice on this screen.
+
+#### Theme roles read
+
+	Rows       SwitchRow's and ListRow's: Typography.Body and Caption
+	Choices    Chip's
+	Refusal    Typography.Caption, Colors.TextSecondary
+	Gaps       Spacing.SM
+
+<small>[comps/do_not_disturb.go:70](https://github.com/rohanthewiz/grmob/blob/master/comps/do_not_disturb.go#L70)</small>
+
+#### func (DoNotDisturbSettings) Render
+
+```go
+func (d DoNotDisturbSettings) Render(ctx *core.Context) *core.Node
+```
+
+<small>[comps/do_not_disturb.go:88](https://github.com/rohanthewiz/grmob/blob/master/comps/do_not_disturb.go#L88)</small>
 
 ### type ECLevel
 
@@ -3243,6 +3341,148 @@ type ThreadMessage struct {
 ThreadMessage is one message in a MessageThread.
 
 <small>[comps/message_thread.go:6](https://github.com/rohanthewiz/grmob/blob/master/comps/message_thread.go#L6)</small>
+
+### type Timer
+
+```go
+type Timer struct {
+	// Timer is the timer shown.
+	Timer timer.Timer
+
+	// OnChange receives the timer that should replace it. Nil reports
+	// ConcernTimerInert.
+	OnChange func(timer.Timer)
+
+	// Presets are the one-tap lengths. Nil offers 1, 5, 10, 15 and 30 minutes
+	// and an hour; an empty, non-nil slice offers none.
+	Presets []time.Duration
+
+	// AddTime is what the middle button adds to a timer under way. Zero is one
+	// minute; negative leaves the button out.
+	AddTime time.Duration
+
+	// DoNotDisturbAccess is the platform's answer about
+	// permission.DoNotDisturb; hooks.TimerRinger.DoNotDisturbAccess has it.
+	DoNotDisturbAccess permission.Status
+
+	// HideDoNotDisturb leaves the Do Not Disturb section out.
+	HideDoNotDisturb bool
+
+	// Size is the digits' font size in px; 0 means 56, as in AlarmRinging.
+	Size float64
+
+	// Style is applied to the outer column after its defaults.
+	Style []core.StyleProp
+}
+```
+
+Timer sets, runs and controls one timer, with an option to keep the phone in Do Not Disturb for as long as it runs.
+
+	t := core.NewState(ctx, timer.Timer{ID: "tea", Label: "Tea", Length: 4 * time.Minute})
+	ringer := hooks.UseTimer(ctx, t.Get(), hooks.TimerOptions{
+	    Haptics: true, Notify: true,
+	    OnDone:  func(timer.Timer) { t.Set(t.Get().Reset()) },
+	})
+	comps.Timer{Timer: t.Get(), OnChange: t.Set, DoNotDisturbAccess: ringer.DoNotDisturbAccess()}
+
+	idle                                  running / paused
+	┌───────────────────────────────┐     ┌───────────────────────────────┐
+	│              Tea              │     │              Tea              │
+	│ [0 hr ▾] [4 min ▾] [0 sec ▾]  │     │             3:42              │
+	│ (1 min)(5 min)(10 min) …      │     │ [ Pause ][ +1 min ][ Cancel ] │
+	│ [           Start           ] │     │                               │
+	│ Do Not Disturb         ( ●─)  │     │ Do Not Disturb         ( ●─)  │
+	│ …                             │     │ …                             │
+	└───────────────────────────────┘     └───────────────────────────────┘
+
+It is AlarmRow's counterpart for a length instead of a time of day, and it divides the work the same way: package timer is the arithmetic, hooks.UseTimer rings and drives Do Not Disturb, and this widget draws the value and reports the next one. TimerRinging is the panel for when it is up.
+
+#### Every control is one assignment
+
+The caller holds a timer.Timer, and each control calls OnChange with the timer that should replace it: Start's is Timer.Start(now), a preset's is the same timer with another Length. So OnChange is a setter, the app can save what it is given, and a timer started from somewhere else shows here.
+
+#### It holds a hook, so it is not conditional-safe
+
+A running timer has to be redrawn each second, so the widget owns a tick, as Countdown does, and the same rule follows: render it on every pass, in a stable position. The tick runs only while the timer does. Ringing is not this widget's job and does not depend on it being on screen.
+
+#### Do Not Disturb
+
+The section is a DoNotDisturbSettings over the timer's own DoNotDisturb, and its doc covers the contact groups and the access it needs. It stays usable while the timer runs; hooks.UseTimer applies a change at once. It is left out where the platform has no such thing (DoNotDisturbAccess is Unavailable: iOS and browsers), because a switch no one can ever turn on is clutter in a timer. Set HideDoNotDisturb to leave it out everywhere.
+
+#### Accessibility
+
+The digits are one element that says the time in words ("3 minutes 42 seconds remaining"), for the reason Countdown gives, and are not a live region. The three length pickers are named Hours, Minutes and Seconds and sit in a group named "Timer length" that says the whole of it.
+
+#### Theme roles read
+
+	Label      Typography.Subtitle, Colors.TextSecondary
+	Digits     Colors.TextPrimary
+	Pickers    Components.Input, through core.Select
+	Presets    Chip's
+	Gaps       Spacing.SM and MD
+
+<small>[comps/timer.go:87](https://github.com/rohanthewiz/grmob/blob/master/comps/timer.go#L87)</small>
+
+#### func (Timer) Render
+
+```go
+func (w Timer) Render(ctx *core.Context) *core.Node
+```
+
+<small>[comps/timer.go:117](https://github.com/rohanthewiz/grmob/blob/master/comps/timer.go#L117)</small>
+
+### type TimerRinging
+
+```go
+type TimerRinging struct {
+	// Timer is the one that finished, from TimerRinger.Ringing.
+	Timer timer.Timer
+
+	OnStop func()
+
+	// OnRepeat runs the timer again. Nil leaves the button out. The caller
+	// answers the ring as well as restarting: ringer.Dismiss, then
+	// t.Set(t.Get().Reset().Start(time.Now())).
+	OnRepeat func()
+
+	// Style is applied last, to the panel.
+	Style []core.StyleProp
+}
+```
+
+TimerRinging is the panel a timer puts up when it is done.
+
+	ringer := hooks.UseTimer(ctx, t.Get(), opts)
+	done, ringing := ringer.Ringing()
+	core.If(ringing, comps.TimerRinging{Timer: done, OnStop: ringer.Dismiss})
+
+	          ┌───────────────────────┐
+	          │       Time's up       │   display size
+	          │      Tea · 4 min      │   label and length
+	          │                       │
+	          │ [        Stop       ] │   filled
+	          │ [       Repeat      ] │   outlined, with OnRepeat
+	          └───────────────────────┘
+
+It has no hooks, so unlike Timer it may be rendered conditionally, and is meant to be.
+
+#### Why Stop is the big button
+
+AlarmRinging makes Snooze the easy target because dismissing an alarm by mistake costs the morning. A timer has done its job when it rings, the person is awake, and what they want is quiet.
+
+#### Accessibility
+
+The panel is an alert (core.RoleAlert) named by a sentence, "Time's up, Tea, 4 minutes", so a reader announces it as it appears. The words inside are hidden so they are not read twice.
+
+<small>[comps/timer.go:356](https://github.com/rohanthewiz/grmob/blob/master/comps/timer.go#L356)</small>
+
+#### func (TimerRinging) Render
+
+```go
+func (r TimerRinging) Render(ctx *core.Context) *core.Node
+```
+
+<small>[comps/timer.go:371](https://github.com/rohanthewiz/grmob/blob/master/comps/timer.go#L371)</small>
 
 ### type TypingIndicator
 

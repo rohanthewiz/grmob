@@ -154,6 +154,9 @@ object Permissions {
         // permission below 14 and a special app access from 14, never a
         // dialog. Answered by [alarmStatus].
         "alarms" to emptyArray(),
+        // And again: Do Not Disturb access is a Settings switch on every
+        // release. Answered by DoNotDisturb.accessStatus.
+        "do_not_disturb" to emptyArray(),
     )
 
     private var activity: ComponentActivity? = null
@@ -326,6 +329,14 @@ object Permissions {
             send(kind, current)
             return
         }
+        // Do Not Disturb: a Settings page once more. The page for this one app
+        // exists from 11 but its action is not public API, so it is tried and
+        // the public list of apps is the fallback.
+        if (kind == "do_not_disturb") {
+            if (current == "denied") openDoNotDisturbSettings(host)
+            send(kind, current)
+            return
+        }
         // A kind with no runtime permission (notifications below 13) has no
         // dialog either: launching an empty request would answer "denied"
         // whatever the switch says, so the current status is the answer.
@@ -360,6 +371,7 @@ object Permissions {
         }
         if (app != null && kind == "exact_alarms") return exactAlarmStatus(app)
         if (app != null && kind == "alarms") return alarmStatus(app)
+        if (app != null && kind == "do_not_disturb") return DoNotDisturb.accessStatus(app)
         val host = activity ?: return "unavailable"
         if (wanted.isEmpty() || !declared(host, wanted)) return "unavailable"
 
@@ -408,6 +420,26 @@ object Permissions {
         !Notifications.alarmsDeclared(context) -> "unavailable"
         Notifications.canUseFullScreenIntent(context) -> "granted"
         else -> "denied"
+    }
+
+    /**
+     * Opens the Settings page where Do Not Disturb access is granted: this
+     * app's own where the system has one, else the list of every app that
+     * declares it. A device with neither is logged; the status already sent is
+     * still true.
+     */
+    private fun openDoNotDisturbSettings(host: ComponentActivity) {
+        val own = Intent("android.settings.NOTIFICATION_POLICY_ACCESS_DETAIL_SETTINGS",
+            Uri.parse("package:" + host.packageName))
+        val list = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+        for (page in listOf(own, list)) {
+            try {
+                host.startActivity(page)
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "cannot open ${page.action}", e)
+            }
+        }
     }
 
     /**

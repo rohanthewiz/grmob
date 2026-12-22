@@ -883,6 +883,10 @@ object Notifications {
  */
 class NotificationAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // A timer's Do Not Disturb ends at the moment its notification is due,
+        // on an alarm of its own that may arrive second; a post made before it
+        // would be made silently. See "It has to end" on DoNotDisturb.
+        DoNotDisturb.endIfDue(context.applicationContext)
         Notifications.postScheduled(context, intent)
     }
 }
@@ -912,14 +916,19 @@ class NotificationActionReceiver : BroadcastReceiver() {
 class NotificationBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED ->
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                // First, so a session that ran out while the phone was off is
+                // over before the notifications that came due are posted.
+                DoNotDisturb.rearm(context.applicationContext)
                 Notifications.rearm(context)
+            }
             // A grant of exact alarms (see "An exact-alarm grant"): inexact
             // alarms set before it become exact, and a running Go app's
             // permission record hears it, with or without an Activity on
             // screen. The literal rather than
             // AlarmManager's constant, which only exists from API 31.
             "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" -> {
+                DoNotDisturb.rearm(context.applicationContext)
                 Notifications.rearm(context)
                 Permissions.recheckExactAlarms()
             }

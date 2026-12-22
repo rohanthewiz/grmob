@@ -212,8 +212,8 @@ var Packages = []Pkg{
 		}, {
 			Slug:  "device",
 			Title: "Device services",
-			Blurb: "Audio, the camera and taking a photo, clipboard, the share sheet, haptics, local notifications, compass heading, location, maps, the app lifecycle, and the window's size and fold.",
-			Files: []string{"audio.go", "camera.go", "barcode.go", "photo.go", "clipboard.go", "share.go", "haptics.go", "notifications.go", "heading.go", "location.go", "mapview.go", "lifecycle.go", "window.go"},
+			Blurb: "Audio, the camera and taking a photo, clipboard, the share sheet, haptics, local notifications, Do Not Disturb, compass heading, location, maps, the app lifecycle, and the window's size and fold.",
+			Files: []string{"audio.go", "camera.go", "barcode.go", "photo.go", "clipboard.go", "share.go", "haptics.go", "notifications.go", "donotdisturb.go", "heading.go", "location.go", "mapview.go", "lifecycle.go", "window.go"},
 		}},
 	},
 	{
@@ -283,8 +283,8 @@ var Packages = []Pkg{
 		}, {
 			Slug:  "display",
 			Title: "Data display & maps",
-			Blurb: "Avatars and avatar stacks, stat tiles, stock tickers, the compass, clocks, countdowns and alarms, an audio player, an immersive picture gallery, message bubbles and threads, typing indicators, reaction bars, polls, threaded discussions, expandable text, Bible verses and verse-by-verse Bible study, QR codes, map panels and static maps.",
-			Files: []string{"avatar.go", "avatar_stack.go", "stat_tile.go", "stock_ticker.go", "compass.go", "clock.go", "timers.go", "alarm.go", "audio_player.go", "gallery.go", "message_bubble.go", "message_thread.go", "typing_indicator.go", "reaction_bar.go", "poll.go", "expandable_text.go", "qr_code.go",
+			Blurb: "Avatars and avatar stacks, stat tiles, stock tickers, the compass, clocks, countdowns, alarms, timers and Do Not Disturb settings, an audio player, an immersive picture gallery, message bubbles and threads, typing indicators, reaction bars, polls, threaded discussions, expandable text, Bible verses and verse-by-verse Bible study, QR codes, map panels and static maps.",
+			Files: []string{"avatar.go", "avatar_stack.go", "stat_tile.go", "stock_ticker.go", "compass.go", "clock.go", "timers.go", "alarm.go", "timer.go", "do_not_disturb.go", "audio_player.go", "gallery.go", "message_bubble.go", "message_thread.go", "typing_indicator.go", "reaction_bar.go", "poll.go", "expandable_text.go", "qr_code.go",
 				"map_panel.go", "static_map.go", "bible_verse.go", "bible_study.go", "discussion.go"},
 		}, {
 			Slug:  "charts",
@@ -298,6 +298,11 @@ var Packages = []Pkg{
 		Dir:   "alarm",
 		Group: "Widgets",
 		Blurb: "Alarm clock arithmetic: when an alarm next rings, and whether it fell due between two checks.",
+	},
+	{
+		Dir:   "timer",
+		Group: "Widgets",
+		Blurb: "Countdown timer arithmetic: starting, pausing, extending and what is left, as a value an app can save.",
 	},
 	{
 		Dir:   "forms",

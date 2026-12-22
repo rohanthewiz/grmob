@@ -194,6 +194,22 @@ const (
 	// alarm is a notification; on iOS AlarmKit's authorization is the whole
 	// answer.
 	Alarms Permission = "alarms"
+
+	// DoNotDisturb is turning the phone's Do Not Disturb on and off
+	// (core.SetDoNotDisturb, which hooks.UseTimer calls for a timer that asks
+	// for it).
+	//
+	// Only Android has it, and there it is a Settings switch ("Do Not Disturb
+	// access") rather than a dialog. So, like ExactAlarms, the answer is
+	// Granted or Denied and never Prompt, Request opens the page, and
+	// UsePermissionLive hears the change when the user comes back.
+	//
+	//	iOS       Unavailable. Focus is the user's to switch; no API lets an
+	//	          app turn it on.
+	//	Android   NotificationManager.isNotificationPolicyAccessGranted().
+	//	          ACCESS_NOTIFICATION_POLICY not declared: Unavailable.
+	//	Browser   Unavailable.
+	DoNotDisturb Permission = "do_not_disturb"
 )
 
 // Permissions returns every declared Permission, in declaration order.
@@ -203,7 +219,7 @@ const (
 // has no arm for a permission drops it silently, which on this bridge is
 // indistinguishable from a user who has not answered yet.
 func Permissions() []Permission {
-	return []Permission{Camera, Location, Storage, Microphone, Notifications, ExactAlarms, Alarms}
+	return []Permission{Camera, Location, Storage, Microphone, Notifications, ExactAlarms, Alarms, DoNotDisturb}
 }
 
 // Status is what the platform says about one Permission.

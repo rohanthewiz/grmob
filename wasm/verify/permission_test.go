@@ -126,13 +126,13 @@ func TestABrowserRequestReadsBeforeAndAfterItAsks(t *testing.T) {
 		}
 	}
 
-	// storage and alarms never reach the query: neither has a descriptor, so
-	// the read would be a round trip to an answer this file already knows, and
-	// prompt() has no arm for either — a request that fell through would never
-	// be answered.
-	if !strings.Contains(src, `if (kind === "storage" || kind === "alarms") {`) {
-		t.Error("grmob-runtime.js: a storage or alarms request no longer short-circuits " +
-			"ahead of the query — there is no descriptor for either, so the read cannot " +
+	// storage, alarms and do_not_disturb never reach the query: none has a
+	// descriptor, so the read would be a round trip to an answer this file
+	// already knows, and prompt() has no arm for any of them — a request that
+	// fell through would never be answered.
+	if !strings.Contains(src, `if (kind === "storage" || kind === "alarms" || kind === "do_not_disturb") {`) {
+		t.Error("grmob-runtime.js: a storage, alarms or do_not_disturb request no longer short-circuits " +
+			"ahead of the query — there is no descriptor for any of them, so the read cannot " +
 			"answer and the request would fall through to a prompt() with no arm")
 	}
 }

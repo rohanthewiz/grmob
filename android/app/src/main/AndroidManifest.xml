@@ -74,6 +74,11 @@
     <!-- Lets NotificationBootReceiver re-arm scheduled notifications after a
          reboot. A normal permission: granted at install, never prompted. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- permission.DoNotDisturb, which core.SetDoNotDisturb needs
+         (app/DoNotDisturb.kt). Declaring it only puts the app on the "Do Not
+         Disturb access" page in Settings; the user grants it there, and until
+         they do every call it guards is refused. -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <!-- permission.Alarms (app/Notifications.kt, "Alarms"): an alarm
          notification opens the app over the lock screen when the device is
          locked or asleep. Android 14+ grants it at install only to apps whose
@@ -186,6 +191,13 @@
              Not exported, for the same reason as the receiver above. -->
         <receiver
             android:name=".NotificationActionReceiver"
+            android:exported="false" />
+
+        <!-- Ends a Do Not Disturb session at its time (DoNotDisturb.kt),
+             including into a process the system started for it. Not exported:
+             only this app's own PendingIntent reaches it. -->
+        <receiver
+            android:name=".DoNotDisturbReceiver"
             android:exported="false" />
 
         <!-- Re-arms scheduled notifications after a reboot or an update, both

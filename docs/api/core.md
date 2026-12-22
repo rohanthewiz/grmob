@@ -55,7 +55,7 @@ Package core's reference is split into 11 topic pages by source file. The index 
 | [Events & focus](core-events.md) | Event props and swipes, host and system events, focus refs and focus order, and scrolling a node into view. | 3 types, 25 functions and methods |
 | [Navigation & overlays](core-navigation.md) | The navigator stack, modals, toasts, deep links and opening URLs. | 4 types, 19 functions and methods |
 | [Accessibility](core-accessibility.md) | Roles, selected, expanded and current states, value ranges and the accessibility audit. | 13 types, 20 functions and methods |
-| [Device services](core-device.md) | Audio, the camera and taking a photo, clipboard, the share sheet, haptics, local notifications, compass heading, location, maps, the app lifecycle, and the window's size and fold. | 29 types, 86 functions and methods |
+| [Device services](core-device.md) | Audio, the camera and taking a photo, clipboard, the share sheet, haptics, local notifications, Do Not Disturb, compass heading, location, maps, the app lifecycle, and the window's size and fold. | 31 types, 92 functions and methods |
 
 ## Index
 
@@ -470,10 +470,12 @@ Package core's reference is split into 11 topic pages by source file. The index 
     - [`func ReceiveLifecycle`](core-device.md#func-receivelifecycle)
     - [`func ReceiveLocation`](core-device.md#func-receivelocation)
     - [`func ReceiveWindow`](core-device.md#func-receivewindow)
+    - [`func SetDoNotDisturb`](core-device.md#func-setdonotdisturb)
     - [`func Share`](core-device.md#func-share)
     - [`func ShowUserLocation`](core-device.md#func-showuserlocation)
     - [`func StartHeading`](core-device.md#func-startheading)
     - [`func StartLocation`](core-device.md#func-startlocation)
+    - [`func StopDoNotDisturb`](core-device.md#func-stopdonotdisturb)
     - [`func StopHeading`](core-device.md#func-stopheading)
     - [`func StopLocation`](core-device.md#func-stoplocation)
     - [`func SweepNotifications`](core-device.md#func-sweepnotifications)
@@ -507,6 +509,9 @@ Package core's reference is split into 11 topic pages by source file. The index 
     - [`type CameraRef`](core-device.md#type-cameraref)
         - [`func UseCameraRef`](core-device.md#func-usecameraref)
     - [`type ColorScheme`](core-device.md#type-colorscheme)
+    - [`type DoNotDisturb`](core-device.md#type-donotdisturb)
+    - [`type DoNotDisturbAlert`](core-device.md#type-donotdisturbalert)
+        - [`func DoNotDisturbAlerts`](core-device.md#func-donotdisturbalerts)
     - [`type Fold`](core-device.md#type-fold)
     - [`type FoldOrientation`](core-device.md#type-foldorientation)
     - [`type FoldState`](core-device.md#type-foldstate)

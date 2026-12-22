@@ -23,6 +23,7 @@ import UserNotifications
 ///     notifications UNUserNotificationCenter.getNotificationSettings  (async)
 ///     exact_alarms  always "granted" — iOS has no such gate (see check)
 ///     alarms        AlarmManager.authorizationState, iOS 26+ (Alarms.swift)
+///     do_not_disturb always "unavailable" — a Focus is the user's (see check)
 ///
 /// Notifications need no usage-description key: the system prompt carries the
 /// app's name and nothing the app writes.
@@ -120,6 +121,11 @@ final class Permissions: NSObject, CLLocationManagerDelegate {
             // "unavailable" below iOS 26 and in a build without the usage key
             // (an app that did not opt in); see Alarms.status.
             send(kind, Alarms.status())
+        case "do_not_disturb":
+            // iOS has no API that turns a Focus on or changes who it lets
+            // through; an app can only read whether one is on. Said rather
+            // than left unanswered, so comps.Timer hides the option here.
+            send(kind, "unavailable")
         default: break
         }
     }
@@ -178,6 +184,9 @@ final class Permissions: NSObject, CLLocationManagerDelegate {
             // AlarmKit would refuse, and an app that did not opt in has
             // nothing to ask for.
             Alarms.request { [weak self] status in self?.send(kind, status) }
+        case "do_not_disturb":
+            // Nothing to ask for (see check).
+            send(kind, "unavailable")
         default:
             break
         }
