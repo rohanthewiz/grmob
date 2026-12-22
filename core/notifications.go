@@ -40,7 +40,9 @@ import (
 //
 //	Android   NotificationCompat on a "grmob" channel; POST_NOTIFICATIONS on 13+
 //	iOS       UNUserNotificationCenter, shown in the foreground too
-//	Browser   new Notification(title, {body, tag: id})
+//	Browser   new Notification(title, {body, tag: id}), or a service worker's
+//	          showNotification where the constructor is refused (Chrome on
+//	          Android), which needs grmob-sw.js served beside the runtime
 //	Headless  nothing (no handler registered — see SendSystemEvent)
 //
 // # What a tap means on each host

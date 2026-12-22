@@ -214,7 +214,7 @@ func TestNewScaffoldsAnAppThatBuildsAndPasses(t *testing.T) {
 		t.Fatalf("grmob new: %v", err)
 	}
 
-	for _, f := range []string{"grmob.json", ".gitignore", "wasm/main.wasm", "wasm/wasm_exec.js", "wasm/grmob-runtime.js"} {
+	for _, f := range []string{"grmob.json", ".gitignore", "wasm/main.wasm", "wasm/wasm_exec.js", "wasm/grmob-runtime.js", "wasm/grmob-sw.js"} {
 		if !fileExists(filepath.Join(dir, f)) {
 			t.Errorf("the scaffold has no %s", f)
 		}
@@ -228,12 +228,15 @@ func TestNewScaffoldsAnAppThatBuildsAndPasses(t *testing.T) {
 	if page, _ := os.ReadFile(filepath.Join(dir, "wasm", "index.html")); strings.Contains(string(page), "camera.js") {
 		t.Error("the scaffold's host page still loads camera.js")
 	}
-	// The runtime copy must be byte-identical to the module's: that identity
-	// is the point of copying it at build time.
-	want, _ := os.ReadFile(filepath.Join(abs, "wasm", "grmob-runtime.js"))
-	got, _ := os.ReadFile(filepath.Join(dir, "wasm", "grmob-runtime.js"))
-	if string(want) != string(got) {
-		t.Error("wasm/grmob-runtime.js in the app differs from the grmob module's")
+	// The runtime copies must be byte-identical to the module's: that identity
+	// is the point of copying them at build time. The two also speak to each
+	// other, so they have to come from the same grmob.
+	for _, f := range []string{"grmob-runtime.js", "grmob-sw.js"} {
+		want, _ := os.ReadFile(filepath.Join(abs, "wasm", f))
+		got, _ := os.ReadFile(filepath.Join(dir, "wasm", f))
+		if len(want) == 0 || string(want) != string(got) {
+			t.Errorf("wasm/%s in the app differs from the grmob module's", f)
+		}
 	}
 	cfg, err := readConfig(dir)
 	if err != nil || cfg.Name != "Hello" || cfg.ID != "com.example.helloapp" {

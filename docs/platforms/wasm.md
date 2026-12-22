@@ -50,8 +50,8 @@ func main() { webhost.Run(nil, app.App) } // nil: a fresh context with core.Defa
 
 `grmob new` (see [Getting Started](../getting-started.md#create-a-new-app))
 generates that file, a host page, and a `build.sh` that copies
-`grmob-runtime.js` from the grmob module in `go.mod` on every build — only
-when its content changed, because the dev server reads a changed `.js` in the
+`grmob-runtime.js` and `grmob-sw.js` from the grmob module in `go.mod` on every
+build — only when their content changed, because the dev server reads a changed `.js` in the
 served directory as a page edit. (Apps scaffolded before N-182 also copy and
 load `camera.js`; the module keeps it as an empty file so their builds keep
 working, and either line can be dropped.) The host page is the
@@ -204,14 +204,46 @@ has no store that script on its origin cannot read — the `"haptic"` system
 event plays a short `navigator.vibrate`
 pattern where the Vibration API exists (Safari has none, so every iOS
 browser is silent), the `"notification"` system event posts a `Notification`
-(tagged with its id) when the page holds the permission, reporting a click
-as the `"notification_tap"` host event, and consumers' state writes reach the
+(tagged with its id) when the page holds the permission, or on Android goes
+through [a service worker](#notifications-on-android), reporting a click as
+the `"notification_tap"` host event, and consumers' state writes reach the
 screen through the push channel. See [Native — Audio](native.md#audio),
 [Native — Lifecycle](native.md#lifecycle),
 [Native — Clipboard](native.md#clipboard),
 [Native — Keystore](native.md#keystore),
 [Native — Haptics](native.md#haptics) and
 [Native — Notifications](native.md#notifications) for the shapes.
+
+### Notifications on Android
+
+Chrome on Android throws from `new Notification(...)` and shows a banner only
+through a service worker's registration. The runtime tries the constructor,
+and when it throws, posts through **`grmob-sw.js`** instead. Serve that file
+beside `grmob-runtime.js`, from the page's own origin. `./build.sh` and a
+`grmob new` app's `build.sh` already put it there. An app scaffolded before
+this needs one more line in its `build.sh`:
+
+```sh
+sync "$grmob/wasm/grmob-sw.js" wasm/grmob-sw.js
+```
+
+Without the file a post on Android is dropped, with a console warning that
+names it. A browser that accepts the constructor never requests it.
+
+- **The worker stays out of the way.** It has no fetch handler and caches
+  nothing. Its scope is `grmob-notifications/`, a path with no pages in it, so
+  a service worker your app registers for its own pages is left alone.
+- **A banner outlives its page.** A tap focuses the tab that posted it, or the
+  tab at the same address after a reload, or opens the address again if it was
+  closed. Then `core.OnNotificationTap` hears the id, after the first render
+  when the page had to load. `core.CancelNotification` takes down a banner an
+  earlier load of the page posted.
+- **The page still has to be running to post.** This is not server push:
+  scheduled posts are still timers in the page, and a page Android has frozen
+  or discarded posts nothing.
+- **It needs a secure origin**, as every web notification does: `https`, or
+  `localhost`. A phone reaching a dev server by LAN address over plain http is
+  neither. `adb reverse tcp:8080 tcp:8080` makes it `http://localhost:8080`.
 
 ### Browser back
 

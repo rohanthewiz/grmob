@@ -4,6 +4,7 @@
 wasm/main.wasm
 wasm/wasm_exec.js
 wasm/grmob-runtime.js
+wasm/grmob-sw.js
 
 # gomobile and gobind, built from this module's graph by `grmob android|ios`.
 .grmob/

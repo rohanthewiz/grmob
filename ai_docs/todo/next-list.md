@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-190
+**Next ID:** N-191
 
 ## Open
 
@@ -1117,6 +1117,27 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-190** · raised `2026-1222-0010-n009-notifications-in-chrome-on-android` (a cats-mobile session doc) · value low
+  · closed 2026-12-22, the same session — **Notifications in Chrome on
+  Android.** It throws from `new Notification` and shows a banner only
+  through a service worker's registration, so every post there was dropped.
+  The runtime still tries the constructor, and on a throw posts through
+  `wasm/grmob-sw.js`, a new file served beside `grmob-runtime.js`.
+  `build.sh`, the site workflow and the scaffold's `build.sh` ship it; an app
+  scaffolded earlier adds one `sync` line (docs/platforms/wasm.md,
+  "Notifications on Android"), and until then its posts there stay dropped,
+  now with a console warning naming the file. The worker has no fetch
+  handler, and its scope covers no page, so an app's own worker is left
+  alone. A tap returns to the tab that posted, by client id, then to the tab
+  at the same address, then opens the page and waits for the first render.
+  cats-mobile N-009 asked for it. Held by
+  `wasm/verify/notificationworker_test.mjs`, which runs both real files
+  against a model of the browser. Seen on Chrome 153, Android 16 emulator:
+  post, replace, cancel (from a later page load too), a first post from a
+  hidden page, and a tap with the page open, reloaded, and closed with
+  Chrome killed. Not run: a physical phone, and any other browser that
+  refuses the constructor.
 
 - **N-189** · raised `2026-1221-0952-n029-peek-the-hidden-sidebar` (a cats-mobile session doc) · value low
   · closed 2026-12-21, the same session — **`comps.Drawer.Actions`**:

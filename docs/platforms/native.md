@@ -564,16 +564,19 @@ on it; a post without it is dropped by the platform, silently, on every host.
 |---|---|---|---|
 | iOS | `UNUserNotificationCenter.add`, id as the request identifier | the center's delegate, set during launch | `requestAuthorization([.alert, .sound, .badge])` |
 | Android | `NotificationCompat` on one `"grmob"` channel, id as the tag | `MainActivity` (`onCreate` for a cold launch, `onNewIntent` otherwise) | `POST_NOTIFICATIONS` on 13+; below 13 the app's notification switch |
-| Browser | `new Notification(title, {body, tag: id})` | the notification's `onclick` | `Notification.requestPermission` |
+| Browser | `new Notification(title, {body, tag: id})`; on Chrome for Android, `showNotification` from `grmob-sw.js` | the notification's `onclick`; the worker's `notificationclick` | `Notification.requestPermission` |
 
 iOS needs the delegate for more than taps: without one a notification posted
 while the app is on screen is never drawn, so `Notifications.swift` answers
 `willPresent` with a banner and becomes the delegate from `GrMobApp.init`,
 before a cold-launch tap can be delivered. Android's small icon is
 `res/drawable/ic_notification` when the app supplies one (it must be a
-monochrome drawable) and a platform drawable until then. Chrome on Android
-refuses the `Notification` constructor without a service worker, so there
-the post is silent.
+monochrome drawable) and a platform drawable until then.
+
+Chrome on Android refuses the `Notification` constructor and shows a banner
+only through a service worker. The runtime falls back to `grmob-sw.js`, which
+has to be served beside `grmob-runtime.js`; see
+[WebAssembly — Notifications on Android](wasm.md#notifications-on-android).
 
 A post happens only while the Go side runs and can still hear the news, and
 both natives end that within seconds of the app leaving the screen. iOS

@@ -59,8 +59,12 @@ const EXPORT_SHIM = "\n;globalThis.__grmobExport = GrMob;\n";
  * to be decided before the runtime is evaluated. Off by default because its
  * presence changes code paths (windowMetrics watches the window element with
  * one) that the other tests were written without.
+ *
+ * navigator is the page's, empty unless given. Most tests add to
+ * rt.sandbox.navigator afterwards; one whose API the runtime listens on from
+ * load (navigator.serviceWorker) has to pass it here.
  */
-export function loadRuntime({ mountId = "app", resizeObserver = false } = {}) {
+export function loadRuntime({ mountId = "app", resizeObserver = false, navigator = {} } = {}) {
     const dom = newDOM();
 
     // The mount point the page would have in its markup (index.html's
@@ -173,7 +177,7 @@ export function loadRuntime({ mountId = "app", resizeObserver = false } = {}) {
     // It must exist as a binding either way: the runtime reads
     // `navigator.permissions` directly, and a missing global is a
     // ReferenceError rather than the falsy value the guard expects.
-    sandbox.navigator = {};
+    sandbox.navigator = navigator;
 
     // The browser's orientation-sensor constructor. Present as a bare
     // function by default — which is a phone that needs no permission prompt,

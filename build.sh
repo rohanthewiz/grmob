@@ -48,7 +48,7 @@ chmod u+w wasm/wasm_exec.js
 # file. gzip -n leaves the name and time out of the header, so the same
 # input gives the same bytes. The two codecs run side by side; `wait PID`
 # returns that job's status, which set -e turns into a failed build.
-site_files="main.wasm wasm_exec.js grmob-runtime.js index.html"
+site_files="main.wasm wasm_exec.js grmob-runtime.js grmob-sw.js index.html"
 for f in $site_files; do
 	rm -f "wasm/$f.gz" "wasm/$f.br" "wasm/$f.gz.tmp" "wasm/$f.br.tmp"
 done

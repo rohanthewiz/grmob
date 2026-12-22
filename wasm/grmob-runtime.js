@@ -10159,7 +10159,9 @@ const GrMob = (() => {
     }
 
     function mount(jsonTree, mountPointId = "app") {
-        return withTreeApplied(() => mountTree(jsonTree, mountPointId));
+        const result = withTreeApplied(() => mountTree(jsonTree, mountPointId));
+        notifications.appMounted();
+        return result;
     }
 
     function patch(patchList) {
@@ -11780,29 +11782,6 @@ const GrMob = (() => {
         return { handle };
     })();
 
-    // The browser half of core's local notifications (core/notifications.go).
-    // One Notification object is kept per Go id: posting again under an id
-    // closes the old one first (the tag alone replaces it on most browsers,
-    // closing makes it true on all of them), and cancel has something to
-    // close. Permission is the permission object's business — the
-    // "notifications" descriptor above — and a post without it is dropped,
-    // as every host drops it. Payload keys are quoted so mobile/verify's
-    // spelling scan can see them.
-    //
-    // A post with "at" (Unix ms, future only) waits on a timer in this page:
-    // a page has no way to ask the browser to post for it later, so a
-    // scheduled notification fires only while the tab stays open. One timer
-    // per id, so a re-post reschedules and a cancel stops it. setTimeout
-    // overflows past 2^31−1 ms (about 24.8 days) and fires at once, so a
-    // longer wait sleeps in capped steps.
-    //
-    // A sweep (core.SweepNotifications: {"command": "sweep", "prefix",
-    // "request"}) stops every timer under the prefix, leaves the banners
-    // already shown open, and answers "notification_swept" with the ids whose
-    // scheduled time had come. The
-    // natives answer from a record that outlives the process; a page's record
-    // is `fired` below and dies with the tab, which is also when its timers
-    // die, so a fresh page correctly has nothing to cancel or report.
     // The browser half of core's window event (core/window.go): how big the
     // viewport is and whether a fold crosses it.
     //
@@ -12028,6 +12007,50 @@ const GrMob = (() => {
         return { foldFrom, measure, report, track };
     })();
 
+    // The browser half of core's local notifications (core/notifications.go).
+    // One Notification object is kept per Go id: posting again under an id
+    // closes the old one first (the tag alone replaces it on most browsers,
+    // closing makes it true on all of them), and cancel has something to
+    // close. Permission is the permission object's business — the
+    // "notifications" descriptor above — and a post without it is dropped,
+    // as every host drops it. Payload keys are quoted so mobile/verify's
+    // spelling scan can see them.
+    //
+    // A post with "at" (Unix ms, future only) waits on a timer in this page:
+    // a page has no way to ask the browser to post for it later, so a
+    // scheduled notification fires only while the tab stays open. One timer
+    // per id, so a re-post reschedules and a cancel stops it. setTimeout
+    // overflows past 2^31−1 ms (about 24.8 days) and fires at once, so a
+    // longer wait sleeps in capped steps.
+    //
+    // A sweep (core.SweepNotifications: {"command": "sweep", "prefix",
+    // "request"}) stops every timer under the prefix, leaves the banners
+    // already shown open, and answers "notification_swept" with the ids whose
+    // scheduled time had come. The
+    // natives answer from a record that outlives the process; a page's record
+    // is `fired` below and dies with the tab, which is also when its timers
+    // die, so a fresh page correctly has nothing to cancel or report.
+    //
+    // # Where the constructor is refused
+    //
+    // Chrome on Android throws from `new Notification` whatever the
+    // permission, and shows a banner only through a service worker's
+    // registration. That worker is grmob-sw.js, served beside this file, and
+    // the throw is what selects it: there is no way to ask in advance without
+    // showing something, and a user-agent test would be a guess at the same
+    // answer.
+    //
+    //   post ──▶ new Notification ──ok──▶ kept in `open`; onclick is the tap
+    //                  │ throws
+    //                  ▼
+    //            toWorker("post") ──▶ grmob-sw.js ──▶ the banner
+    //            tapped(id) ◀──────── {"event": "notification_tap", "id"}
+    //
+    // A banner posted that way outlives this page, as a native's outlives the
+    // process, so a cancel also asks the worker about an id this page never
+    // posted, and a tap can open the page afresh. Such a tap arrives before
+    // the app has mounted, and waits in `early` until it has, so a subscriber
+    // registered in the first render hears it.
     const notifications = (() => {
         const open = new Map();
         const timers = new Map();
@@ -12035,6 +12058,107 @@ const GrMob = (() => {
         // that no cancel or re-post has superseded since.
         const fired = new Map();
         const maxDelay = 2147483647;
+
+        // The <script> this file came from, readable only while it runs. The
+        // worker is looked for beside it rather than beside the page, which
+        // may keep its scripts in another directory.
+        const script = document.currentScript;
+        let mounted = false;
+        const early = []; // ids tapped before the app mounted
+
+        // The page's service workers, or null. Absent on an insecure origin,
+        // and in a sandboxed frame reading the property throws, which at load
+        // would take the whole runtime down with it.
+        function workers() {
+            try {
+                return navigator.serviceWorker || null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function workerFile() {
+            return new URL("grmob-sw.js", (script && script.src) || document.baseURI).href;
+        }
+
+        // A path no page lives under, which is the point. A scope holds one
+        // worker, so taking the page's own would evict a worker the app
+        // registered there. Posting needs a registration, not control of the
+        // page. And with no page ever inside it, a new version of the worker
+        // never has to wait for an old one's pages to close.
+        function workerScope() {
+            return new URL("grmob-notifications/", workerFile()).href;
+        }
+
+        // The registration with a worker able to take a message. register()
+        // resolves while a first worker is still installing. For one the
+        // browser already has it answers at once and fetches nothing, so it is
+        // called for every post rather than remembered: a remembered one goes
+        // stale when the user clears the site's data. That also means a new
+        // grmob's worker is never noticed, hence the one update() a page load.
+        let updated = false;
+        async function register() {
+            const reg = await workers().register(workerFile(), { scope: workerScope() });
+            if (reg.active) {
+                if (!updated) reg.update().catch(() => {});
+                updated = true;
+                return reg;
+            }
+            const worker = reg.installing || reg.waiting;
+            await new Promise((resolve, reject) => {
+                worker.addEventListener("statechange", () => {
+                    if (worker.state === "activated") resolve();
+                    if (worker.state === "redundant") reject(new Error("it failed to install"));
+                });
+            });
+            updated = true;
+            return reg;
+        }
+
+        // A cancel only looks: with no worker there is no banner of ours, and
+        // a desktop browser never gets one. getRegistration answers with the
+        // nearest enclosing scope, which can be the app's own worker, whose
+        // banners are not this file's to close.
+        async function registered() {
+            const reg = await workers().getRegistration(workerScope());
+            return reg && reg.scope === workerScope() ? reg : null;
+        }
+
+        // Messages leave in the order they were asked for, whatever each has
+        // to wait for first: a cancel's lookup must not overtake the post
+        // before it, nor be overtaken by the one after.
+        let line = Promise.resolve();
+        function toWorker(command, id, data) {
+            if (!workers()) return;
+            line = line.then(async () => {
+                const reg = command === "post" ? await register() : await registered();
+                if (!reg || !reg.active) return;
+                reg.active.postMessage({
+                    "command": command, "id": id, "title": data["title"] || "", "body": data["body"] || "",
+                });
+            }).catch((e) => {
+                // Worth a line, unlike a refused permission: this is a
+                // deployment missing a file, and nothing else would say so.
+                console.warn("GrMob: this browser posts notifications through a service worker, and " +
+                    workerFile() + " did not start. Serve grmob-sw.js beside grmob-runtime.js.", e);
+            });
+        }
+
+        const container = workers();
+        if (container) {
+            container.addEventListener("message", (ev) => {
+                const data = ev.data || {};
+                if (data["event"] !== "notification_tap" || !data["id"]) return;
+                if (mounted) report(data["id"]);
+                else early.push(data["id"]);
+            });
+        }
+
+        // The app is on screen and its first render has subscribed.
+        function appMounted() {
+            mounted = true;
+            for (const id of early.splice(0)) report(id);
+        }
 
         function clearTimer(id) {
             const timer = timers.get(id);
@@ -12071,6 +12195,10 @@ const GrMob = (() => {
         function tapped(id, n) {
             n.close();
             if (typeof window.focus === "function") window.focus();
+            report(id);
+        }
+
+        function report(id) {
             const host = window.GrMobWASM;
             if (!host || typeof host.HostEvent !== "function") return;
             host.HostEvent("notification_tap", JSON.stringify({ "id": id }));
@@ -12092,6 +12220,7 @@ const GrMob = (() => {
             if (data.command === "cancel") {
                 const n = open.get(id);
                 if (n) n.close();
+                else toWorker("cancel", id, data);
                 open.delete(id);
                 return;
             }
@@ -12114,10 +12243,8 @@ const GrMob = (() => {
             try {
                 n = new Notification(data["title"] || "", { "body": data["body"] || "", "tag": id });
             } catch (e) {
-                // Chrome on Android refuses the constructor outright ("use
-                // ServiceWorkerRegistration.showNotification"), and a page
-                // with no service worker has no other way to post. Silence,
-                // the same answer a host gives a post it cannot draw.
+                // Chrome on Android; see "Where the constructor is refused".
+                toWorker("post", id, data);
                 return;
             }
             n.onclick = () => tapped(id, n);
@@ -12125,7 +12252,7 @@ const GrMob = (() => {
             open.set(id, n);
         }
 
-        return { handle };
+        return { handle, appMounted };
     })();
 
     return {
