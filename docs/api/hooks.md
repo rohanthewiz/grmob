@@ -931,7 +931,8 @@ type TimerOptions struct {
 	// screen" on UseTimer. The app asks for permission.Notifications itself.
 	//
 	// On Android, ask for permission.ExactAlarms as well: without it the OS
-	// may ring a timer minutes after its end while the app is closed.
+	// may ring a timer 10 minutes after its end while the app is closed, or
+	// later in Doze.
 	Notify bool
 
 	// NotifyText writes the notification's title and body. Nil uses the
@@ -954,7 +955,7 @@ type TimerRinger struct {
 
 TimerRinger is what UseTimer returns: whether the timer is ringing, the way to answer it, and what the platform says about Do Not Disturb.
 
-<small>[hooks/timer.go:68](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L68)</small>
+<small>[hooks/timer.go:69](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L69)</small>
 
 #### func UseTimer
 
@@ -1010,7 +1011,7 @@ Without Notify the app rings by itself or not at all: on iOS, which suspends a b
 
 An app that saves its timer can mount one whose end has passed. OnDone is told and nothing rings: the user has either heard it from the OS or is looking at the app now.
 
-<small>[hooks/timer.go:248](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L248)</small>
+<small>[hooks/timer.go:249](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L249)</small>
 
 #### func (TimerRinger) Dismiss
 
@@ -1020,7 +1021,7 @@ func (r TimerRinger) Dismiss()
 
 Dismiss silences the ringing timer. Nothing happens if it is not ringing.
 
-<small>[hooks/timer.go:86](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L86)</small>
+<small>[hooks/timer.go:87](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L87)</small>
 
 #### func (TimerRinger) DoNotDisturbAccess
 
@@ -1030,7 +1031,7 @@ func (r TimerRinger) DoNotDisturbAccess() permission.Status
 
 DoNotDisturbAccess is permission.DoNotDisturb's status, kept current across a trip to Settings, for comps.Timer's field of the same name.
 
-<small>[hooks/timer.go:95](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L95)</small>
+<small>[hooks/timer.go:96](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L96)</small>
 
 #### func (TimerRinger) Ringing
 
@@ -1040,5 +1041,5 @@ func (r TimerRinger) Ringing() (timer.Timer, bool)
 
 Ringing returns the timer that is ringing now, as it was when it finished, and whether one is.
 
-<small>[hooks/timer.go:76](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L76)</small>
+<small>[hooks/timer.go:77](https://github.com/rohanthewiz/grmob/blob/master/hooks/timer.go#L77)</small>
 

@@ -100,21 +100,6 @@ with each item's `raised` traced back through all session docs.
   depend on the child being on screen. Check that the value is not then read
   twice.
 
-- **N-192** · raised `2026-1222-0039-timer-component-and-do-not-disturb` · value medium
-  **A scheduled notification can ring very late without exact alarms.**
-  `Notifications.kt` falls back to `setAndAllowWhileIdle` when
-  `permission.ExactAlarms` is not granted, which is the default on Android
-  14+. Its comment says Doze may push that back "by minutes", and lesson 4.19
-  says "a minute late". Measured on the API 36 emulator with the app closed,
-  the delivery window is three quarters of the time left: 3m12s for a
-  5-minute timer (it fired at the very end of that) and 18m44s for a
-  25-minute one. So a 25-minute timer or alarm handed to the OS may ring 19
-  minutes late with the phone awake. `DoNotDisturb.kt`'s `arm` has the
-  remedy: also set `setWindow` with 10 minutes, the narrowest Android 12+
-  allows without the grant, and let whichever fires first win. Here the
-  second firing must not post twice. Correct the comment and the lesson's
-  line with it.
-
 - **N-193** · raised `2026-1223-1520-n170-n184-n192-ios-percentages-phone-browser-camera-late-alarms` · value low
   **On iOS a percentage size in a Row or a Column is drawn less its margin.**
   A Box(Width("50%"), Margin(5)) in a 200 wide Column is 90 wide on the iOS
@@ -1083,6 +1068,22 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-192** · raised `2026-1222-0039-timer-component-and-do-not-disturb` · value medium
+  · closed 2026-12-23, `2026-1223-1520-n170-n184-n192-ios-percentages-phone-browser-camera-late-alarms` — **A scheduled
+  notification without exact alarms is at most 10 minutes late with the phone
+  awake.** It could be three quarters of the time left: 18m44s for a 25-minute
+  timer. `DueAlarm.kt` (new) sets two inexact alarms, `setAndAllowWhileIdle`
+  for Doze and `setWindow` with 10 minutes, and the first to fire wins.
+  Do Not Disturb's end had that remedy and now shares it. The second cannot
+  post again: every path goes through the store's claim, and the first to
+  arrive cancels the other. Measured on the API 36 emulator with the process
+  killed and no grant: a 25-minute timer due at 15:03:16 rang at 15:07:54,
+  a 1-minute one 44 s late, each with one `notification_enqueue` and no alarm
+  left set. A Do Not Disturb session sets, clears on Pause and re-arms both.
+  In Doze the first alarm's window still applies. The comments, the docs and
+  lessons 4.19 and 4.47 now say 10 minutes or more. Pinned by
+  `TestAnInexactAndroidAlarmIsSetTwiceAndPostsOnce`.
 
 - **N-170** · raised `2026-1202-0121-n162-n163-n165-n170-backglyph-rtl-overflow-floor-ios-percent-height` · value low
   · closed 2026-12-23, `2026-1223-1520-n170-n184-n192-ios-percentages-phone-browser-camera-late-alarms` — **On iOS a

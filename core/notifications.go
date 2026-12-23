@@ -84,8 +84,11 @@ import (
 //	Android   AlarmManager → NotificationAlarmReceiver, which posts it.
 //	          Exact (setExactAndAllowWhileIdle) where the app may schedule
 //	          exact alarms — SCHEDULE_EXACT_ALARM, which Android 14+ does not
-//	          grant new installs by default — and otherwise inexact
-//	          (setAndAllowWhileIdle), which Doze may defer by minutes.
+//	          grant new installs by default — and otherwise inexact: up to
+//	          10 minutes late with the phone awake, and in Doze up to three
+//	          quarters of the time that was left when it was scheduled, so a
+//	          reminder an hour out can come 45 minutes late. An app whose
+//	          notification has to be on time asks for permission.ExactAlarms.
 //	          The shell keeps a list of what it scheduled and re-arms it
 //	          after a reboot or an app update (a boot receiver) and at the
 //	          next launch after a force stop; one whose time passed while it

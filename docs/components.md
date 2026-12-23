@@ -4406,7 +4406,9 @@ Other notes:
   and negative leaves it out. It adds to what is left and not to `Length`, so
   Cancel goes back to the length that was chosen.
 - With `Notify`, a timer that ends while the app is away rings as a scheduled
-  notification, and as an alarm where `permission.Alarms` allows.
+  notification, and as an alarm where `permission.Alarms` allows. On Android
+  that is on time only with `permission.ExactAlarms`. Without it the OS may be
+  10 minutes late, or later still in Doze.
 - A saved timer whose end passed while the app was closed is reported to
   `OnDone` and does not ring late.
 

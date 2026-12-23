@@ -91,7 +91,7 @@ func TestSweepsLeaveShownBanners(t *testing.T) {
 	}{
 		{nativeFile("android", "app", "src", "main", "java", "com", "grmob", "app", "Notifications.kt"),
 			"private fun sweep(",
-			[]string{"alarms?.cancel(alarmIntent(context, id"},
+			[]string{"disarm(context, id)"},
 			[]string{"manager.cancel(", "activeNotifications"}},
 		{nativeFile("ios", "GrMob", "App", "Notifications.swift"),
 			"private func sweep(",
@@ -197,6 +197,63 @@ func TestTheAndroidAlarmIsWiredThroughTheShell(t *testing.T) {
 		}
 		if !strings.Contains(string(raw), c.want) {
 			t.Errorf("%s: %q not found — %s", c.file, c.want, c.why)
+		}
+	}
+}
+
+// Without the exact-alarm grant one alarm is not enough on Android: the one
+// Doze lets through may come three quarters of the remaining time late, and
+// the one held to 10 minutes does not fire in Doze (N-192). DueAlarm sets both,
+// for a scheduled notification and for the end of Do Not Disturb. Three things
+// keep that to one banner, and none of them shows in a build: the two are
+// different PendingIntents (the same one twice is one alarm), both go through
+// the claim, and every place that takes a post down takes down both.
+func TestAnInexactAndroidAlarmIsSetTwiceAndPostsOnce(t *testing.T) {
+	due := nativeFile("android", "app", "src", "main", "java", "com", "grmob", "app", "DueAlarm.kt")
+	set := valuesOf(t, due, "fun set(")
+	// The exact branch returns, so only an inexact alarm gets a twin; and the
+	// cancel comes first, or a post set again after the grant keeps its old one.
+	last := -1
+	for _, want := range []string{"cancel(context, main, window)",
+		"setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, main)", "return",
+		"setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, main)",
+		"setWindow(AlarmManager.RTC_WAKEUP, at, WINDOW_MS, window)"} {
+		at := strings.Index(set[last+1:], want)
+		if at < 0 {
+			t.Fatalf("%s: set has no %q after what comes before it", due, want)
+		}
+		last += 1 + at
+	}
+	cancel := valuesOf(t, due, "fun cancel(")
+	for _, want := range []string{"alarms.cancel(main)", "alarms.cancel(window)"} {
+		if !strings.Contains(cancel, want) {
+			t.Errorf("%s: cancel leaves one of the two alarms set (%q)", due, want)
+		}
+	}
+
+	for _, c := range []struct{ file, anchor, want, why string }{
+		{kotlinNotifications, "private fun alarmIntent(", `if (twin) "window" else null`,
+			"the twin is the same PendingIntent as the first, so the second alarm replaces it"},
+		{kotlinNotifications, "private fun schedule(", "DueAlarm.set(",
+			"a scheduled post no longer gets the second alarm"},
+		{kotlinNotifications, "private fun disarm(", "twin = true",
+			"taking a post down leaves its second alarm set"},
+		{kotlinNotifications, "internal fun postScheduled(", "if (!claim(context, id)) return",
+			"the second alarm to arrive posts the banner again"},
+		{kotlinDoNotDisturb, "private fun arm(", "DueAlarm.set(",
+			"the end of a session no longer gets the second alarm"},
+	} {
+		if !strings.Contains(valuesOf(t, c.file, c.anchor), c.want) {
+			t.Errorf("%s: %q not in %q — %s", c.file, c.want, c.anchor, c.why)
+		}
+	}
+	// Nothing sets or cancels an alarm around DueAlarm, where it would know of
+	// only one of the two.
+	for _, file := range []string{kotlinNotifications, kotlinDoNotDisturb} {
+		for _, bad := range []string{"AllowWhileIdle(", ".setWindow(", "getSystemService(AlarmManager"} {
+			if strings.Contains(codeIn(t, file), bad) {
+				t.Errorf("%s: %q goes to AlarmManager itself rather than through DueAlarm", file, bad)
+			}
 		}
 	}
 }

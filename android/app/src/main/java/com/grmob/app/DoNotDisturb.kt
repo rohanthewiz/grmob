@@ -1,7 +1,6 @@
 package com.grmob.app
 
 import android.Manifest
-import android.app.AlarmManager
 import android.app.AutomaticZenRule
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -464,11 +463,9 @@ object DoNotDisturb {
 
     // ── The alarm that ends it ──────────────────────────────────────────────
 
-    private fun alarms(context: Context): AlarmManager? = context.getSystemService(AlarmManager::class.java)
-
     /**
-     * One session, so one PendingIntent for each kind of alarm [arm] sets, told
-     * apart by [request]: arming again moves the alarm.
+     * One session, so one PendingIntent for each kind of alarm [DueAlarm] sets,
+     * told apart by [request]: arming again moves the alarm.
      */
     private fun endIntent(context: Context, request: Int): PendingIntent = PendingIntent.getBroadcast(
         context,
@@ -480,41 +477,17 @@ object DoNotDisturb {
     private const val MAIN_ALARM = 0
     private const val WINDOW_ALARM = 1
 
-    /** The narrowest window Android 12+ gives an app without exact alarms; asking for less gets this. */
-    private const val WINDOW_MS = 10 * 60 * 1000L
-
     /**
-     * Sets the alarm that ends the session: to the moment where the app may,
-     * and otherwise two inexact ones, the first of which ends it. Neither is
-     * enough alone:
-     *
-     *   setAndAllowWhileIdle   fires in Doze, but its window is three quarters
-     *                          of the time left: 19 minutes for a 25-minute
-     *                          timer (measured, API 36)
-     *   setWindow              10 minutes at most, but Doze holds it back
-     *
-     * While the app runs, Go ends the session on time either way.
+     * Sets the alarm that ends the session, or the two that do without exact
+     * alarms; see [DueAlarm]. Whichever arrives first ends it, and
+     * [endIfDue] finds no session for the second. While the app runs, Go
+     * ends the session on time either way.
      */
-    private fun arm(context: Context, until: Long) {
-        val alarms = alarms(context) ?: return
-        disarm(context)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) {
-            try {
-                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, endIntent(context, MAIN_ALARM))
-                return
-            } catch (e: SecurityException) {
-                Log.w(TAG, "exact alarms revoked just now; using inexact ones", e)
-            }
-        }
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, until, endIntent(context, MAIN_ALARM))
-        alarms.setWindow(AlarmManager.RTC_WAKEUP, until, WINDOW_MS, endIntent(context, WINDOW_ALARM))
-    }
+    private fun arm(context: Context, until: Long) =
+        DueAlarm.set(context, until, endIntent(context, MAIN_ALARM), endIntent(context, WINDOW_ALARM))
 
-    private fun disarm(context: Context) {
-        val alarms = alarms(context) ?: return
-        alarms.cancel(endIntent(context, MAIN_ALARM))
-        alarms.cancel(endIntent(context, WINDOW_ALARM))
-    }
+    private fun disarm(context: Context) =
+        DueAlarm.cancel(context, endIntent(context, MAIN_ALARM), endIntent(context, WINDOW_ALARM))
 }
 
 /**

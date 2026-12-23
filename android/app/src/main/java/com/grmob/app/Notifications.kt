@@ -1,6 +1,5 @@
 package com.grmob.app
 
-import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -61,10 +60,12 @@ import org.json.JSONObject
  * The receiver posts with its own context, so nothing here may depend on
  * [attach] having run: the channel is (re)created by [post] itself.
  *
- * Exact where [AlarmManager.canScheduleExactAlarms] allows it (always below
- * 12), via setExactAndAllowWhileIdle, which fires in Doze too. Otherwise
- * setAndAllowWhileIdle, which Doze may push back by minutes — late rather
- * than never. Cancel removes the pending alarm as well as a shown banner.
+ * Exact where AlarmManager.canScheduleExactAlarms allows it (always below 12),
+ * in Doze too. Otherwise late rather than never: up to 10 minutes with the
+ * phone awake, and in Doze up to three quarters of the time that was left when
+ * it was scheduled. [DueAlarm] has the measurements, and why that takes two
+ * alarms for one post; see "Fired entries" for why it is still one banner.
+ * Cancel removes what is pending as well as a shown banner.
  *
  * # What outlives a reboot or a force stop
  *
@@ -100,9 +101,9 @@ import org.json.JSONObject
  * ```
  *   entry: {title, body, at, fired}
  *
- *   alarm fires ──┐                    ┌─ fired already ─▶ nothing (the other path posted)
- *   rearm, due  ──┴─▶ [lock] claim() ──┤
- *                                      └─ not fired ─────▶ mark fired, post
+ *   alarm fires ──┐
+ *   its twin ─────┼─▶ [lock] claim() ──┬─ fired already ─▶ nothing (another path posted)
+ *   rearm, due  ──┘                    └─ not fired ─────▶ mark fired, post
  *
  *   sweep(prefix) ──▶ [lock] for each entry under prefix:
  *                       cancel alarm; at ≤ now ─▶ reported as fired; remove
@@ -112,8 +113,9 @@ import org.json.JSONObject
  *   not running, which a removed entry could not tell it.
  * - The claim closes a double post: [attach] re-arms at launch, and an entry
  *   due at that moment could otherwise be posted by rearm and again by its own
- *   alarm arriving a moment later. Both paths claim under one lock, and only
- *   the first posts. An entry that is not in the store at all is not claimed
+ *   alarm arriving a moment later. So could the two alarms an inexact post is
+ *   set with ([DueAlarm]). Every path claims under one lock, and only the
+ *   first posts. An entry that is not in the store at all is not claimed
  *   either: it was cancelled or swept, and its alarm with it.
  *
  * Fired entries are pruned by [rearm] a week after their time (the horizon
@@ -379,9 +381,8 @@ object Notifications {
             }
             editor.apply()
         }
-        val alarms = alarmManager(context)
         for (id in ids) {
-            alarms?.cancel(alarmIntent(context, id, "", ""))
+            disarm(context, id)
         }
         // One line per sweep: they are rare (a mount, a first return), and the
         // log is the only place a person can see what a relaunch reported.
@@ -478,13 +479,13 @@ object Notifications {
                     // down an alarm still waiting under the id, as iOS's
                     // same-identifier add does, instead of letting it fire a
                     // second banner later.
-                    alarmManager(context)?.cancel(alarmIntent(context, id, "", ""))
+                    disarm(context, id)
                     forget(context, id)
                     post(context, id, title, body, alarm)
                 }
             }
             "cancel" -> {
-                alarmManager(context)?.cancel(alarmIntent(context, id, "", ""))
+                disarm(context, id)
                 forget(context, id)
                 NotificationManagerCompat.from(context).cancel(id, NOTIFY_ID)
             }
@@ -494,19 +495,22 @@ object Notifications {
         }
     }
 
-    private fun alarmManager(context: Context): AlarmManager? =
-        context.getSystemService(AlarmManager::class.java)
-
     /**
      * The broadcast an alarm delivers. Keyed like the tap intent — request
      * code from the id, and the id as data so two ids whose hashes collide are
      * still two PendingIntents (filterEquals compares data, not extras) —
      * which is what makes a re-post under an id replace its alarm and a
      * cancel find it. FLAG_UPDATE_CURRENT carries the newest title and body.
+     *
+     * [twin] is the second alarm an inexact post is set with ([DueAlarm]). It
+     * is a PendingIntent of its own by the data's fragment, and otherwise the
+     * same broadcast, so the receiver need not know which of the two arrived.
      */
-    private fun alarmIntent(context: Context, id: String, title: String, body: String): PendingIntent {
+    private fun alarmIntent(
+        context: Context, id: String, title: String, body: String, twin: Boolean = false,
+    ): PendingIntent {
         val intent = Intent(context, NotificationAlarmReceiver::class.java)
-            .setData(android.net.Uri.fromParts("grmob-notification", id, null))
+            .setData(android.net.Uri.fromParts("grmob-notification", id, if (twin) "window" else null))
             .putExtra(EXTRA_ID, id)
             .putExtra(EXTRA_TITLE, title)
             .putExtra(EXTRA_BODY, body)
@@ -518,12 +522,14 @@ object Notifications {
         )
     }
 
+    /** Takes down whatever [schedule] set for [id]. */
+    private fun disarm(context: Context, id: String) =
+        DueAlarm.cancel(context, alarmIntent(context, id, "", ""), alarmIntent(context, id, "", "", twin = true))
+
     private fun schedule(
         context: Context, id: String, title: String, body: String, at: Long,
         alarm: JSONObject? = null, rang: Long = 0L,
     ) {
-        val alarms = alarmManager(context) ?: return
-        val pending = alarmIntent(context, id, title, body)
         // A banner already showing under this id is replaced by the scheduled
         // one, as a re-post replaces it on the other hosts.
         NotificationManagerCompat.from(context).cancel(id, NOTIFY_ID)
@@ -531,21 +537,16 @@ object Notifications {
         // leaves an entry the next rearm schedules rather than an alarm the
         // store does not know about.
         remember(context, id, title, body, at, alarm, rang)
-        val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()
-        try {
-            if (exact) {
-                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
-            } else {
-                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
-            }
-        } catch (e: SecurityException) {
-            // Exact-alarm access revoked between the check and the call.
-            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
-            Log.w(TAG, "notification $id scheduled inexactly", e)
-        }
+        DueAlarm.set(
+            context, at,
+            alarmIntent(context, id, title, body), alarmIntent(context, id, title, body, twin = true),
+        )
     }
 
-    /** Called by [NotificationAlarmReceiver] when a scheduled post is due. */
+    /**
+     * Called by [NotificationAlarmReceiver] when a scheduled post is due, and
+     * perhaps a second time for the same post; see [DueAlarm].
+     */
     internal fun postScheduled(context: Context, intent: Intent) {
         val id = intent.getStringExtra(EXTRA_ID)?.takeIf { it.isNotEmpty() } ?: return
         // Claimed rather than forgotten: see "Fired entries". The alarm
@@ -556,6 +557,9 @@ object Notifications {
             if (!claim(context, id)) return
             entry(context, id)?.optJSONObject("alarm")
         }
+        // Whichever of the two alarms this was, the other has nothing left to
+        // do. After the claim, so a stray one never cancels a newer post's.
+        disarm(context, id)
         post(
             context.applicationContext,
             id,

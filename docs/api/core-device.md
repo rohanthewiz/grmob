@@ -178,7 +178,7 @@ AlarmAnswered tells the host that the ring the app took over from the alarm noti
 
 	wire: "notification" {command: "answered", id}
 
-<small>[core/notifications.go:309](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L309)</small>
+<small>[core/notifications.go:312](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L312)</small>
 
 ### func AngleDelta
 
@@ -290,7 +290,7 @@ func CancelNotification(id string)
 
 CancelNotification takes down the notification posted under id, whether it is still on screen or already in the notification list. Cancelling one that is not there is harmless on every host.
 
-<small>[core/notifications.go:240](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L240)</small>
+<small>[core/notifications.go:243](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L243)</small>
 
 ### func Cardinal
 
@@ -589,7 +589,7 @@ OnNotificationTap subscribes fn to taps on the app's notifications; fn receives 
 
 Like OnDeepLink, a typed wrapper over OnHostEvent and nothing more: core keeps no record of taps, because a tap is an instruction ("show me this") rather than a state anyone reads later. fn runs on the goroutine that delivered the host event and must not block. An empty or absent id is dropped — a subscriber cannot route a tap it cannot identify.
 
-<small>[core/notifications.go:259](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L259)</small>
+<small>[core/notifications.go:262](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L262)</small>
 
 ### func OnRegionChange
 
@@ -620,7 +620,7 @@ It is what lets an app take a ring over — show its own ringing screen, play it
 
 Only Android reports ringing taps today. iOS's AlarmKit alert is the system's own screen, with its own Stop and Snooze, and tells the app nothing; an iOS banner chimes once and is never ringing when tapped.
 
-<small>[core/notifications.go:287](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L287)</small>
+<small>[core/notifications.go:290](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L290)</small>
 
 ### func OnWindow
 
@@ -652,7 +652,7 @@ func PostNotification(n LocalNotification)
 
 PostNotification asks the host to show n — now, or at n.At — replacing any notification already showing or scheduled under the same ID. Dropped without an ID or without any text; see the file comment for why the ID is required and for permissions.
 
-<small>[core/notifications.go:195](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L195)</small>
+<small>[core/notifications.go:198](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L198)</small>
 
 ### func ReadClipboard
 
@@ -845,7 +845,7 @@ SweepNotifications cancels every notification still scheduled under an ID beginn
 
 An empty prefix is refused (fn runs with no ids and nothing is sent): sweeping everything would take down notifications this caller never posted. With no host registered fn runs at once on the caller's goroutine, as ReadClipboard's does; otherwise on the goroutine that delivers the reply.
 
-<small>[core/notifications.go:374](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L374)</small>
+<small>[core/notifications.go:377](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L377)</small>
 
 ### func TakePhoto
 
@@ -1709,7 +1709,7 @@ type LocalNotification struct {
 
 LocalNotification is one banner to post. ID is required; Title and Body may each be empty but not both.
 
-<small>[core/notifications.go:139](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L139)</small>
+<small>[core/notifications.go:142](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L142)</small>
 
 ### type Location
 
@@ -1809,7 +1809,7 @@ type NotificationAlarm struct {
 
 NotificationAlarm is how an alarm-style notification behaves once it rings. Both lengths are rounded to whole seconds on the wire; neither host can time anything finer.
 
-<small>[core/notifications.go:162](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L162)</small>
+<small>[core/notifications.go:165](https://github.com/rohanthewiz/grmob/blob/master/core/notifications.go#L165)</small>
 
 ### type Photo
 

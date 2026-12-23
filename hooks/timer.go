@@ -42,7 +42,8 @@ type TimerOptions struct {
 	// screen" on UseTimer. The app asks for permission.Notifications itself.
 	//
 	// On Android, ask for permission.ExactAlarms as well: without it the OS
-	// may ring a timer minutes after its end while the app is closed.
+	// may ring a timer 10 minutes after its end while the app is closed, or
+	// later in Doze.
 	Notify bool
 
 	// NotifyText writes the notification's title and body. Nil uses the

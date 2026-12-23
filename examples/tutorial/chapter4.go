@@ -3621,12 +3621,12 @@ func lessonClocksAndDrawing() Lesson {
 			// back to a screen that has already dropped the button.
 			notifyStatus := hooks.UsePermissionLive(ctx, permission.Notifications)
 			// Android's second switch: without "Alarms & reminders" a banner is
-			// scheduled inexactly and can come a minute late. Only Denied shows
-			// the button — iOS and the browser answer Granted, and the moment
-			// before any answer (Unknown) should not flash a button that then
-			// vanishes. The Live variant because the grant happens on a
-			// Settings page: it re-checks when the app comes back to the
-			// foreground, which a mount-only check would never see.
+			// scheduled inexactly and can come 10 minutes late, or later in
+			// Doze. Only Denied shows the button — iOS and the browser answer
+			// Granted, and the moment before any answer (Unknown) should not
+			// flash a button that then vanishes. The Live variant because the
+			// grant happens on a Settings page: it re-checks when the app comes
+			// back to the foreground, which a mount-only check would never see.
 			exactStatus := hooks.UsePermissionLive(ctx, permission.ExactAlarms)
 			// The third: whether an alarm rings as an alarm clock — over the
 			// lock screen, until answered — or as a banner. Unavailable in a
@@ -3911,7 +3911,7 @@ if a, ok := ringer.Ringing(); ok {
 							Label:    "Allow exact alarms",
 							Emphasis: comps.EmphasisOutlined,
 							OnTap:    func() { permission.Request(permission.ExactAlarms) },
-						}, "Without it Android may ring a minute late.")),
+						}, "Without it Android may ring 10 minutes late, or more.")),
 					core.If(alarmsStatus == permission.Prompt || alarmsStatus == permission.Denied,
 						permissionRow(comps.Button{
 							Label:    "Ring on the lock screen",
@@ -8241,7 +8241,7 @@ comps.Timer{
 								Emphasis: comps.EmphasisOutlined,
 								OnTap:    func() { permission.Request(permission.ExactAlarms) },
 							},
-							caption("Without it, a timer that ends while the app is closed can ring, and leave Do Not Disturb, minutes late."),
+							caption("Without it, a timer that ends while the app is closed can ring, and leave Do Not Disturb, 10 minutes late or more."),
 						)),
 				),
 				prose("Nothing counts down. The value holds the moment the timer ends and the screen subtracts, "+
