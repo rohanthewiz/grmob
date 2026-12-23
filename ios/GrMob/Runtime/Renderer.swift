@@ -3178,6 +3178,14 @@ private struct GrMobSelect: View {
         let value = node.stringProp("value")
         let cb = node.stringProp("onChange")
         let chosen = options.first { ($0["value"] as? String) == value }
+        let label = chosen?["label"] as? String ?? value
+        // What the picker is called when the app names it. A name replaces the
+        // Menu's own, which was the chosen label, so the choice has to come
+        // back as the value or VoiceOver says "Hours, button" and never the
+        // "0 hr" on screen (N-186; comps.Timer's pickers, iOS 26.5
+        // simulator). Unnamed, the choice is still the name, and a value as
+        // well would say it twice.
+        let named = !(s?.accessibilityLabel ?? "").isEmpty
 
         Menu {
             // The options, split into the runs core.SelectOption.Group
@@ -3208,12 +3216,15 @@ private struct GrMobSelect: View {
                 }
             }
         } label: {
-            Text(chosen?["label"] as? String ?? value)
+            Text(label)
                 .font(.system(size: (s?.fontSize ?? 0) > 0 ? s!.fontSize : 17,
                               weight: grMobFontWeight(s?.fontWeight ?? 0)))
                 .foregroundStyle(s?.textColor ?? .primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // Inside grMobBox, whose accessibility modifiers are the outer ones
+        // and win, so a core.AccessibilityValue the app states is kept.
+        .accessibilityValue(named ? label : "")
         // .leading: vertically centred in a box taller than the label (a
         // stretched choice cell, a stated Height), as a <select> draws it,
         // and at the leading edge, which follows the layout direction.

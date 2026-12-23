@@ -349,3 +349,41 @@ func TestNativeSelectCentresItsLabelAcross(t *testing.T) {
 		t.Errorf("%s: GrMobBoxModifier ignores contentAlignment", swiftStyle)
 	}
 }
+
+// On Compose the picker says its own choice (N-186). TalkBack leaves a child
+// that is off screen out of what it reads for a clickable box, so with the
+// choice only in the child Text a picker at the window's edge was "Category,
+// row 2" and no value. The Text's semantics go, or the value is read twice.
+func TestTheComposePickerStatesItsChoiceItself(t *testing.T) {
+	body := valuesOf(t, kotlinRenderer, "private fun GrMobSelect(")
+	for _, c := range []struct{ want, why string }{
+		{"if (named) stateDescription = label else text = AnnotatedString(label)",
+			"the box does not carry the chosen label, so an edge-on picker is read without it"},
+		{"{ open = true }.then(spoken)",
+			"the semantics are built and never applied, or applied outside boxModifier's, where " +
+				"they would replace a state the app gave the picker"},
+		{"Text(text = label, style = textStyle(s), modifier = Modifier.clearAndSetSemantics { })",
+			"the child Text still speaks, so a picker on screen says its value twice"},
+	} {
+		if !strings.Contains(body, c.want) {
+			t.Errorf("%s: GrMobSelect has no %q — %s", kotlinRenderer, c.want, c.why)
+		}
+	}
+}
+
+// The same gap on iOS had a different cause: an AccessibilityLabel replaces
+// the Menu's name, which was the chosen label, so a named picker had no value
+// anywhere in the accessibility tree.
+func TestTheIOSPickerStatesItsChoiceWhenItIsNamed(t *testing.T) {
+	body := valuesOf(t, swiftRenderer, "private struct GrMobSelect: View {")
+	value := strings.Index(body, `.accessibilityValue(named ? label : "")`)
+	box := strings.Index(body, ".grMobBox(s, grow: grow, contentAlignment: .leading)")
+	if value < 0 {
+		t.Fatalf("%s: a named GrMobSelect gives no accessibilityValue, so VoiceOver reads its "+
+			"name and not the choice", swiftRenderer)
+	}
+	if box < 0 || value > box {
+		t.Errorf("%s: the picker's value is outside grMobBox, where it replaces a "+
+			"core.AccessibilityValue the app stated", swiftRenderer)
+	}
+}

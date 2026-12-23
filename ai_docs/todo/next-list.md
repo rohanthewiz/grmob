@@ -86,20 +86,6 @@ with each item's `raised` traced back through all session docs.
   screen behind losing its scroll position and focus on each open), or
   raising the deployment floor to iOS 18. No iOS 17 simulator runtime is
   installed to measure either.
-- **N-186** · raised `2026-1208-0131-n182-n153-n170-camerajs-shim-grid-picker-box-ios-row-percent-width` · value low
-  **On Compose a Select's value is not spoken while its text is off
-  screen.** Seen during N-153's walk on the emulator. Row 2's picker cell
-  reached 5 px into the window, and TalkBack said "Category, row 2" with no
-  "Food", because the chosen label is a child Text that was still below the
-  window. The other cells carry their value in their own label ("Item, row
-  2, Groceries"), so they read whole at any position. A fully visible picker
-  reads "Category, row 1, Home". It is likely TalkBack's rule for an
-  off-screen child, and so the same for any GrMobSelect at a window edge.
-  One possible fix: GrMobSelect states its chosen label in its own semantics
-  (a stateDescription, with the Text cleared from the merge) so it does not
-  depend on the child being on screen. Check that the value is not then read
-  twice.
-
 - **N-193** · raised `2026-1223-1520-n170-n184-n192-ios-percentages-phone-browser-camera-late-alarms` · value low
   **On iOS a percentage size in a Row or a Column is drawn less its margin.**
   A Box(Width("50%"), Margin(5)) in a 200 wide Column is 90 wide on the iOS
@@ -1083,6 +1069,22 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-186** · raised `2026-1208-0131-n182-n153-n170-camerajs-shim-grid-picker-box-ios-row-percent-width` · value low
+  · closed 2026-12-23, `2026-1223-1550-n152-n186-n187-n188-n191-what-a-keyboard-and-a-screen-reader-are-told` —
+  **A Select says its value wherever it is, on both natives.** On Compose the
+  chosen label was only in a child Text, which TalkBack leaves out while it is
+  off screen. GrMobSelect now states it on the picker itself, as its state when
+  the picker is named and as its text when it is not, and clears the Text's.
+  Heard on the emulator's TalkBack with 21 px of row 2's cell in the window and
+  its text below the edge: "Food, Category, row 2"; in full view "Home,
+  Category, row 1", once. TalkBack's own order puts a state before the name.
+  - iOS had the gap everywhere, for another reason: an AccessibilityLabel
+    replaces the Menu's name, which was the choice, so comps.Timer's pickers
+    were "Hours", "Minutes" and "Seconds" with no value in XCUITest's tree. They
+    are "0 hr", "25 min" and "0 sec" now. VoiceOver itself is unheard.
+  Pinned by `TestTheComposePickerStatesItsChoiceItself` and
+  `TestTheIOSPickerStatesItsChoiceWhenItIsNamed`.
 
 - **N-192** · raised `2026-1222-0039-timer-component-and-do-not-disturb` · value medium
   · closed 2026-12-23, `2026-1223-1520-n170-n184-n192-ios-percentages-phone-browser-camera-late-alarms` — **A scheduled

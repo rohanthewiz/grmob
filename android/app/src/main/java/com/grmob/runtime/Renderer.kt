@@ -114,11 +114,14 @@ import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -1844,15 +1847,40 @@ private fun GrMobSelect(node: GrMobNode, extra: Modifier) {
     var open by remember { mutableStateOf(false) }
     val enabled = !node.isDisabled()
 
+    // The chosen label, stated on the control itself rather than left to the
+    // Text below, whose own semantics are cleared.
+    //
+    // TalkBack builds what it says for a clickable box from the box and its
+    // child nodes, and leaves out a child that is not on screen. A picker with
+    // only its top edge in the window (EditableGrid's cells, 5px in) was read
+    // as "Category, row 2" with no "Food", because the box reached the window
+    // and its Text did not (N-186). A property of the box is read wherever the
+    // box is.
+    //
+    // A labelled picker takes the choice as its state, which is what a value
+    // is, and TalkBack also speaks a state by itself when it changes. An
+    // unlabelled one has nothing but the choice to be called by, so there it
+    // is the box's text (a hint counts as a label: boxModifier makes it the
+    // description, which replaces a text). Never both, or it would be read twice; and after
+    // boxModifier, whose semantics are the outer ones and win, so a state the
+    // app stated with core.AccessibilityValue is kept.
+    val label = chosen?.get("label") as? String ?: value
+    val spoken = Modifier.semantics {
+        if (label.isNotEmpty()) {
+            val named = !s?.accessibilityLabel.isNullOrEmpty() || !s?.accessibilityHint.isNullOrEmpty()
+            if (named) stateDescription = label else text = AnnotatedString(label)
+        }
+    }
+
     // CenterStart, not the Box's TopStart: a picker taller than its line (a
     // stated Height, or stretched to its row as EditableGrid's choice cell
     // is, N-153) draws its text centred on the cross axis, as a <select> and
     // the iOS Menu do. A box that hugs its text is unchanged.
     Box(
-        modifier = s.boxModifier(extra).clickable(enabled = enabled) { open = true },
+        modifier = s.boxModifier(extra).clickable(enabled = enabled) { open = true }.then(spoken),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Text(text = chosen?.get("label") as? String ?: value, style = textStyle(s))
+        Text(text = label, style = textStyle(s), modifier = Modifier.clearAndSetSemantics { })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             // Material's dropdown has no Section construct, so a run of
             // options sharing a core.SelectOption.Group is announced by a
