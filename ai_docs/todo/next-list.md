@@ -847,17 +847,22 @@ defect, which then becomes its own Open item.
   It's a bool, not a height; the reasons are on `core.Window`. Seen on the
   GrMob_Foldable emulator through cats-mobile N-033 (Gboard): focus brought
   it up, Back and Gboard's hide key each brought it down with the caret
-  kept, and a tap on the focused field brought it up again. The iOS side
-  only type-checks (`ios/verify/run.sh`). Still to run:
-  - iOS simulator and device: a show and a hide reach Go (toggle the
-    software keyboard with Cmd-K on the simulator); a hide while the field
-    keeps focus, if iOS has one; an iPad hardware keyboard's shortcut bar
-    reads as up.
-  - Android: a floating Gboard reads as up; a hardware keyboard with the
-    soft one suppressed reads as down; the Fold 6 with Samsung's keyboard.
-  - No tutorial lesson shows the value yet. Lesson 4.21 (foldables and
-    window size) already prints the record, so adding it there is the
-    cheapest way to see it on iOS.
+  kept, and a tap on the focused field brought it up again. Lesson 4.21 shows
+  it since 2026-12-23 (`2026-1223-1550-n152-n186-n187-n188-n191-what-a-keyboard-and-a-screen-reader-are-told`),
+  beside a field to bring the keyboard up with. Seen there:
+  - iOS 26.5, iPhone 17 Pro and iPad (A16) simulators: a show and a hide each
+    reach Go. `TutorialKeyboardUITests.testTheWindowRecordFollowsTheKeyboard`
+    holds the iPhone's; it skips when the simulator has a hardware keyboard.
+  - The API 36 emulator with Gboard: up on focus, down on Back with the field
+    still focused, and up for a floating Gboard.
+  Still to run:
+  - iOS: a hide while the field keeps focus, if iOS has one; an iPad hardware
+    keyboard's shortcut bar reads as up (the iPad simulator, run without
+    Simulator.app, drew the full software keyboard instead).
+  - Android: a hardware keyboard with the soft one suppressed reads as down.
+    The emulator would not suppress it: with a virtual HID keyboard attached
+    and `show_ime_with_hard_keyboard` 0, Gboard was still drawn, and the
+    readout rightly said up. And the Fold 6 with Samsung's keyboard.
 - **N-188** · raised `2026-1221-0003-n012-autocapitalize-and-autocorrect` (a cats-mobile session doc) · value medium
   **core.Autocapitalize and core.Autocorrect on the hosts not yet seen.**
   A text field (Input, InputPassword, TextArea) can now ask the keyboard

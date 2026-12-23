@@ -2324,6 +2324,16 @@ func TestFoldablesLessonReadsTheWindowAndSplitsAtTheHinge(t *testing.T) {
 	if !grmobtest.HasText(root, "compact") || !grmobtest.HasText(root, "none") {
 		t.Error("a folded window must read compact with no fold")
 	}
+
+	// The keyboard is a window report like the others: down until a host says
+	// it is up, whatever has focus.
+	if !grmobtest.HasText(root, "down") {
+		t.Error("the readout must say the keyboard is down")
+	}
+	core.ReceiveWindow(core.Window{Width: 411, Height: 891, KeyboardUp: true})
+	if !grmobtest.HasText(app.Tree(), "up") {
+		t.Error("the readout must follow the keyboard coming up")
+	}
 	grmobtest.NoConcerns(t)
 }
 

@@ -4163,6 +4163,7 @@ func lessonFoldables() Lesson {
 			// Hooks first and unconditionally, as in every lesson.
 			win := hooks.UseWindow(ctx)
 			picked := core.NewState(ctx, 0)
+			draft := core.NewState(ctx, "")
 
 			t := ctx.Theme()
 			readout := func(label, value string) core.View {
@@ -4181,6 +4182,14 @@ func lessonFoldables() Lesson {
 				in := win.Insets
 				insets = fmt.Sprintf("top %.0f, bottom %.0f, left %.0f, right %.0f",
 					in.Top, in.Bottom, in.Left, in.Right)
+			}
+
+			// "down" covers a browser too, which cannot tell and always says
+			// so (core.Window, "The keyboard"); the caption under the field
+			// owns up to that rather than the readout guessing at it.
+			keyboard := "down"
+			if win.KeyboardUp {
+				keyboard = "up"
 			}
 
 			list := make([]core.PropsAndChildren, 0, len(foldNotes)+1)
@@ -4211,6 +4220,13 @@ func lessonFoldables() Lesson {
 					readout("Height class", string(win.HeightClass())),
 					readout("Posture", string(win.Posture())),
 					readout("Fold", describeFold(win)),
+					readout("Keyboard", keyboard),
+					// Something to bring the keyboard up with. Put away with
+					// Android's Back it keeps its caret, so the two facts,
+					// focused and up, are seen coming apart.
+					core.Input(draft.Get(), "Tap to bring up the keyboard", draft.Set,
+						core.AccessibilityLabel("Keyboard test")),
+					caption("A browser cannot tell, and always says down."),
 				),
 				codeBlock(`win := hooks.UseWindow(ctx)
 switch {
@@ -4248,6 +4264,7 @@ return listBesideDetail`),
 					"Posture is tabletop for a half-opened horizontal hinge and book for a vertical one; everything else is normal.",
 					"Only a separating fold is laid out around. A flat, continuous panel can be crossed.",
 					"Fold bounds are in window coordinates; a TwoPane that does not start at the window's corner passes its Origin.",
+					"KeyboardUp says the software keyboard is on screen, which a focused field alone does not: Android's Back puts it away and leaves the caret.",
 					"Android reports through Jetpack WindowManager, the browser through viewport segments and device posture, and iOS reports size alone.",
 				),
 			)
