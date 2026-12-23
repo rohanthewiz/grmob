@@ -35,6 +35,21 @@ func TestBothNativesMapTheTextTraits(t *testing.T) {
 			{q(core.CapitalizeCharacters) + ` -> KeyboardCapitalization.Characters`, "core's spelling of characters"},
 			{`node.stringProp("autocorrect") == "off"`, `core.Autocorrect(false) travels as "autocorrect": "off"`},
 			{`autoCorrectEnabled = if`, "the autocorrect flag is Compose's only switch for it"},
+			{`GrMobLiteralKeyboard(literal = node.stringProp("autocorrect") == "off")`,
+				"that switch alone does not stop Gboard replacing a word on space"},
+		})
+	// The half Compose has no option for (N-194): the input type that asks for
+	// no corrections, on core's literal fields and on every code editor.
+	pinExprs(t, nativeFile("android", "app", "src", "main", "java", "com", "grmob", "runtime", "GrMobLiteralKeyboard.kt"),
+		[]struct{ expr, why string }{
+			{`request.createInputConnection(info).also { info.addNoSuggestions() }`,
+				"added before the field fills the EditorInfo in, the flag is overwritten"},
+			{`inputType = inputType or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS`,
+				"the flag Gboard heeds; a missing AUTO_CORRECT is only a plain field"},
+		})
+	pinExprs(t, nativeFile("android", "app", "src", "main", "java", "com", "grmob", "runtime", "GrMobCodeEditor.kt"),
+		[]struct{ expr, why string }{
+			{`GrMobLiteralKeyboard(literal = true)`, "a keyboard that corrects source corrupts it"},
 		})
 
 	pinExprs(t, nativeFile("ios", "GrMob", "Runtime", "GrMobTextInput.swift"),

@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-194
+**Next ID:** N-195
 
 ## Open
 
@@ -863,40 +863,6 @@ defect, which then becomes its own Open item.
     The emulator would not suppress it: with a virtual HID keyboard attached
     and `show_ime_with_hard_keyboard` 0, Gboard was still drawn, and the
     readout rightly said up. And the Fold 6 with Samsung's keyboard.
-- **N-188** · raised `2026-1221-0003-n012-autocapitalize-and-autocorrect` (a cats-mobile session doc) · value medium
-  **core.Autocapitalize and core.Autocorrect on the hosts not yet seen.**
-  A text field (Input, InputPassword, TextArea) can now ask the keyboard
-  not to capitalize (`core.Autocapitalize(core.CapitalizeNone)`, or
-  sentences, words, characters) and not to correct
-  (`core.Autocorrect(false)`). These are for URLs, host names, user names
-  and codes. Before this only the two editors turned them off, and they
-  hard-code it. cats-mobile N-012 asked for it: iOS capitalizes the first
-  letter of a typed pairing link. Absent props write nothing, so the
-  platforms keep their own defaults (iOS and a mobile browser: sentences;
-  Compose: no shift). Autocorrect(false) also turns off iOS's spell check,
-  smart quotes and smart dashes, and adds the web's `spellcheck="false"`;
-  the reasons are on `core.Autocorrect`. Each host maps them in one place:
-  Compose `KeyboardOptions.capitalization` and `autoCorrectEnabled`
-  (`Renderer.kt`); UIKit's text input traits on the line field and the text
-  area (`applyGrMobTextTraits`, `GrMobTextInput.swift`); the
-  `autocapitalize`, `autocorrect` and `spellcheck` attributes on the web
-  (`applyTextTraits`) and in htmlout. Held by `core/text_traits_test.go`,
-  `mobile/verify/text_traits_test.go` (both natives' spellings against
-  core's), two runtime tests in `wasm/verify/runtime_test.mjs` and an
-  htmlout test. The Kotlin compiles (`android/verify/sources.sh`) and the
-  Swift type-checks (`ios/verify/run.sh`, no new warnings). Nothing has run
-  on a screen. Still to run:
-  - iOS simulator or device: a CapitalizeNone field starts lower case on
-    an empty field; Autocorrect(false) leaves an unknown word and `--`
-    alone; a field that drops the props gets sentences back on its next
-    focus (UIKit reads traits when the field takes focus).
-  - Android: Gboard shifts as CapitalizeSentences and CapitalizeWords ask,
-    and Autocorrect(false) stops it applying a correction on space.
-  - iOS Safari on the web build: `autocapitalize="none"` on an
-    `inputmode="url"` field.
-  - No tutorial lesson shows them. Lesson 2.3's text fields are the
-    cheapest place to add one.
-
 - **N-191** · raised `2026-1222-0039-timer-component-and-do-not-disturb` · value low
   **core.SetDoNotDisturb: the phones it has not run on.** Everything about it
   was run on one Android 16 emulator: the grant, both groups (with simulated
@@ -1074,6 +1040,38 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-194** · raised `2026-1223-1550-n152-n186-n187-n188-n191-what-a-keyboard-and-a-screen-reader-are-told` · value medium
+  · closed 2026-12-23, the same session — **core.Autocorrect(false) did not
+  stop Gboard, and neither did a code editor.** Compose's
+  `autoCorrectEnabled = false` only leaves a flag out of the input type, which
+  is what a plain field has, and Gboard corrects those: with the prop set,
+  "teh" and a space became "teg", a word it had learned a minute before.
+  `GrMobLiteralKeyboard.kt` (new) adds `TYPE_TEXT_FLAG_NO_SUGGESTIONS` to what
+  the field asks the keyboard for, through Compose's InterceptPlatformTextInput,
+  on such fields and on every CodeEditor. The same keys then leave "teh ab",
+  and with Autocorrect on Gboard corrects again. The suggestion strip goes too,
+  as it does on iOS. Found by N-188's Android run; pinned in
+  `TestBothNativesMapTheTextTraits`. The editor's input type was not itself
+  shown to correct: its one trial word touched the next one, which Gboard
+  leaves alone.
+
+- **N-188** · raised `2026-1221-0003-n012-autocapitalize-and-autocorrect` (a cats-mobile session doc) · value medium
+  · closed 2026-12-23, `2026-1223-1550-n152-n186-n187-n188-n191-what-a-keyboard-and-a-screen-reader-are-told` —
+  **core.Autocapitalize and core.Autocorrect, run on every host.** Lesson 2.3
+  has a field for them now, with a segment per kind and a switch.
+  - iOS 26.5 simulator, on the drawn keyboard's own keys: an empty
+    CapitalizeNone field comes up unshifted, "teh -- " is left as typed, and
+    dropping both props brings the shift, the underline, the suggestions and
+    the em dash back at the next focus. Words, All and Sentences shift as named.
+    Held by `TutorialKeyboardUITests` (two tests; they skip when a hardware
+    keyboard is connected).
+  - Gboard on the API 36 emulator: "teh ab", "Teh ab", "Teh Ab", "TEH AB" for
+    None, Sentences, Words, All, and Default is Compose's none. Autocorrect(false)
+    did not hold there: N-194, fixed.
+  - Safari on the simulator, with the attributes the runtime writes: a plain
+    `inputmode="url"` field gives "Teh" and a literal one "teh"; a plain text
+    field gives "The " and a literal one "teh ".
 
 - **N-186** · raised `2026-1208-0131-n182-n153-n170-camerajs-shim-grid-picker-box-ios-row-percent-width` · value low
   · closed 2026-12-23, `2026-1223-1550-n152-n186-n187-n188-n191-what-a-keyboard-and-a-screen-reader-are-told` —

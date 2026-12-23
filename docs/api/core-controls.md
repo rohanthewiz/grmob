@@ -164,12 +164,13 @@ Autocorrect, the spell checker, smart quotes and smart dashes are separate setti
 On the wire it is "autocorrect": "off", HTML's spelling, and nothing at all when on. A bool on the wire would make a missing prop read as false, so a host that checked it carelessly would turn autocorrect off on every field.
 
 	iOS       autocorrectionType, spellCheckingType, smartQuotesType, smartDashesType = .no
-	Android   KeyboardOptions.autoCorrectEnabled = false
+	Android   KeyboardOptions.autoCorrectEnabled = false, and
+	          InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
 	web       autocorrect="off" spellcheck="false"
 
-A Compose field has only the autocorrect flag: no spell-check or smart punctuation setting. Without the flag the keyboard may still offer suggestions in its strip, but it does not apply one by itself.
+A Compose field has only the autocorrect flag: no spell-check or smart punctuation setting. Leaving that flag out is not a request to stop, and Gboard went on replacing words without it, so the Android shell adds the input type that is one. The suggestion strip goes with it, as it does on iOS.
 
-<small>[core/text_traits.go:98](https://github.com/rohanthewiz/grmob/blob/master/core/text_traits.go#L98)</small>
+<small>[core/text_traits.go:100](https://github.com/rohanthewiz/grmob/blob/master/core/text_traits.go#L100)</small>
 
 ### func Button
 

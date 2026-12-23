@@ -2417,17 +2417,22 @@ private fun GrMobTextField(
             textObfuscationMode = TextObfuscationMode.Hidden,
         )
     } else {
-        BasicTextField(
-            state = field,
-            modifier = modifier,
-            enabled = !node.isDisabled(),
-            textStyle = textStyle(s),
-            keyboardOptions = keyboard,
-            onKeyboardAction = action,
-            lineLimits = if (multiline) TextFieldLineLimits.MultiLine() else TextFieldLineLimits.SingleLine,
-            interactionSource = interactions,
-            decorator = decorator,
-        )
+        // autoCorrectEnabled above is only half of core.Autocorrect(false);
+        // see GrMobLiteralKeyboard. The secure field needs neither half: a
+        // password input type is never corrected.
+        GrMobLiteralKeyboard(literal = node.stringProp("autocorrect") == "off") {
+            BasicTextField(
+                state = field,
+                modifier = modifier,
+                enabled = !node.isDisabled(),
+                textStyle = textStyle(s),
+                keyboardOptions = keyboard,
+                onKeyboardAction = action,
+                lineLimits = if (multiline) TextFieldLineLimits.MultiLine() else TextFieldLineLimits.SingleLine,
+                interactionSource = interactions,
+                decorator = decorator,
+            )
+        }
     }
 }
 

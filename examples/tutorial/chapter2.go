@@ -220,6 +220,13 @@ func lessonInputs() Lesson {
 			// thing a reader sees is that a TextArea holds newlines as
 			// ordinary characters of the one string.
 			notes := core.NewState(ctx, "Milk\nEggs  ")
+			// The keyboard demo's value and the two hints it is typed under.
+			// It starts literal (no capitals, no corrections), since that is
+			// the case the hints exist for; the other settings are there to
+			// feel the difference against.
+			typed := core.NewState(ctx, "")
+			shift := core.NewState(ctx, 1) // index into capitalizations: None
+			correct := core.NewState(ctx, false)
 
 			return core.Column(
 				core.Gap(14),
@@ -270,15 +277,66 @@ core.Input(name.Get(), "Your name", func(v string) {
 					comps.Button{Label: "Tidy lines", Emphasis: comps.EmphasisOutlined,
 						OnTap: func() { notes.Set(tidyLines(notes.Get())) }},
 				),
+				prose("Some capitals are not yours or the reader's. A phone's keyboard shifts "+
+					"the first letter of a sentence and swaps a word it does not know for one it "+
+					"does, which is right for a message and wrong for a web address, a user name "+
+					"or a code. Two props ask it not to. They are hints about the keyboard, not "+
+					"transforms: shift still works, and a paste arrives as it was copied."),
+				codeBlock(`core.Input(host.Get(), "desk.example.net", host.Set,
+    core.Keyboard(core.KeyboardURL),
+    core.Autocapitalize(core.CapitalizeNone),
+    core.Autocorrect(false))`),
+				demoPanel("Type teh cat's -- on a phone's own keyboard, then change a setting and type it again.",
+					core.Input(typed.Get(), "Typed exactly…", typed.Set,
+						core.AccessibilityLabel("Typed text"),
+						core.Autocapitalize(capitalizations[shift.Get()].Kind),
+						core.Autocorrect(correct.Get())),
+					comps.SegmentedControl{
+						Style:     segWrap,
+						Labels:    capitalizationLabels(),
+						Selected:  shift.Get(),
+						OnSelect:  func(i int) { shift.Set(i) },
+						KeyPrefix: "capitalize-",
+					},
+					checkRow("Autocorrect", correct),
+					// Quoted, so a curly quote, an em dash or a space the
+					// keyboard added is there to be seen.
+					caption(fmt.Sprintf("Received: %q", typed.Get())),
+				),
 				keyPoints(
 					"Inputs are controlled: value in, intent out — state is the single source of truth.",
 					"Transform or validate in the onChange callback; what you Set is what the field shows.",
 					"Writes from elsewhere (the Clear button) reach the field like any other render — it has no private copy to get stale.",
 					"Checkbox, Switch, TextArea, NumericInput, and InputWithSubmit (keyboard submit) all follow the same contract.",
+					"Autocapitalize and Autocorrect tell the keyboard how to help; for anything typed literally, ask for none and false.",
 				),
 			)
 		},
 	}
+}
+
+// capitalizations are the keyboard demo's segments, every kind core has.
+// Default is first and is not the same as Sentences: it writes no prop, so it
+// is whatever the platform does, which is sentences on iOS and in a mobile
+// browser and nothing on Android.
+var capitalizations = []struct {
+	Label string
+	Kind  core.Capitalization
+}{
+	{"Default", core.CapitalizeDefault},
+	{"None", core.CapitalizeNone},
+	{"Sentences", core.CapitalizeSentences},
+	{"Words", core.CapitalizeWords},
+	{"All", core.CapitalizeCharacters},
+}
+
+// capitalizationLabels is the labels alone, as SegmentedControl takes them.
+func capitalizationLabels() []string {
+	labels := make([]string, len(capitalizations))
+	for i, c := range capitalizations {
+		labels[i] = c.Label
+	}
+	return labels
 }
 
 // lineSummary is the TextArea demo's caption: how many lines and characters

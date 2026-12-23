@@ -405,6 +405,8 @@ internal fun GrMobCodeEditor(node: GrMobNode, extra: Modifier) {
                     else Modifier
                 )
             ) {
+                // autoCorrectEnabled below does not stop Gboard by itself.
+                GrMobLiteralKeyboard(literal = true) {
                 BasicTextField(
                     value = buffer,
                     onValueChange = { next ->
@@ -492,6 +494,7 @@ internal fun GrMobCodeEditor(node: GrMobNode, extra: Modifier) {
                         true
                     },
                 )
+                }
             }
         }
     }

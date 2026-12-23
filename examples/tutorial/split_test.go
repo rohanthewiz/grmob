@@ -316,7 +316,7 @@ func TestLiftDemosCopiesOnWrite(t *testing.T) {
 }
 
 // A guide pointer brings its own panel into view on the phone: tapping the
-// second pointer of a two-demo lesson stamps the second panel, and only it,
+// second pointer of a three-demo lesson stamps the second panel, and only it,
 // with a scroll command (core.ScrollIntoView). Which element the host then
 // scrolls is the host's; the stamp is what Go promises.
 func TestAPointerScrollsThePhoneToItsPanel(t *testing.T) {
@@ -327,8 +327,8 @@ func TestAPointerScrollsThePhoneToItsPanel(t *testing.T) {
 	pointers := grmobtest.FindAll(guide, func(n *node) bool {
 		return n.Style != nil && strings.HasPrefix(n.Style.AccessibilityLabel, "Show on the phone: ")
 	})
-	if len(pointers) != 2 {
-		t.Fatalf("lesson 2.3 should leave two pointers in the guide, found %d", len(pointers))
+	if len(pointers) != 3 {
+		t.Fatalf("lesson 2.3 should leave three pointers in the guide, found %d", len(pointers))
 	}
 	if pointers[1].Style.AccessibilityRole != core.RoleButton {
 		t.Fatal("a pointer is a button to accessibility")
@@ -341,11 +341,13 @@ func TestAPointerScrollsThePhoneToItsPanel(t *testing.T) {
 
 	_, phone := panes(t, app.Tree())
 	panels := grmobtest.FindAll(phone, isDemoPanel)
-	if len(panels) != 2 {
-		t.Fatalf("expected both panels on the phone, found %d", len(panels))
+	if len(panels) != 3 {
+		t.Fatalf("expected all three panels on the phone, found %d", len(panels))
 	}
-	if _, ok := panels[0].Props["scrollEpoch"]; ok {
-		t.Fatal("the first panel was stamped for the second pointer")
+	for _, i := range []int{0, 2} {
+		if _, ok := panels[i].Props["scrollEpoch"]; ok {
+			t.Fatalf("panel %d was stamped for the second pointer", i+1)
+		}
 	}
 	// A number off the wire: the test tree is decoded JSON.
 	if e, _ := panels[1].Props["scrollEpoch"].(float64); e < 1 {

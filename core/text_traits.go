@@ -89,12 +89,14 @@ func Autocapitalize(kind Capitalization) BehaviorProp {
 // field.
 //
 //	iOS       autocorrectionType, spellCheckingType, smartQuotesType, smartDashesType = .no
-//	Android   KeyboardOptions.autoCorrectEnabled = false
+//	Android   KeyboardOptions.autoCorrectEnabled = false, and
+//	          InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
 //	web       autocorrect="off" spellcheck="false"
 //
 // A Compose field has only the autocorrect flag: no spell-check or smart
-// punctuation setting. Without the flag the keyboard may still offer
-// suggestions in its strip, but it does not apply one by itself.
+// punctuation setting. Leaving that flag out is not a request to stop, and
+// Gboard went on replacing words without it, so the Android shell adds the
+// input type that is one. The suggestion strip goes with it, as it does on iOS.
 func Autocorrect(on bool) BehaviorProp {
 	return behaviorFunc(func(_ *Context, n *Node) {
 		if on {

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rohanthewiz/grmob/core"
 	"github.com/rohanthewiz/grmob/grmobtest"
 )
 
@@ -14,8 +15,9 @@ import (
 // lessons are the ones where a rules-of-hooks slip would actually bite.
 
 // typeInto finds the first Input in tree order and dispatches its onChange
-// with text, as the platform text watcher would. The chapter-2 screens hold
-// at most one Input, so first-in-tree-order is unambiguous.
+// with text, as the platform text watcher would. The first in tree order is
+// the one meant on every chapter-2 screen: only 2.3 has a second, its
+// keyboard-hint field further down, which its own test finds by name.
 func typeInto(t *testing.T, app *grmobtest.Driver, text string) {
 	t.Helper()
 	n := grmobtest.Find(app.Tree(), func(n *node) bool { return n.Type == "Input" })
@@ -186,6 +188,49 @@ func TestTextAreaDemoCountsLinesAndTidiesThem(t *testing.T) {
 	area = grmobtest.Find(app.Tree(), func(n *node) bool { return n.Type == "TextArea" })
 	if got := area.Props["value"]; got != "Milk\nEggs\nBread" {
 		t.Fatalf("Tidy lines should trim each line and drop the blank one, got %q", got)
+	}
+	grmobtest.NoConcerns(t)
+}
+
+// The keyboard demo: the field starts literal, each segment is one kind of
+// Autocapitalize, and Default and a ticked Autocorrect write no prop at all,
+// so the platform's own behaviour is what comes back (core/text_traits.go).
+func TestTheLiteralFieldDemoWritesTheKeyboardHints(t *testing.T) {
+	app := newApp(t)
+	openLesson(t, app, "Controlled inputs")
+
+	field := func() *node {
+		n := grmobtest.Find(app.Tree(), func(n *node) bool {
+			return n.Type == "Input" && n.Style != nil && n.Style.AccessibilityLabel == "Typed text"
+		})
+		if n == nil {
+			t.Fatal("lesson 2.3 has no keyboard-hint field")
+		}
+		return n
+	}
+	if p := field().Props; p["autocapitalize"] != "none" || p["autocorrect"] != "off" {
+		t.Fatalf("the field should start literal, got autocapitalize %v, autocorrect %v", p["autocapitalize"], p["autocorrect"])
+	}
+	for _, c := range capitalizations {
+		app.Tap(c.Label)
+		got, asked := field().Props["autocapitalize"]
+		if c.Kind == core.CapitalizeDefault {
+			if asked {
+				t.Errorf("%s should write no prop, got %v", c.Label, got)
+			}
+		} else if got != string(c.Kind) {
+			t.Errorf("%s: autocapitalize = %v, want %q", c.Label, got, c.Kind)
+		}
+	}
+	toggleCheckbox(t, app, 2, true)
+	if got, asked := field().Props["autocorrect"]; asked {
+		t.Errorf("a ticked Autocorrect should write no prop, got %v", got)
+	}
+
+	// What is typed is shown quoted, so what a keyboard changed can be seen.
+	app.Manager().DispatchTextCallback(field().Props["onChange"].(string), "teh cat’s —")
+	if !grmobtest.HasText(app.Tree(), `Received: "teh cat’s —"`) {
+		t.Error("the caption should show the value as it was received")
 	}
 	grmobtest.NoConcerns(t)
 }
