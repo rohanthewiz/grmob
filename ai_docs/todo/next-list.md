@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-195
+**Next ID:** N-196
 
 ## Open
 
@@ -96,6 +96,18 @@ with each item's `raised` traced back through all session docs.
   (`GrMobFlexPercentCross`, and the Height floors) and a Row's
   (`GrMobFlexPercentMain`, `GrMobWrapLayout`) do not. Nothing in comps puts a
   margin on a percentage box.
+
+- **N-195** · raised `2026-1223-1550-n152-n186-n187-n188-n191-what-a-keyboard-and-a-screen-reader-are-told` · value low (API decision)
+  **A SwitchRow or a CheckboxRow is two stops that say the same thing on
+  TalkBack.** Lesson 4.47: "Do Not Disturb, Starred contacts vibrate, others
+  are silent", then "On, Do Not Disturb. Starred contacts vibrate, others are
+  silent, Switch". The row is tappable and holds the title and subtitle, and the
+  control inside it carries them again as its name and hint (`controlProps`,
+  comps/settings_row.go). Both platforms' own settings lists make the row the
+  one control. The choices: hide the row's texts from a screen reader and leave
+  the control as the stop, or give the row the switch's role and state and hide
+  the control. The second needs a checked state on a Box, which core.Style does
+  not have.
 
 ## Validate
 
@@ -820,12 +832,15 @@ defect, which then becomes its own Open item.
     rear camera walked up to it, Chrome 158's own BarcodeDetector read it
     into 4.45 ("Scanned qr: grmob-n184-chrome"). Headless Chrome on macOS has also run the real BarcodeDetector,
     against a fake camera playing a QR.
-  - Tutorial 4.46 "Scanning a code" (`2026-1205-1626-tutorial-scanning-lesson`)
-    on a device with a real camera: pair by scanning 4.23's QR on a second
-    screen, and in the counter, a product barcode shown, taken away for more
-    than a second and shown again counts ×2 while one held in view stays ×1.
-    So far it has only run in go tests and in headless Chrome with no camera
-    ("unavailable", the paste fallback).
+  - Tutorial 4.46 "Scanning a code" (`2026-1205-1626-tutorial-scanning-lesson`):
+    done 2026-12-23
+    (`2026-1223-1550-n152-n186-n187-n188-n191-what-a-keyboard-and-a-screen-reader-are-told`)
+    on the GrMob_Camera emulator, through ML Kit, with pictures hung in its
+    virtual room. 4.23's own QR code, cropped off its screen, gave "Paired with
+    studio.local.". An EAN-13 held in view for 18 s stayed at one count, and
+    each time the camera left it and came back it counted one more. (The scripted
+    walk passes the poster once on the way, so one trip counts two.) Not run on
+    an iPhone.
 
 - **N-187** · raised `2026-1220-2335-n033-keyboard-up-on-the-window-record` (a cats-mobile session doc) · value low
   **core.Window.KeyboardUp on the hosts not yet seen.** The window record
@@ -866,10 +881,16 @@ defect, which then becomes its own Open item.
   - A Samsung phone (the Fold6), whose Do Not Disturb screens and ringer
     handling are its own.
   - A conversation marked as priority, under Priority: Vibrate.
-  - TalkBack on `comps.Timer` and `comps.DoNotDisturbSettings`: each choice
-    should say its group ("Priority, Vibrate", selected).
-  - iOS: the shell type-checks and answers "unavailable"; `comps.Timer` has
-    not been looked at on a simulator.
+  - TalkBack on `comps.Timer` and `comps.DoNotDisturbSettings`: done 2026-12-23
+    (`2026-1223-1550-n152-n186-n187-n188-n191-what-a-keyboard-and-a-screen-reader-are-told`,
+    the emulator). "25 minutes, Timer length", "0 hr, Hours", "Selected, 25
+    minutes, Button", "Start, Button"; then "Priority", "Selected, Priority,
+    Vibrate, Button", "Not selected, Priority, Silent, Button", and the same
+    for Others. The switch above them reads twice, which is N-195.
+  - iOS: `comps.Timer` looked at the same day on the iOS 26.5 simulator: set,
+    running, paused and ringing all draw right, with a caption saying why the
+    option is missing. Its pickers had no value for a screen reader, fixed
+    with N-186.
 
 ## Roadmap
 

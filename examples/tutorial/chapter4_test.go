@@ -3937,6 +3937,9 @@ func TestScanLessonCountsEachReportOfAProductCode(t *testing.T) {
 	}
 
 	scanReport(t, app, core.BarcodeEAN13, "4006381333931")
+	if !app.Shows("1 code, 1 scan.") {
+		t.Error("one report should be 1 code and 1 scan, in the singular")
+	}
 	scanReport(t, app, core.BarcodeEAN13, "4006381333931")
 	scanReport(t, app, core.BarcodeUPCA, "036000291452")
 	scanReport(t, app, core.BarcodeQR, "https://example.com/manual") // not asked for

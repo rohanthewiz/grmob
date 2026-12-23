@@ -8158,7 +8158,7 @@ func scanCountPanel(mode core.State[string], counted core.State[[]countedCode], 
 	} else {
 		children = append(children,
 			core.Column(rows...),
-			caption(fmt.Sprintf("%d codes, %d scans.", len(tally), scans)),
+			caption(fmt.Sprintf("%d code%s, %d scan%s.", len(tally), plural(len(tally)), scans, plural(scans))),
 			comps.Button{Label: "Clear", Emphasis: comps.EmphasisGhost,
 				OnTap: func() { counted.Set(nil) }},
 		)
