@@ -166,6 +166,47 @@ public protocol GrMobStackLayer {
     /// `.center` all the way down, so "said nothing" and "asked for the
     /// centre" stay one state — see grMobStackAnchor.
     var anchor: GrMobStackAnchor? { get }
+
+    /// The layer's own percentage Width and Height, which the stack resolves.
+    var share: GrMobStackShare { get }
+}
+
+public extension GrMobStackLayer {
+    /// A layer with no percentage size, which is nearly all of them.
+    var share: GrMobStackShare { .none }
+}
+
+/// A layer's percentage Width and Height, as fractions of the stack (0.5 for
+/// "50%"), 0 on an axis with none, and the margin each one stands inside.
+///
+/// The stack resolves them because the layer cannot. Its own frame was
+/// `containerRelativeFrame`, a fraction of the nearest *container*, which is a
+/// ScrollView or the window and never a stack: a Box(Width("50%")) in a 200pt
+/// ZStack was drawn half the window wide (N-170). The stack is the one place
+/// that knows its own box, so it offers the layer the resolved size and the
+/// layer draws its Width as a fill, which takes the offer
+/// (GrMobGrow.percentWidthResolved), the arrangement a Column and a Row
+/// already have with their children.
+///
+/// "100%" is not one of these. It has always been a fill of whatever the
+/// stack offers, and stays that.
+public struct GrMobStackShare: Equatable {
+    public let width: CGFloat
+    public let height: CGFloat
+    /// The layer's horizontal and vertical margins. CSS's percentage is the
+    /// border box and the margin is outside it; an offer covers both, so the
+    /// margin is added back to it.
+    public let marginWidth: CGFloat
+    public let marginHeight: CGFloat
+
+    public init(width: CGFloat, height: CGFloat, marginWidth: CGFloat = 0, marginHeight: CGFloat = 0) {
+        self.width = width
+        self.height = height
+        self.marginWidth = marginWidth
+        self.marginHeight = marginHeight
+    }
+
+    public static let none = GrMobStackShare(width: 0, height: 0)
 }
 
 /// Where one layer goes, and what it is offered when it gets there.
@@ -184,7 +225,7 @@ public struct GrMobLayerPlacement: Equatable {
     }
 }
 
-/// The two numeric rules an overlay follows.
+/// The numeric rules an overlay follows.
 public enum GrMobStackSolver {
     /// What the stack sizes to: the largest child on each axis, independently.
     ///
@@ -236,8 +277,36 @@ public enum GrMobStackSolver {
     // are stated here against GrMobStackLayer and Renderer.swift keeps only
     // the conversion.
 
+    /// What one layer is offered, given what the stack has to offer: the same,
+    /// except on an axis where the layer states a percentage (GrMobStackShare).
+    ///
+    /// ```
+    ///   stack 200 wide, layer Width("50%")
+    ///     box known        offered 100 (+ its margin)
+    ///     box not known    offered nil: "how big are you by yourself?"
+    /// ```
+    ///
+    /// `known` is whether the stack's box is decided on each axis before its
+    /// layers are asked. When it is not, the box is the largest layer, and a
+    /// percentage of a size that depends on the answer has none. CSS measures
+    /// such a layer as if its size were auto and resolves the percentage once
+    /// the box is settled, and so does this: sizing asks the layer for its
+    /// content, placement offers it the fraction of the finished box.
+    public static func offer(to share: GrMobStackShare, of proposal: GrMobProposal,
+                             known: (width: Bool, height: Bool)) -> GrMobProposal {
+        func axis(_ fraction: CGFloat, _ margin: CGFloat, _ length: CGFloat?, _ known: Bool) -> CGFloat? {
+            guard fraction > 0 else { return length }
+            guard known, let length, length.isFinite else { return nil }
+            return length * fraction + margin
+        }
+        return GrMobProposal(
+            width: axis(share.width, share.marginWidth, proposal.width, known.width),
+            height: axis(share.height, share.marginHeight, proposal.height, known.height))
+    }
+
     /// What the stack reports for an offer: measure every layer with the offer
-    /// it was given, then take the largest on each axis.
+    /// it was given, then take the largest on each axis. A percentage layer is
+    /// measured with its share of it; see `offer`.
     ///
     /// Two decisions, and they pull in opposite directions:
     ///
@@ -271,7 +340,9 @@ public enum GrMobStackSolver {
         layers: [Layer], proposing proposal: GrMobProposal,
         fills: (width: Bool, height: Bool) = (false, false)
     ) -> CGSize {
-        let content = containerSize(children: layers.map { $0.size(proposing: proposal) })
+        let content = containerSize(children: layers.map {
+            $0.size(proposing: offer(to: $0.share, of: proposal, known: fills))
+        })
         return CGSize(
             width: fills.width ? max(content.width, proposal.width ?? 0) : content.width,
             height: fills.height ? max(content.height, proposal.height ?? 0) : content.height)
@@ -285,7 +356,9 @@ public enum GrMobStackSolver {
     /// inside a frame, or one whose sibling took the slack — and an overlay
     /// offers every layer the whole box, so the offer that decides a layer's
     /// size has to be the one the box actually is. GrMobFlexLayout states the
-    /// same rule at its own placeSubviews.
+    /// same rule at its own placeSubviews. The box is settled by now on both
+    /// axes, so a percentage layer is offered its share of it here even in a
+    /// stack that took its size from its layers.
     ///
     /// The proposal travels back in the plan rather than being recomputed by
     /// the caller, so the size a layer was measured at and the size it is
@@ -293,9 +366,10 @@ public enum GrMobStackSolver {
     public static func placements<Layer: GrMobStackLayer>(
         layers: [Layer], in bounds: CGRect
     ) -> [GrMobLayerPlacement] {
-        let offer = GrMobProposal(bounds.size)
+        let box = GrMobProposal(bounds.size)
         return layers.map { layer in
-            GrMobLayerPlacement(
+            let offer = offer(to: layer.share, of: box, known: (true, true))
+            return GrMobLayerPlacement(
                 origin: origin(child: layer.size(proposing: offer), in: bounds,
                                anchor: layer.anchor ?? .center),
                 proposal: offer)

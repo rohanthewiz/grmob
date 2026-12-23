@@ -36,7 +36,7 @@ with each item's `raised` traced back through all session docs.
 - In the seed, a non-goal's `declined` stem is where the item was first
   raised; the decision itself may have come in a later doc.
 
-**Next ID:** N-193
+**Next ID:** N-194
 
 ## Open
 
@@ -70,83 +70,6 @@ with each item's `raised` traced back through all session docs.
     reading AlarmKit's `alarms` for the ones in a countdown. The second is
     smaller (skip snoozed entries in both hosts' sweep) and stops the snooze
     being lost, but the hook still cannot show or cancel it.
-- **N-170** · raised `2026-1202-0121-n162-n163-n165-n170-backglyph-rtl-overflow-floor-ios-percent-height` · value low
-  **iOS resolves a percentage Width or Height other than 100% against the
-  nearest container, not the parent.** grMobDimension maps "50%" to
-  `containerRelativeFrame`, which takes a fraction of the nearest container
-  (a ScrollView's viewport, or the window), and its doc calls that an
-  approximation of fraction-of-parent. Seen by N-165's probe on the iPhone
-  17 Pro simulator: a `Box(Height("50%"))` in a 120 × 60 Box was drawn about
-  half the screen tall, far past its parent, where CSS gives it 30. "100%"
-  is a fill and, since N-165, resolves against a Column's definite height.
-  The same floor route (GrMobFlexSolver.percentFloors with a fill frame) could
-  serve any main-axis percentage in a Column if grMobDimension gave a
-  percentage child a fill frame there instead of containerRelativeFrame.
-  Nothing in comps uses a percentage size other than 100%.
-  - A Column's percentage Height landed 2026-12-02 (`/work-next-list`), by
-    that route. FlexChildren floors any percentage Height in a vertical
-    stack (`GrMobMinSize.fraction`, not only "100%") and marks the child
-    `GrMobGrow.percentHeightResolved`. grMobBox then draws that Height as a
-    fill, which takes the floored slot. On the iPhone 17 Pro simulator, in
-    the probe app over a copy of the runtime, children in a 120 × 60 Box:
-    50% 375 → 30, 25% 188 → 15, 100% 60 → 60, two 50% halves 375 each → 30
-    each. A 50% child in a Column of no definite height went from 375 to its
-    text's height, CSS's auto for a percentage of an indefinite height. Like
-    "100%", it is a floor: content taller than the fraction makes the child
-    taller, where CSS lets it overflow. Pinned by
-    `TestAColumnResolvesEveryPercentageHeightOfItsChild` (mobile/verify).
-    ios/verify passed, Release build included, and so did eight layout
-    tutorial UI suites.
-    Still on containerRelativeFrame: a percentage Width (a Row's main axis,
-    where a floor could not shrink as CSS's percentage flex base does, and a
-    Column's cross axis), and a percentage under a ZStack or a Scroll.
-  - A Column's percentage Width landed 2026-12-02 (`/work-next-list`).
-    FlexChildren hands a vertical stack's child its percentage Width as
-    `GrMobFlexPercentCross` and marks it `GrMobGrow.percentWidthResolved`,
-    so grMobBox draws the Width as a fill. GrMobFlexLayout proposes that
-    fraction of its cross extent (`childCross`) in the base measure and at
-    placement, places the child at that size (an AlignSelf moves it, as in
-    CSS), and when sizing itself takes the whole definite bound from it, so
-    the Column is not shrunk to the fraction. A probe app on the iOS 26.5
-    simulator, with the same tree in Chrome 158 under the runtime's
-    border-box rule, used a 300-wide Column with 16 padding (268 across).
-    Both drew 50% = 134, 25% = 67, a 50% paragraph 134 wide (wrapping
-    there), "100%" = 268, and a 50% bar in a centring Column 118 wide at x
-    107. A first cut drew that last bar at 59: the fraction had shrunk the
-    Column. Pinned by `TestAColumnResolvesEveryPercentageWidthOfItsChild`.
-    ios/verify passed, Release build included, and so did eight tutorial
-    layout UI suites (51 tests, 0 failures).
-    Still on containerRelativeFrame: a Row's percentage Width (its main
-    axis, where a floor could not shrink as CSS's percentage flex base
-    does), and a percentage under a ZStack, a Scroll or a List.
-  - A Row's percentage Width landed 2026-12-08 (`/work-next-list`, session
-    `2026-1208-0131-n182-n153-n170-camerajs-shim-grid-picker-box-ios-row-percent-width`), as CSS's percentage flex base rather
-    than a floor. FlexChildren hands a Row child's percentage Width ("100%"
-    excepted, which stays the fill it was) to the layout as
-    `GrMobFlexPercentMain` and marks it `percentWidthResolved`. With a
-    definite extent, baseMains makes its base that fraction of the extent;
-    the solver then grows and shrinks it like any base, down to its
-    automatic minimum (0 for a declared width). Without one it is measured
-    at its content, as CSS treats a cyclic percentage. It claims the offer
-    as a percentage cap does, so a hugging Row does not shrink the length
-    it is taken of.
-    - A probe in lesson 1.1 (reverted) used 300-wide Rows with 16 of theme
-      padding, 268 across. The iOS 26.5 simulator and Chrome 158 drew the
-      same:
-      - 50% + 25%: 134 + 67. Before: 178.7 + 100.7, fractions of the window.
-      - Two 75% boxes: 134 + 134. Before: 134 + 204.
-      - 50% beside a FlexGrow(1) box: 134 + 134.
-      - 50% in a Row with Padding(10): 140.
-      - 50% in an unsized Row: half of that Row on each host.
-    - comps.ProgressBar's fill is such a Width, so its iOS caveat (a bar
-      inset in a card read wide) is gone. A 0.4 bar in a padded card drew
-      104.7 of a 262 track. Its doc and docs/components.md say so.
-    - Pinned by `TestARowResolvesAPercentageWidthAsItsBase`. ios/verify, `go
-      test ./...` and four tutorial UI suites passed (NativeFloors,
-      ZeroBasisAndGradients, RoundFour, Next; 17 tests, 1 skipped for the
-      hardware keyboard).
-    Still on containerRelativeFrame: a percentage under a ZStack, a Scroll
-    or a List.
 - **N-172** · raised `2026-1202-0231-n113-scale-rotatey-backface-gallery-turn` · value low
   **core has no pinch or pan gesture, so `core.Scale` cannot make a
   magnifying zoom.** N-113 added the scale; Gallery's in-place zoom is still
@@ -191,6 +114,17 @@ with each item's `raised` traced back through all session docs.
   allows without the grant, and let whichever fires first win. Here the
   second firing must not post twice. Correct the comment and the lesson's
   line with it.
+
+- **N-193** · raised `2026-1223-1520-n170-n184-n192-ios-percentages-phone-browser-camera-late-alarms` · value low
+  **On iOS a percentage size in a Row or a Column is drawn less its margin.**
+  A Box(Width("50%"), Margin(5)) in a 200 wide Column is 90 wide on the iOS
+  26.5 simulator, where Chrome draws 100 with the margin outside it. The
+  layout proposes fraction × extent to the child, and grMobBox takes the
+  margin out of that. A ZStack's layer and a Scroll's child already get the
+  margin added back (`GrMobStackShare.marginWidth`); a Column's
+  (`GrMobFlexPercentCross`, and the Height floors) and a Row's
+  (`GrMobFlexPercentMain`, `GrMobWrapLayout`) do not. Nothing in comps puts a
+  margin on a percentage box.
 
 ## Validate
 
@@ -1149,6 +1083,31 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-170** · raised `2026-1202-0121-n162-n163-n165-n170-backglyph-rtl-overflow-floor-ios-percent-height` · value low
+  · closed 2026-12-23, `2026-1223-1520-n170-n184-n192-ios-percentages-phone-browser-camera-late-alarms` — **On iOS a
+  percentage Width or Height is a fraction of the parent in every
+  container.** A Column's landed 2026-12-02 and a Row's Width 2026-12-08; this
+  run did the rest, and two of them were worse than the item knew. A probe app
+  over the real runtime files drew 18 boxes on the iOS 26.5 simulator beside
+  Chrome 158 drawing the same tree. Before, in 200 × 60 containers:
+  - a Row child's Height("50%") was 269 tall and squeezed the rest of the
+    page's Column. Now it is 30, or its content in a Row with no Height, as
+    CSS's auto;
+  - in a wrapping Row a Width("50%") box of nothing but a fill was 0 wide, so
+    not drawn. That came with the Row change above, which marked such a child
+    as resolved by a layout that the wrap layout is not. Now it is the
+    fraction of the line, and the line is not hugged;
+  - a ZStack's layers, which now also resolve in a stack sized by its content;
+  - a Scroll's or a List's 50% wide row was drawn the whole width, by the
+    stretch, and a sideways Scroll's 50% tall child was half its tallest
+    sibling.
+  All 17 boxes without a margin match Chrome to a third of a point. The one
+  with a margin is N-193, and older. The ZStack's arithmetic is run by
+  ios/verify (`GrMobStackSolver.offer`); the wiring is pinned by
+  `TestAZStackResolvesItsLayersPercentageSizes` and
+  `TestEveryIOSContainerResolvesItsChildrensPercentageSizes`. Nine tutorial
+  UI suites passed (23 tests). "100%" is a fill everywhere, as it always was.
 
 - **N-190** · raised `2026-1222-0010-n009-notifications-in-chrome-on-android` (a cats-mobile session doc) · value low
   · closed 2026-12-22, the same session — **Notifications in Chrome on

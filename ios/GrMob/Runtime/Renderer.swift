@@ -833,7 +833,8 @@ private struct GrMobRow: View {
             .modifier(GrMobChartAccessibility(node: node))
         } else {
             GrMobFlexStack(axis: .horizontal, style: s) {
-                FlexChildren(node: node, axis: .horizontal)
+                FlexChildren(node: node, axis: .horizontal,
+                             crossKnown: grow.fillHeight || grMobStatesExtent(s?.height))
             }
             .grMobBox(s, grow: grow,
                         onTap: node.stringProp("onClick"),
@@ -852,10 +853,22 @@ private struct GrMobRow: View {
 /// places. Children are measured with an unspecified proposal so each reports
 /// its ideal size — a chip is as wide as its label, never as wide as the line.
 ///
+/// A child with a percentage Width (GrMobFlexPercentMain) is the exception: it
+/// is that fraction of the line and as tall as its content at that width, the
+/// two-column grid of Width("50%") cards. Its fraction reaches this layout the
+/// way it reaches GrMobFlexLayout, and it draws its Width as a fill of what it
+/// is given, so a layout that did not read it gave it its ideal width, which
+/// for a box of nothing but a fill is 0: the cards were not drawn at all
+/// (N-170). There is no growing or shrinking to do here, so the fraction is
+/// the width.
+///
 /// Width: when the offer is definite and more than one line results, the
 /// layout takes the whole offer, since its lines are laid out against it.
 /// When everything fits on one line it hugs, the way a non-wrapping Row does,
 /// so switching FlexWrap on does not move a row that never needed to wrap.
+/// With a percentage child it takes the offer either way: hugging would shrink
+/// the length the percentage is of, and placement would take the fraction of
+/// the fraction.
 private struct GrMobWrapLayout: Layout {
     /// Between two children on the same line. This is the only spacing the
     /// solver sees, because it is the only one line breaking depends on.
@@ -874,8 +887,14 @@ private struct GrMobWrapLayout: Layout {
 
     private var solver: GrMobWrapSolver { GrMobWrapSolver(spacing: spacing) }
 
-    private func ideal(_ subviews: Subviews) -> [CGSize] {
-        subviews.map { $0.sizeThatFits(.unspecified) }
+    private func ideal(_ subviews: Subviews, available: CGFloat?) -> [CGSize] {
+        subviews.map { subview in
+            let fraction = subview[GrMobFlexPercentMain.self]
+            guard fraction > 0, let available else { return subview.sizeThatFits(.unspecified) }
+            let width = available * fraction
+            return CGSize(width: width,
+                          height: subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height)
+        }
     }
 
     private func lineHeight(_ line: [Int], _ sizes: [CGSize]) -> CGFloat {
@@ -884,15 +903,16 @@ private struct GrMobWrapLayout: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard !subviews.isEmpty else { return .zero }
-        let sizes = ideal(subviews)
-        let widths = sizes.map(\.width)
         // An infinite proposal is SwiftUI probing for a maximum, not an offer
         // to wrap against; treat it like no offer at all.
         let available = GrMobFlexSolver.definite(proposal.width)
+        let sizes = ideal(subviews, available: available)
+        let widths = sizes.map(\.width)
+        let percentBased = subviews.contains { $0[GrMobFlexPercentMain.self] > 0 }
         let lines = solver.lines(widths: widths, available: available)
         let natural = solver.natural(widths: widths)
         let width: CGFloat
-        if let available, lines.count > 1 {
+        if let available, lines.count > 1 || percentBased {
             width = available
         } else if let available {
             width = min(natural, available)
@@ -909,7 +929,7 @@ private struct GrMobWrapLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard !subviews.isEmpty else { return }
-        let sizes = ideal(subviews)
+        let sizes = ideal(subviews, available: bounds.width)
         // Broken against `bounds`, not `proposal`: bounds is the width
         // actually being drawn into, which the parent may have changed.
         let lines = solver.lines(widths: sizes.map(\.width), available: bounds.width)
@@ -1005,9 +1025,15 @@ private struct GrMobZStack: View {
         GrMobStackLayout(fills: (width: grow.fillWidth || grMobStatesExtent(s?.width),
                                  height: grow.fillHeight || grMobStatesExtent(s?.height))) {
             ForEach(node.children, id: \.viewID) { child in
-                RenderNode(node: child)
+                // A percentage Width or Height is resolved by the layout
+                // against the stack's own box, and the layer draws it as a
+                // fill of what it is then offered; see GrMobStackShare.
+                let share = grMobStackShare(child.style)
+                RenderNode(node: child, grow: GrMobGrow(percentHeightResolved: share.height > 0,
+                                                        percentWidthResolved: share.width > 0))
                     .layoutValue(key: GrMobStackPlacement.self,
                                  value: grMobStackAnchor(child.style?.stackAlign ?? ""))
+                    .layoutValue(key: GrMobStackShareKey.self, value: share)
             }
         }
         // quietable, as GrMobColumn: comps.Gallery's stage is a ZStack whose
@@ -1045,11 +1071,27 @@ private struct GrMobStackPlacement: LayoutValueKey {
     static let defaultValue: GrMobStackAnchor? = nil
 }
 
+/// One layer's percentage size, handed over the same way and for the same
+/// reason as its placement.
+private struct GrMobStackShareKey: LayoutValueKey {
+    static let defaultValue = GrMobStackShare.none
+}
+
+/// The percentage sizes the stack resolves for a layer: every one but "100%",
+/// which is a fill of the stack's offer and always was.
+private func grMobStackShare(_ s: GrMobStyle?) -> GrMobStackShare {
+    guard let s else { return .none }
+    func fraction(_ value: String) -> CGFloat { value == "100%" ? 0 : GrMobMinSize.fraction(value) ?? 0 }
+    return GrMobStackShare(width: fraction(s.width), height: fraction(s.height),
+                           marginWidth: grMobHorizontalMargin(s),
+                           marginHeight: CGFloat(s.margin.top + s.margin.bottom))
+}
+
 /// One SwiftUI subview, as GrMobStack.swift's arithmetic sees it.
 ///
 /// The whole of the adapter, and the whole of what SwiftUI contributes to the
-/// two questions the solver asks: `sizeThatFits` behind `size(proposing:)`,
-/// and the LayoutValueKey behind `anchor`. Everything either one is used *for*
+/// questions the solver asks: `sizeThatFits` behind `size(proposing:)`, and a
+/// LayoutValueKey each behind `anchor` and `share`. Everything either one is used *for*
 /// is decided next door, where it can be run.
 ///
 /// The size *vocabulary* moved next door too, and later: `proposedViewSize`
@@ -1069,6 +1111,8 @@ private struct GrMobStackSubview: GrMobStackLayer {
     }
 
     var anchor: GrMobStackAnchor? { subview[GrMobStackPlacement.self] }
+
+    var share: GrMobStackShare { subview[GrMobStackShareKey.self] }
 }
 
 /// The overlay's layout: measure every layer, size to the largest, place each
@@ -1134,6 +1178,11 @@ private struct FlexChildren: View {
     /// which resolves a Row child's percentage MaxWidth itself (see
     /// GrMobFlexSolver.percentCaps). False for GrMobWrapLayout.
     var resolvesPercentCaps: Bool = true
+    /// Whether a Row's height is decided before its children are asked: it
+    /// states a Height or fills one. A child's percentage Height is a fraction
+    /// of it then, and `auto` otherwise, as in CSS. Read for a Row only; a
+    /// Column's cross axis is its width, which its parent always offers.
+    var crossKnown: Bool = false
 
     var body: some View {
         // The same cross-axis read GrMobFlexStack does, and it has to be the
@@ -1199,6 +1248,16 @@ private struct FlexChildren: View {
             // that fraction of its own cross extent (GrMobFlexPercentCross).
             let percentWidth: CGFloat = axis == .vertical
                 ? GrMobMinSize.fraction(child.style?.width ?? "") ?? 0 : 0
+            // A percentage Height across a Row, the same channel turned on its
+            // side. It was containerRelativeFrame too, and since a Row's
+            // height is usually its tallest child's, the damage was not to the
+            // child alone: a Height("50%") in a 60pt Row was drawn 269pt tall
+            // and squeezed everything else in the page's Column (the probe
+            // behind N-170, iOS 26.5 simulator). "100%" stays the fill it was.
+            let crossHeight: CGFloat? = axis == .horizontal && (child.style?.height ?? "") != "100%"
+                ? GrMobMinSize.fraction(child.style?.height ?? "") : nil
+            let percentCross = crossHeight.map { crossKnown ? $0 : GrMobFlexPercentCross.indefinite }
+                ?? percentWidth
             // A percentage Width along a Row (N-170): CSS's percentage flex
             // base, fraction × the Row's definite extent, which then grows and
             // shrinks like any other base (GrMobFlexPercentMain). "100%" is
@@ -1218,7 +1277,7 @@ private struct FlexChildren: View {
             RenderNode(node: child, grow: fill(weight: weight, floored: floor > 0, stretches: stretches && !hugs,
                                                squeezable: axis == .horizontal
                                                    && GrMobMinContent.isReplacedImage(child),
-                                               percentHeight: percentHeight > 0,
+                                               percentHeight: percentHeight > 0 || crossHeight != nil,
                                                // Both percentage Widths draw as a fill
                                                // that takes what the layout gives them.
                                                percentWidth: percentWidth > 0 || percentMain > 0))
@@ -1227,7 +1286,7 @@ private struct FlexChildren: View {
                 .environment(\.grMobPercentCapResolved, cap > 0)
                 .layoutValue(key: GrMobFlexWeight.self, value: weight)
                 .layoutValue(key: GrMobFlexPercentFloor.self, value: floor)
-                .layoutValue(key: GrMobFlexPercentCross.self, value: percentWidth)
+                .layoutValue(key: GrMobFlexPercentCross.self, value: percentCross)
                 .layoutValue(key: GrMobFlexPercentMain.self, value: percentMain)
                 .layoutValue(key: GrMobFlexPercentCap.self, value: cap)
                 .layoutValue(key: GrMobFlexCapMargin.self, value: grMobHorizontalMargin(child.style))
@@ -1343,10 +1402,18 @@ private struct GrMobFlexPercentFloor: LayoutValueKey {
 ///     now:    proposed 150 across, drawn as a fill           (150)
 /// ```
 ///
-/// Vertical stacks only. A Row's percentage Width is its main axis, and is
-/// GrMobFlexPercentMain's.
+/// A Row's child carries its percentage Height here in the same way, that
+/// being the Row's cross axis. A Row's percentage Width is its main axis, and
+/// is GrMobFlexPercentMain's.
+///
+/// `indefinite` is a Row child's percentage Height in a Row that takes its
+/// height from its children: CSS computes that percentage to `auto`, so the
+/// child is measured and placed with no proposal across and reports its
+/// content. The Row cannot tell this from its proposal, which holds whatever
+/// height its own parent had to spare, so FlexChildren says it.
 private struct GrMobFlexPercentCross: LayoutValueKey {
     static let defaultValue: CGFloat = 0
+    static let indefinite: CGFloat = -1
 }
 
 /// A Row child's percentage Width as a fraction (0.5 for "50%"), 0 for none
@@ -1640,6 +1707,7 @@ private struct GrMobFlexLayout: Layout {
     /// treats a cyclic percentage in an intrinsic size.
     private func childCross(_ subview: LayoutSubview, bound: CGFloat?) -> CGFloat? {
         let fraction = subview[GrMobFlexPercentCross.self]
+        if fraction == GrMobFlexPercentCross.indefinite { return nil }
         guard fraction > 0, let bound, bound.isFinite else { return bound }
         return bound * fraction
     }
@@ -1712,15 +1780,16 @@ private struct GrMobFlexLayout: Layout {
             // An AlignSelf moves it but does not size it, as CSS aligns a
             // percentage-width item without fitting it to its content.
             let fraction = subview[GrMobFlexPercentCross.self]
-            let across = childCross(subview, bound: containerCross) ?? containerCross
-            let childProposal = fraction > 0
+            let across = childCross(subview, bound: containerCross)
+                ?? crossOf(subview.sizeThatFits(proposed(main: childMain, cross: nil)))
+            let childProposal = fraction != 0
                 ? proposed(main: childMain, cross: across)
                 : !stretches && GrMobFlexSolver.isSelfPlaced(own)
                     ? proposed(main: childMain, cross: fitCross(subview, main: childMain, bound: containerCross))
                     : proposed(main: childMain, cross: containerCross)
             let childCross = stretches && !subview[GrMobFlexHugs.self] && fraction == 0
                 ? containerCross
-                : fraction > 0 ? across : crossOf(subview.sizeThatFits(childProposal))
+                : fraction != 0 ? across : crossOf(subview.sizeThatFits(childProposal))
 
             let mainPos = mainOf(bounds.origin) + offset
             let crossPos = crossOf(bounds.origin) + GrMobFlexSolver.crossOffset(
@@ -2116,13 +2185,13 @@ private struct GrMobScroll: View {
                     if grows {
                         GrMobStripContentLayout(viewport: viewport) {
                             GrMobFlexStack(axis: .horizontal, style: node.style) {
-                                FlexChildren(node: node, axis: .horizontal)
+                                FlexChildren(node: node, axis: .horizontal, crossKnown: heightKnown)
                             }
                         }
                     } else {
                         HStack(alignment: .top, spacing: node.style?.horizontalGap ?? 0) {
                             ForEach(node.children, id: \.viewID) { child in
-                                RenderNode(node: child, grow: .none)
+                                stripItem(child)
                             }
                         }
                     }
@@ -2162,9 +2231,15 @@ private struct GrMobScroll: View {
                 VStack(alignment: .leading, spacing: node.style?.verticalGap ?? 0) {
                     ForEach(node.children, id: \.viewID) { child in
                         let grows = (child.style?.flexGrow ?? 0) > 0
-                        RenderNode(node: child, grow: GrMobGrow(
-                            fillWidth: stretch && !hugsContent(child.style),
-                            minHeight: grows ? viewport : 0))
+                        let floor: CGFloat = grows ? viewport : 0
+                        if statesShare(child.style?.width) {
+                            crossShare(child, grow: GrMobGrow(minHeight: floor, percentWidthResolved: true),
+                                       width: true)
+                        } else {
+                            RenderNode(node: child, grow: GrMobGrow(
+                                fillWidth: stretch && !hugsContent(child.style),
+                                minHeight: floor))
+                        }
                     }
                 }
                 .environment(\.grMobScrollProxy, proxy)
@@ -2178,6 +2253,51 @@ private struct GrMobScroll: View {
         .grMobBox(node.containerStyle, grow: grow)
         .grMobInk(node.style)
     }
+
+    /// One child of a strip with no grower. Its percentage Height goes through
+    /// `crossShare` when the strip's height is known; with none stated it is
+    /// auto, as in CSS, and the child is asked for its content.
+    @ViewBuilder private func stripItem(_ child: GrMobNode) -> some View {
+        if !statesShare(child.style?.height) {
+            RenderNode(node: child, grow: .none)
+        } else if heightKnown {
+            crossShare(child, grow: GrMobGrow(percentHeightResolved: true), width: false)
+        } else {
+            RenderNode(node: child, grow: GrMobGrow(percentHeightResolved: true))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// A child whose percentage size across the Scroll is resolved for it: its
+    /// Width when `width`, in a vertical Scroll, and otherwise its Height, in a
+    /// sideways one.
+    ///
+    /// The child cannot do it with containerRelativeFrame, although the nearest
+    /// container is this very Scroll. Across its axis a ScrollView is as big as
+    /// its content whatever it is offered, so the fraction was of the child
+    /// itself or of its widest sibling: a lone Box(Width("50%")) came out a
+    /// sliver a third of a point wide (N-170, iOS 26.5 simulator). Along the
+    /// axis a ScrollView does take its offer, and there the child's own frame
+    /// is right and is left to it.
+    ///
+    /// So the child is the one layer of a GrMobStackLayout, which reports the
+    /// Scroll's whole offer across and gives the child its fraction of it,
+    /// margin outside.
+    private func crossShare(_ child: GrMobNode, grow: GrMobGrow, width: Bool) -> some View {
+        let share = grMobStackShare(child.style)
+        return GrMobStackLayout(fills: (width: width, height: !width)) {
+            RenderNode(node: child, grow: grow)
+                .layoutValue(key: GrMobStackPlacement.self, value: GrMobStackAnchor(x: 0, y: 0))
+                .layoutValue(key: GrMobStackShareKey.self,
+                             value: width
+                                 ? GrMobStackShare(width: share.width, height: 0, marginWidth: share.marginWidth)
+                                 : GrMobStackShare(width: 0, height: share.height, marginHeight: share.marginHeight))
+        }
+    }
+
+    /// Whether a sideways strip's height is decided before its children are
+    /// asked; see FlexChildren.crossKnown.
+    private var heightKnown: Bool { grow.fillHeight || grMobStatesExtent(node.style?.height) }
 }
 
 /// The content of a horizontal Scroll that has a FlexGrow child: the row is
@@ -2418,7 +2538,8 @@ private struct GrMobList: View {
     private func rowView(_ child: GrMobNode, stretch: Bool, last: GrMobNode?) -> some View {
         let endReached = node.stringProp("onEndReached")
         return RenderNode(node: child,
-                          grow: stretch && !hugsContent(child.style) ? .horizontal : .none)
+                          grow: stretch && !hugsContent(child.style) && !statesShare(child.style?.width)
+                              ? .horizontal : .none)
             .onAppear {
                 if child === last { nearEnd = true }
                 guard !endReached.isEmpty, child === last else { return }
@@ -2560,6 +2681,23 @@ private func hugsContent(_ s: GrMobStyle?) -> Bool {
     guard let s else { return false }
     let fixedWidth = !s.width.isEmpty && !s.width.hasSuffix("%")
     return fixedWidth || s.display == "inline" || s.display == "inline-block"
+}
+
+/// Whether a Width or Height is a percentage other than "100%": a share of the
+/// container rather than a fill of it.
+///
+/// A Scroll and a List ask it before stretching a child. CSS stretches only an
+/// auto width, and here the stretch frame sits outside the child's own and
+/// wins, so a Width("50%") row was drawn the whole width (N-170).
+///
+/// A List's row then needs no more help: grMobDimension's
+/// containerRelativeFrame takes a fraction of the nearest container, which is
+/// that List, and a LazyVStack is always as wide as it is offered. A Scroll's
+/// stack is not, so it resolves the share itself (GrMobScroll.crossShare), as
+/// a Row, a Column and a ZStack do, which are not containers in that sense.
+private func statesShare(_ value: String?) -> Bool {
+    guard let value, value != "100%" else { return false }
+    return GrMobMinSize.fraction(value) != nil
 }
 
 /// AlignItems governs cross-axis placement; the DSL's simpler Align

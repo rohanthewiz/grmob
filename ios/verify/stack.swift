@@ -184,11 +184,13 @@ func checkStackSolver() -> [String] {
 private final class RecordingLayer: GrMobStackLayer {
     let reported: CGSize
     let anchor: GrMobStackAnchor?
+    let share: GrMobStackShare
     private(set) var offers: [GrMobProposal] = []
 
-    init(_ reported: CGSize, anchor: GrMobStackAnchor? = nil) {
+    init(_ reported: CGSize, anchor: GrMobStackAnchor? = nil, share: GrMobStackShare = .none) {
         self.reported = reported
         self.anchor = anchor
+        self.share = share
     }
 
     func size(proposing proposal: GrMobProposal) -> CGSize {
@@ -204,10 +206,12 @@ private final class RecordingLayer: GrMobStackLayer {
 private final class GreedyLayer: GrMobStackLayer {
     let intrinsic: CGSize
     let anchor: GrMobStackAnchor?
+    let share: GrMobStackShare
 
-    init(_ intrinsic: CGSize, anchor: GrMobStackAnchor? = nil) {
+    init(_ intrinsic: CGSize, anchor: GrMobStackAnchor? = nil, share: GrMobStackShare = .none) {
         self.intrinsic = intrinsic
         self.anchor = anchor
+        self.share = share
     }
 
     func size(proposing proposal: GrMobProposal) -> CGSize {
@@ -281,6 +285,47 @@ func checkStackLayoutRules() -> [String] {
         in: CGRect(x: 0, y: 0, width: 304, height: 180))
     check("a layer in a sized box is centred in the box", centred.first?.origin ?? .zero,
           CGPoint(x: 62, y: 0), into: &problems)
+
+    // A percentage layer (N-170), which draws its size as a fill and so is a
+    // GreedyLayer with a share. In a box the stack states, half is half of
+    // the offer, and the margin is outside it.
+    let half = GrMobStackShare(width: 0.5, height: 0.5)
+    let sizedBox = CGRect(x: 0, y: 0, width: 200, height: 60)
+    let halfLayer = GreedyLayer(CGSize(width: 10, height: 10), share: half)
+    check("a percentage layer does not grow the box it is a fraction of",
+          GrMobStackSolver.containerSize(layers: [halfLayer],
+              proposing: GrMobProposal(sizedBox.size), fills: (true, true)),
+          sizedBox.size, into: &problems)
+    let halved = GrMobStackSolver.placements(layers: [halfLayer], in: sizedBox)
+    check("a percentage layer is centred at its fraction", halved[0].origin,
+          CGPoint(x: 50, y: 15), into: &problems)
+    if halved[0].proposal != GrMobProposal(width: 100, height: 30) {
+        problems.append("a 50% layer in a 200 x 60 stack is offered \(halved[0].proposal), "
+            + "want 100 x 30")
+    }
+    let edged = GrMobStackSolver.offer(
+        to: GrMobStackShare(width: 0.5, height: 0, marginWidth: 10, marginHeight: 10),
+        of: GrMobProposal(sizedBox.size), known: (true, true))
+    if edged != GrMobProposal(width: 110, height: 60) {
+        problems.append("a 50% wide layer with 5 of margin a side is offered \(edged), want "
+            + "110 x 60: the margin is outside the percentage, and an axis with no "
+            + "percentage takes the whole offer")
+    }
+    // An unsized stack is as big as its content, and the percentage layer
+    // counts as its own content there rather than as a fraction of the
+    // parent's offer. Once the box is settled it gets its half.
+    let base = RecordingLayer(CGSize(width: 120, height: 50))
+    let over = RecordingLayer(CGSize(width: 10, height: 10), share: half)
+    check("an unsized stack is the size of its content, percentage layers and all",
+          GrMobStackSolver.containerSize(layers: [base, over],
+              proposing: GrMobProposal(width: 400, height: 800)),
+          CGSize(width: 120, height: 50), into: &problems)
+    _ = GrMobStackSolver.placements(layers: [base, over],
+                                    in: CGRect(x: 0, y: 0, width: 120, height: 50))
+    if over.offers != [GrMobProposal(width: nil, height: nil), GrMobProposal(width: 60, height: 25)] {
+        problems.append("a 50% layer over a 120 x 50 base was offered \(over.offers), want its own "
+            + "content first (nil x nil) and then half the settled box (60 x 25)")
+    }
 
     // --- Placement: the bounds are the offer -------------------------------
     let bounds = CGRect(x: 30, y: 45, width: 200, height: 120)

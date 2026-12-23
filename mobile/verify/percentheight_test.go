@@ -32,7 +32,7 @@ func TestAColumnResolvesEveryPercentageHeightOfItsChild(t *testing.T) {
 	renderer := valuesIn(t, swiftRenderer)
 	for _, want := range []string{
 		"let percentHeight: CGFloat = axis == .vertical\n                ? GrMobMinSize.fraction(child.style?.height ?? \"\") ?? 0 : 0",
-		"percentHeight: percentHeight > 0,",
+		"percentHeight: percentHeight > 0 || crossHeight != nil,",
 		"g.percentHeightResolved = percentHeight",
 	} {
 		if !strings.Contains(renderer, want) {
@@ -82,7 +82,9 @@ func TestAColumnResolvesEveryPercentageWidthOfItsChild(t *testing.T) {
 	for _, c := range []struct{ want, why string }{
 		{"let percentWidth: CGFloat = axis == .vertical\n                ? GrMobMinSize.fraction(child.style?.width ?? \"\") ?? 0 : 0",
 			"FlexChildren must read a Column child's percentage Width"},
-		{".layoutValue(key: GrMobFlexPercentCross.self, value: percentWidth)",
+		{"?? percentWidth",
+			"a Column child has no crossHeight, so its percentage Width is the cross fraction"},
+		{".layoutValue(key: GrMobFlexPercentCross.self, value: percentCross)",
 			"the fraction must reach the layout"},
 		{"g.percentWidthResolved = percentWidth",
 			"the child must be marked to draw its Width as a fill"},
@@ -90,7 +92,7 @@ func TestAColumnResolvesEveryPercentageWidthOfItsChild(t *testing.T) {
 			"the layout must propose the fraction of its own cross extent"},
 		{"max(mainOf(subview.sizeThatFits(proposed(main: nil, cross: childCross(subview, bound: crossBound)))),",
 			"the base must be measured at the child's own width, or a wrapping Text reports too few lines"},
-		{"let across = childCross(subview, bound: containerCross) ?? containerCross",
+		{"let across = childCross(subview, bound: containerCross)",
 			"placement must propose the fraction"},
 		{"if subview[GrMobFlexPercentCross.self] > 0, let crossBound, crossBound.isFinite {\n                    return crossBound",
 			"a percentage child must not shrink its Column to its fraction"},
@@ -133,6 +135,73 @@ func TestARowResolvesAPercentageWidthAsItsBase(t *testing.T) {
 			"a hugging Row would shrink the length the percentage is taken of"},
 	} {
 		if !strings.Contains(renderer, c.want) {
+			t.Errorf("%s: %q not found; %s", swiftRenderer, c.want, c.why)
+		}
+	}
+}
+
+// A ZStack resolves its layers' percentage Width and Height against its own
+// box (N-170), where each layer was drawn at a fraction of the nearest
+// ScrollView or the window. The arithmetic is GrMobStackSolver.offer and is
+// run by ios/verify; what is read here is the wiring around it, which only a
+// simulator would otherwise miss: the fraction reaching the layout, and the
+// layer drawing a fill of its offer rather than its own containerRelativeFrame.
+func TestAZStackResolvesItsLayersPercentageSizes(t *testing.T) {
+	stack := valuesOf(t, swiftRenderer, "private struct GrMobZStack: View {")
+	for _, c := range []struct{ src, want, why string }{
+		{stack, "GrMobGrow(percentHeightResolved: share.height > 0,",
+			"the layer would draw its Height as a fraction of the window"},
+		{stack, "percentWidthResolved: share.width > 0)",
+			"the layer would draw its Width as a fraction of the window"},
+		{stack, ".layoutValue(key: GrMobStackShareKey.self, value: share)",
+			"the fraction never reaches the layout, so the layer fills the stack"},
+		{valuesIn(t, swiftRenderer), "var share: GrMobStackShare { subview[GrMobStackShareKey.self] }",
+			"the solver would take the protocol's default, no percentage, for every layer"},
+		{valuesIn(t, swiftRenderer), `value == "100%" ? 0 : GrMobMinSize.fraction(value) ?? 0`,
+			"\"100%\" is a fill of the stack's offer, and an unsized stack would stop filling round one"},
+	} {
+		if !strings.Contains(c.src, c.want) {
+			t.Errorf("%s: %q not found; %s", swiftRenderer, c.want, c.why)
+		}
+	}
+}
+
+// The other containers that a percentage child has to be resolved by (N-170).
+// Each line below was a box drawn wrong on the iOS 26.5 simulator, beside
+// Chrome drawing the same tree:
+//
+//	Row, 60 tall, a 50% tall child        269pt tall, squeezing the page
+//	wrapping Row, two Width("50%") cards  0 wide, so not drawn
+//	Scroll or List, a 50% wide row        the whole width, by the stretch
+//	sideways Scroll, a 50% tall child     half its tallest sibling, not of 60
+func TestEveryIOSContainerResolvesItsChildrensPercentageSizes(t *testing.T) {
+	flex := valuesOf(t, swiftRenderer, "private struct FlexChildren: View {")
+	// swiftTypeBody: the struct's functions are declarations of their own, and
+	// valuesOf would stop at the first of them.
+	wrap := swiftTypeBody(t, swiftRenderer, "private struct GrMobWrapLayout: Layout {")
+	whole := valuesIn(t, swiftRenderer)
+	for _, c := range []struct{ src, want, why string }{
+		{flex, `axis == .horizontal && (child.style?.height ?? "") != "100%"`,
+			"a Row child's percentage Height is not read, and is a fraction of the window"},
+		{flex, "crossKnown ? $0 : GrMobFlexPercentCross.indefinite",
+			"in a Row that hugs its children a percentage Height is auto; as a fraction of the " +
+				"offer it takes that much of the page"},
+		{whole, "crossKnown: grow.fillHeight || grMobStatesExtent(s?.height))",
+			"the Row never says its height is stated, so every percentage in it is auto"},
+		{whole, "if fraction == GrMobFlexPercentCross.indefinite { return nil }",
+			"the layout would propose a negative height"},
+		{wrap, "let fraction = subview[GrMobFlexPercentMain.self]",
+			"the child draws a fill of what the wrap layout gives it, which would be its ideal width: 0"},
+		{wrap, "lines.count > 1 || percentBased",
+			"a wrapping Row of one line would hug, and placement take the fraction of the hugged width"},
+		{valuesOf(t, swiftRenderer, "private var vertical: some View {"), "if statesShare(child.style?.width) {",
+			"the stretch covers a Scroll child's percentage Width"},
+		{valuesOf(t, swiftRenderer, "private func rowView("), "!statesShare(child.style?.width)",
+			"the stretch covers a List row's percentage Width"},
+		{valuesOf(t, swiftRenderer, "@ViewBuilder private func stripItem("), "crossShare(child,",
+			"a strip child's percentage Height is of its tallest sibling"},
+	} {
+		if !strings.Contains(c.src, c.want) {
 			t.Errorf("%s: %q not found; %s", swiftRenderer, c.want, c.why)
 		}
 	}
