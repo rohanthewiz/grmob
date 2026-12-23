@@ -3544,11 +3544,11 @@ This is not Spinner's old mistake restated. Spinner stepped twelve passes a seco
 
 #### Reduce Motion
 
-Each host drops the Transition on its own side (core.Transition, "Reduced motion") and nothing tells Go, so under the setting the interval still steps the phase and the dots change alpha without the ease. The dots are six points across and the change is one grey to another, so the un-eased form is a quiet blink rather than a flash. It has not been looked at on a device with the setting on; that check is on the Next list.
+Each host drops the Transition on its own side (core.Transition, "Reduced motion") and nothing tells Go, so under the setting the interval still steps the phase and the dots change alpha without the ease. The dots are six points across and the change is one grey to another, so the un-eased form is a quiet blink rather than a flash, seen as one on all three hosts.
 
 #### Accessibility
 
-The whole widget is one RoleStatus stop named by Label — a polite live region, announced when it appears. The dots and the caption are hidden from assistive technology: the dots are decoration, and the caption repeats the name. The phase changes only the dots' opacity, so the name is stable and a beat re-announces nothing. Hidden is display:none and is not announced.
+The whole widget is one RoleStatus stop named by Label — a polite live region, announced when it appears. The dots and the caption are hidden from assistive technology: the dots are decoration, and the caption repeats the name. The phase changes only the dots' opacity, so the name is stable and a beat re-announces nothing. On Android that takes the hiding as well as the name: a fade inside a live region counts as a change of it there, and TalkBack said "Ana is typing" between a reader's every two stops until the renderer stopped reporting changes among contents that are all hidden (N-152). A visible child in here would bring that back. Hidden is display:none and is not announced.
 
 #### Theme roles read
 
@@ -3558,7 +3558,7 @@ The whole widget is one RoleStatus stop named by Label — a polite live region,
 	Dots          Colors.TextPrimary, at typingRestAlpha except the dark one
 	Caption       Typography.Caption, Colors.TextSecondary
 
-<small>[comps/typing_indicator.go:95](https://github.com/rohanthewiz/grmob/blob/master/comps/typing_indicator.go#L95)</small>
+<small>[comps/typing_indicator.go:99](https://github.com/rohanthewiz/grmob/blob/master/comps/typing_indicator.go#L99)</small>
 
 #### func (TypingIndicator) Render
 
@@ -3568,5 +3568,5 @@ func (ti TypingIndicator) Render(ctx *core.Context) *core.Node
 
 Render takes two hook slots, unconditionally, and then draws Row(bubble(dot × 3), caption?).
 
-<small>[comps/typing_indicator.go:158](https://github.com/rohanthewiz/grmob/blob/master/comps/typing_indicator.go#L158)</small>
+<small>[comps/typing_indicator.go:162](https://github.com/rohanthewiz/grmob/blob/master/comps/typing_indicator.go#L162)</small>
 

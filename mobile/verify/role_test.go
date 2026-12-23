@@ -184,7 +184,7 @@ func sortedRoles(m map[string]bool) []string {
 // thing and here is its name"; a bare role says the opposite.
 func TestAComposeNodeWithALabelIsOneAccessibilityElement(t *testing.T) {
 	body := codeOf(t, kotlinStyle, "fun GrMobStyle?.boxModifier(")
-	const want = "m = m.semantics(mergeDescendants = accessibilityLabel.isNotEmpty()) {"
+	const want = "m.semantics(mergeDescendants = accessibilityLabel.isNotEmpty(), properties = said)"
 	if !strings.Contains(body, want) {
 		t.Errorf("%s: boxModifier has no %q.\n\nWithout it a labelled node and "+
 			"the Text inside it are two nodes to TalkBack — a calendar day is "+

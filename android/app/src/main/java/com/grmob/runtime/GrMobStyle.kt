@@ -789,6 +789,7 @@ fun GrMobStyle?.boxModifier(
     extra: Modifier = Modifier,
     gestures: Modifier = Modifier,
     clipContent: Boolean = false,
+    contentsHidden: Boolean = false,
 ): Modifier {
     var m: Modifier = extra
     if (this == null) return m.then(gestures)
@@ -848,7 +849,7 @@ fun GrMobStyle?.boxModifier(
         // become one element. A label is the author saying "this is one thing
         // and here is its name"; a role on its own says the opposite, that the
         // node is a container of things.
-        m = m.semantics(mergeDescendants = accessibilityLabel.isNotEmpty()) {
+        val said: SemanticsPropertyReceiver.() -> Unit = {
             if (description.isNotEmpty()) contentDescription = description
             // TalkBack announces the Disabled property itself, so a disabled
             // node needs no ", disabled" folded into its description. The
@@ -872,6 +873,28 @@ fun GrMobStyle?.boxModifier(
             // themselves, after it.
             if (accessibilityLabel.isNotEmpty()) isTraversalGroup = true
         }
+        // A named live region with nothing to read inside it (N-152).
+        //
+        // While a screen reader is on, Compose reports every layer change (a
+        // fade's alpha, a spin's angle) as a change of the nearest *merging*
+        // ancestor's contents, and TalkBack answers a change in a live region
+        // by saying it again. So comps.TypingIndicator, whose dots fade under
+        // a RoleStatus row, sent about twenty of those a second, and "Ana is
+        // typing" cut in between the stops of a reader walking the page.
+        // comps.Spinner's turning ring under its "Loading" is the same shape.
+        //
+        // Clearing replaces the contents' semantics where merging gathers
+        // them. The node says exactly the same, since there was nothing in
+        // there to gather, and it is no longer an ancestor that changes inside
+        // it are reported on. A change to the label still is one, and is
+        // spoken.
+        //
+        // Not where the node has gestures. They are on this same layout node,
+        // further in, and clearing would take their click action with them.
+        val sealed = contentsHidden && gestures === Modifier &&
+            accessibilityLabel.isNotEmpty() && kind in grMobLiveRoles
+        m = if (sealed) m.clearAndSetSemantics(said)
+            else m.semantics(mergeDescendants = accessibilityLabel.isNotEmpty(), properties = said)
     }
 
     if (margin != Edges0) {

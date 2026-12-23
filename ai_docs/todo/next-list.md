@@ -750,15 +750,6 @@ defect, which then becomes its own Open item.
   button from the app (`Alarms.alert`), and on 17–25, where the build must
   launch (AlarmKit is weak-linked) and post banners.
 
-- **N-152** · raised `2026-1114-1736-n146-talkback-walks-charts-poll-grid-cart-biblestudy-share` · value low
-  **Does TalkBack say "Ana is typing" before every stop while lesson 4.34's
-  TypingIndicator shows?** On the emulator with TTS disabled (the harness),
-  each of the first twelve Alt+Right steps logged "Ana is typing" ahead of
-  the stop's own text. Idle for 12s, nothing was spoken, so the dots' phase
-  ticks are not re-announcing by themselves. It may be TalkBack flushing a
-  queued polite announcement only because TTS is off. Hear it with TTS on (a
-  person, or the Fold6's Display speech output). If it is real, the live
-  region needs to stop changing on each phase step.
 - **N-179** · raised `2026-1202-1951-n114-n179-n153-share-fallback-toast-live-region-grid-sort` · value medium
   **A toast is silent to screen readers on the web and iOS.** The web's
   toast layer (grmob-runtime.js, `toastLayerHost`) is a plain div with no
@@ -1040,6 +1031,21 @@ defect, which then becomes its own Open item.
   comment. The tutorial page that does set cover is N-088.
 
 ## Closed
+
+- **N-152** · raised `2026-1114-1736-n146-talkback-walks-charts-poll-grid-cart-biblestudy-share` · value low
+  · closed 2026-12-23, `2026-1223-1550-n152-n186-n187-n188-n191-what-a-keyboard-and-a-screen-reader-are-told` —
+  **A fade or a spin inside a live region is no longer announced on Android.**
+  It was real, and wider than the TypingIndicator. With speech on (TalkBack's
+  "Display speech output"), "Ana is typing" cut in between a reader's stops on
+  4.34, and on 4.15 "Loading the demo" came before every stop while a Spinner
+  turned. While a screen reader is on, Compose reports each layer change on the
+  nearest merging ancestor, which was the named status itself; TalkBack says a
+  live region again when it changes. boxModifier now clears the contents'
+  semantics instead of merging them, for a named live region with no gestures
+  whose children are all hidden. Eight stops on 4.34 and four on 4.15 then said
+  nothing extra, and switching the indicator on still says "Ana is typing"
+  once. Idle events on 4.34 went from 71 in 3 s to 9. Pinned by
+  `TestComposeLiveRegionIsNotRestatedByWhatMovesInsideIt`.
 
 - **N-194** · raised `2026-1223-1550-n152-n186-n187-n188-n191-what-a-keyboard-and-a-screen-reader-are-told` · value medium
   · closed 2026-12-23, the same session — **core.Autocorrect(false) did not

@@ -1401,7 +1401,7 @@ private class GrMobDpPainter(
 // ---------------------------------------------------------------------------
 
 /** The roles that make a node a live region on this platform; see roleSemantics. */
-private val grMobLiveRoles = setOf("status", "alert", "log")
+internal val grMobLiveRoles = setOf("status", "alert", "log")
 
 @Composable
 private fun GrMobText(node: GrMobNode, extra: Modifier) {
@@ -2450,6 +2450,13 @@ private class LastSeen(var value: Triple<String, Int, Int>)
 // Flex containers
 // ---------------------------------------------------------------------------
 
+/**
+ * Whether every child is core.AccessibilityHidden, so a named container of
+ * them has nothing inside for a screen reader; see "A named live region with
+ * nothing to read inside it" in boxModifier.
+ */
+private fun GrMobNode.contentsHidden(): Boolean = children.all { it.style?.accessibilityHidden == true }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GrMobRow(node: GrMobNode, extra: Modifier) {
@@ -2487,7 +2494,7 @@ private fun GrMobRow(node: GrMobNode, extra: Modifier) {
             else -> null
         }
         FlowRow(
-            modifier = s.boxModifier(extra, gestureModifier(node)),
+            modifier = s.boxModifier(extra, gestureModifier(node), contentsHidden = node.contentsHidden()),
             horizontalArrangement = horizontalArrangement(s),
             verticalArrangement = packedVertically(s),
         ) { RowChildren(node, lineAlign = lineAlign, wrapping = true) }
@@ -2500,7 +2507,8 @@ private fun GrMobRow(node: GrMobNode, extra: Modifier) {
     val pinnedStrip = node.children.isNotEmpty() && node.children.all {
         (it.style?.flexGrow ?: 0f) <= 0f && it.style?.shrinkPinned == true
     }
-    var rowModifier = s.boxModifier(extra.then(stretchRowHeight(s, node)), gestureModifier(node))
+    var rowModifier = s.boxModifier(extra.then(stretchRowHeight(s, node)), gestureModifier(node),
+        contentsHidden = node.contentsHidden())
     if (pinnedStrip) rowModifier = rowModifier.overflowsAtContentWidth()
     Row(
         modifier = rowModifier,
@@ -2614,7 +2622,7 @@ private fun Modifier.overflowsAtContentWidth(): Modifier = layout { measurable, 
 private fun GrMobZStack(node: GrMobNode, extra: Modifier) {
     val s = animatedStyle(node.style)
     Box(
-        modifier = s.boxModifier(extra, gestureModifier(node)),
+        modifier = s.boxModifier(extra, gestureModifier(node), contentsHidden = node.contentsHidden()),
         contentAlignment = Alignment.Center,
     ) {
         node.children.forEachIndexed { i, child ->
@@ -2669,7 +2677,8 @@ private fun grMobStackAlignment(align: String): Alignment? = when (align) {
 private fun GrMobColumn(node: GrMobNode, extra: Modifier, outer: Modifier = Modifier) {
     val s = animatedStyle(node.style)
     Column(
-        modifier = s.boxModifier(extra, gestureModifier(node)).then(outer),
+        modifier = s.boxModifier(extra, gestureModifier(node), contentsHidden = node.contentsHidden())
+            .then(outer),
         verticalArrangement = verticalArrangement(s),
         // AlignItems governs cross-axis placement; the DSL's simpler Align
         // ("start"/"center"/"end") acts as a fallback when AlignItems is unset,

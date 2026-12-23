@@ -74,8 +74,7 @@ import (
 // motion") and nothing tells Go, so under the setting the interval still
 // steps the phase and the dots change alpha without the ease. The dots are
 // six points across and the change is one grey to another, so the un-eased
-// form is a quiet blink rather than a flash. It has not been looked at on a
-// device with the setting on; that check is on the Next list.
+// form is a quiet blink rather than a flash, seen as one on all three hosts.
 //
 // # Accessibility
 //
@@ -83,7 +82,12 @@ import (
 // region, announced when it appears. The dots and the caption are hidden from
 // assistive technology: the dots are decoration, and the caption repeats the
 // name. The phase changes only the dots' opacity, so the name is stable and a
-// beat re-announces nothing. Hidden is display:none and is not announced.
+// beat re-announces nothing. On Android that takes the hiding as well as the
+// name: a fade inside a live region counts as a change of it there, and
+// TalkBack said "Ana is typing" between a reader's every two stops until the
+// renderer stopped reporting changes among contents that are all hidden
+// (N-152). A visible child in here would bring that back. Hidden is
+// display:none and is not announced.
 //
 // # Theme roles read
 //
