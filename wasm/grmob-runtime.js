@@ -11551,7 +11551,9 @@ const GrMob = (() => {
     // <input type=file accept=image/* capture=…> clicked on the page's behalf.
     //
     //   phone browser    the capture attribute opens the camera straight away
-    //                    ("environment" the rear camera, "user" the front)
+    //                    ("environment" the rear camera, "user" the front,
+    //                    where the browser passes that on: Chrome 158 on
+    //                    Android opened both on the camera app's last choice)
     //   desktop browser  capture is ignored and a file chooser opens: the
     //                    person picks an existing image, which is the best a
     //                    laptop's browser offers without a viewfinder
@@ -11561,7 +11563,10 @@ const GrMob = (() => {
     // input hands the whole job to the platform's own camera screen, review
     // step included, which is what TakePhoto promises on every host. It also
     // needs no permission prompt of its own: the person choosing to shoot is
-    // the consent.
+    // the consent. The browser may still need one from the phone. Chrome asks
+    // Android for the camera the first time, and refusing it reaches the page
+    // as the input's cancel event, so it is answered "cancelled" and not
+    // "denied": the page is not told which it was.
     //
     // The input must be clicked inside the tap that asked. Go's tap handler
     // runs synchronously under GoInvokeCallback and SendSystemEvent calls

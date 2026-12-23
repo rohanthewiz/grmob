@@ -818,15 +818,30 @@ defect, which then becomes its own Open item.
   - Android: a camera result delivered to a *recreated* MainActivity (a
     rotation behind the portrait-locked camera app did not recreate it,
     and `always_finish_activities` set by `settings put` did not apply).
-  - A phone browser: the capture input opening the camera (rear and
-    front), and the cancel event; only the sandbox has driven it.
+  - A phone browser: done 2026-12-23 (`2026-1223-1520-n170-n184-n192-ios-percentages-phone-browser-camera-late-alarms`)
+    in Chrome 158 on the GrMob_Camera emulator, over the tutorial's wasm
+    build, 4.45, with real touches.
+    - Take a photo opens the camera app, and Done brings back a 900 × 1200
+      JPEG, upright, from a cap of 1200; Selfie gives 480 × 640 from 640.
+    - Back out of the camera answers "cancelled" through the input's cancel
+      event, and the picture already taken stays.
+    - Rear and front both open on whichever camera the app used last. Chrome
+      passes the camera app no facing that this one reads. `PhotoOptions.Facing`
+      and the runtime's comment now say so.
+    - Chrome asks Android for the camera permission the first time. Refusing it
+      reaches the page as a cancel, so it is "cancelled" and not "denied".
+    - CameraView there: the preview, Shoot (480 × 640), Flip camera, and the
+      camera released when the viewfinder goes off (`dumpsys media.camera`).
+    Still to see: Safari on an iPhone, and a phone vendor's camera app.
   - core.OnBarcode (`2026-1205-1545-onbarcode-host-detectors`). ML Kit
     through ImageAnalysis passed on the Fold 6 on 2026-12-05: cats-mobile's
     pair screen read a `catctl pair` QR off a laptop screen and paired
     (cats-mobile N-001), and the permission prompt came from the view itself.
     Still to run: AVCaptureMetadataOutput on an iPhone, including a facing
-    switch while scanning and UPC-A reported as `upca`, and Chrome on
-    Android. Headless Chrome on macOS has also run the real BarcodeDetector,
+    switch while scanning and UPC-A reported as `upca`. Chrome on Android
+    done 2026-12-23: with a QR code hung in the emulator's virtual room and its
+    rear camera walked up to it, Chrome 158's own BarcodeDetector read it
+    into 4.45 ("Scanned qr: grmob-n184-chrome"). Headless Chrome on macOS has also run the real BarcodeDetector,
     against a fake camera playing a QR.
   - Tutorial 4.46 "Scanning a code" (`2026-1205-1626-tutorial-scanning-lesson`)
     on a device with a real camera: pair by scanning 4.23's QR on a second

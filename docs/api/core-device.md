@@ -164,7 +164,7 @@ ErrNoPhoto is Bytes' answer for a Photo that holds no picture: any status but Ph
 var ErrNoPhoto = errors.New("grmob: no photo was taken")
 ```
 
-<small>[core/photo.go:203](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L203)</small>
+<small>[core/photo.go:204](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L204)</small>
 
 ## Functions
 
@@ -863,7 +863,7 @@ Call it from a tap handler. A browser opens its file chooser only during a user 
 
 The camera permission is asked for as part of the call where the platform needs it (iOS always; Android when the app declares CAMERA in its manifest, which grmob's shell does), so an app does not have to run permission.Request first; one that wants to explain before the system prompt does so, and permission.Check tells it whether the prompt is still to come.
 
-<small>[core/photo.go:269](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L269)</small>
+<small>[core/photo.go:270](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L270)</small>
 
 ### func WrapLongitude
 
@@ -1839,7 +1839,7 @@ type Photo struct {
 
 Photo is the answer to one TakePhoto.
 
-<small>[core/photo.go:176](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L176)</small>
+<small>[core/photo.go:177](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L177)</small>
 
 #### func (Photo) Bytes
 
@@ -1849,7 +1849,7 @@ func (p Photo) Bytes() ([]byte, error)
 
 Bytes returns the picture's encoded contents (a JPEG, usually) on every host: the file at Path on the natives, the decoded data: URI in the browser. It reads on the caller's goroutine, and a full-size picture is several megabytes, so a caller in a render or event handler that does not need the bytes at once is better off reading them in a goroutine of its own.
 
-<small>[core/photo.go:211](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L211)</small>
+<small>[core/photo.go:212](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L212)</small>
 
 #### func (Photo) OK
 
@@ -1859,7 +1859,7 @@ func (p Photo) OK() bool
 
 OK reports whether a picture was taken and kept.
 
-<small>[core/photo.go:199](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L199)</small>
+<small>[core/photo.go:200](https://github.com/rohanthewiz/grmob/blob/master/core/photo.go#L200)</small>
 
 ### type PhotoOptions
 
@@ -1868,10 +1868,11 @@ type PhotoOptions struct {
 	// Facing is the camera to open with. A hint, not a demand: iOS honours
 	// it whenever the device has that camera; Android passes it to the camera
 	// app through the extras most camera apps read, and one that reads none
-	// opens with its own last choice; a phone browser honours it through the
-	// capture attribute and a desktop one has only a file chooser. The person
-	// can switch cameras in every system camera UI anyway. Empty means
-	// CameraRear.
+	// opens with its own last choice; a browser is asked through the capture
+	// attribute, which says no more than "the camera" to Chrome on Android
+	// (there too the camera app opens with its last choice), and a desktop
+	// one has only a file chooser. The person can switch cameras in every
+	// system camera UI anyway. Empty means CameraRear.
 	Facing CameraFacing
 	// MaxSize caps the longer edge of the picture, in pixels. The host scales
 	// down (never up), rotates upright and re-encodes as JPEG. 0, or a

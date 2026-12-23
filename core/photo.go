@@ -161,10 +161,11 @@ type PhotoOptions struct {
 	// Facing is the camera to open with. A hint, not a demand: iOS honours
 	// it whenever the device has that camera; Android passes it to the camera
 	// app through the extras most camera apps read, and one that reads none
-	// opens with its own last choice; a phone browser honours it through the
-	// capture attribute and a desktop one has only a file chooser. The person
-	// can switch cameras in every system camera UI anyway. Empty means
-	// CameraRear.
+	// opens with its own last choice; a browser is asked through the capture
+	// attribute, which says no more than "the camera" to Chrome on Android
+	// (there too the camera app opens with its last choice), and a desktop
+	// one has only a file chooser. The person can switch cameras in every
+	// system camera UI anyway. Empty means CameraRear.
 	Facing CameraFacing
 	// MaxSize caps the longer edge of the picture, in pixels. The host scales
 	// down (never up), rotates upright and re-encodes as JPEG. 0, or a
